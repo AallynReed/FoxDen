@@ -9,16 +9,28 @@ Files and asks for administrator rights once. `installer-hooks.nsh` then:
 - stops the service before an update and removes it on uninstall
 - on uninstall, removes VB-CABLE only if FoxDen installed it
 
-FoxDen does not ship VB-Audio's VB-CABLE. For the virtual microphone the user installs it from
-https://vb-audio.com/Cable/; FoxDen then finds it by hardware id, renames its endpoints and uses it.
+## VB-CABLE
+
+FoxDen ships VB-Audio's VB-CABLE (donationware, redistributed with permission) for the virtual
+microphone. The pack goes unchanged into `vbcable` in the install folder, under the same locked
+permissions as the rest, so the service accepts its setup.
+
+The optional "Virtual microphone (VB-CABLE by VB-Audio)" component, checked by default, runs
+`foxden-service.exe vcable install`, the same code the app's Install button reaches. It does
+nothing when VB-CABLE is already present (hardware id `VBAudioVACWDM`); otherwise it runs
+`VBCABLE_Setup_x64.exe -i -h` and records `VirtualMicInstalled` under `HKLM\SOFTWARE\FoxDen`. A
+failure only shows in the install log, and FoxDen's install still succeeds. Updates (`/UPDATE`)
+never install it; the app's Install button does it later. Uninstalling runs `vcable remove`,
+which removes VB-CABLE (`-u -h`) only when that value says FoxDen installed it.
 
 ## Releases
 
 Releases are built on GitHub only. A setup program built on your own machine is for testing.
 
 - `.github/workflows/build.yml` runs the tests and clippy, downloads PawnIO's setup (checked
-  against its SHA-256) and builds the installer with its update signature. Start it by hand to
-  test.
+  against its SHA-256) and VB-Audio's `VBCABLE_Driver_Pack46.zip` (checked against its SHA-256,
+  and `VBCABLE_Setup_x64.exe` against its Authenticode signer), and builds the installer with its
+  update signature. Start it by hand to test.
 - `.github/workflows/release.yml` runs on a tag such as `v0.2.0`. It checks the tag is on `main`
   and matches the workspace version in `Cargo.toml`, builds with
   `build.yml` and drafts a release with the installer, its signature, `latest.json` and
@@ -44,6 +56,9 @@ Updates run the installer with `/P /UPDATE`: it skips its pages and starts the a
 
 ```powershell
 Invoke-WebRequest https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe -OutFile packaging/PawnIO_setup.exe
+Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip -OutFile "$env:TEMP\VBCABLE_Driver_Pack46.zip"
+if ((Get-FileHash "$env:TEMP\VBCABLE_Driver_Pack46.zip").Hash -ne 'BC44E8974191A5A2427D6C979E2DAB08DBB09925F3F435DFA2F0BA3E45B6EB90') { throw 'hash mismatch' }
+Expand-Archive "$env:TEMP\VBCABLE_Driver_Pack46.zip" -DestinationPath packaging/vbcable -Force
 cargo build --release -p foxden -p foxden-service -p foxden-mcp
 makensis /DVERSION=0.18.0 /DAPP=target\release\foxden.exe /DSERVICE=target\release\foxden-service.exe /DMCP=target\release\foxden-mcp.exe /DPAWNIO=packaging\PawnIO_setup.exe /DOUT=FoxDen-setup.exe packaging\native.nsi
 ```

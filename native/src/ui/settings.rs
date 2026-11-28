@@ -881,7 +881,7 @@ fn bind_vmic(w: &AppWindow, app: &AppHandle) {
     g.on_vmic_check(move || {
         local(|l| {
             l.vmic_busy = true;
-            l.vmic_progress = tr(&a2, "Looking for VB-CABLE…");
+            l.vmic_progress = tr(&a2, "Installing VB-CABLE…");
         });
         redraw(&a2);
         later(

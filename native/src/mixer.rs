@@ -1491,15 +1491,16 @@ pub fn mixer_set(mixer: State<'_, Mixer>, change: Change) -> Result<View, String
     Ok(mixer.view())
 }
 
-/// Uses a VB-CABLE the user installed from VB-Audio: names it through the service, then turns
-/// the virtual mic on. FoxDen does not ship VB-Audio's files.
+/// Installs VB-CABLE from the copy of VB-Audio's pack in FoxDen's folder through the service,
+/// or keeps one already there, then turns the virtual mic on.
 #[tauri::command(async)]
 pub fn virtual_mic_install(mixer: State<'_, Mixer>) -> Result<View, String> {
     foxden_vcable::com_init();
-    if !foxden_vcable::driver_present() {
-        return Err("VB-CABLE is not installed yet. Install it from VB-Audio's page, then press Check again.".into());
+    let setup = foxden_vcable::files_dir(&crate::modules::install_dir()?).join(foxden_vcable::SETUP);
+    if !foxden_vcable::driver_present() && !setup.exists() {
+        return Err("VB-Audio's setup is missing from FoxDen's folder. Reinstall FoxDen to put it back.".into());
     }
-    let text = vmic_action("rename")?;
+    let text = vmic_action("install")?;
     system::bump();
     crate::log::info("audio", format!("virtual mic: {text}"));
     mixer.apply(Change::VirtualMic { on: true })?;

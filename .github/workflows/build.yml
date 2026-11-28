@@ -93,6 +93,15 @@ jobs:
           Invoke-WebRequest https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe -OutFile packaging/PawnIO_setup.exe
           if ((Get-FileHash packaging/PawnIO_setup.exe).Hash -ne '1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032') { throw 'PawnIO_setup.exe hash mismatch' }
 
+      - name: Download VB-CABLE
+        run: |
+          $zip = "$env:RUNNER_TEMP\VBCABLE_Driver_Pack46.zip"
+          Invoke-WebRequest https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'BC44E8974191A5A2427D6C979E2DAB08DBB09925F3F435DFA2F0BA3E45B6EB90') { throw 'VB-CABLE pack hash mismatch' }
+          Expand-Archive $zip -DestinationPath packaging/vbcable
+          $sig = Get-AuthenticodeSignature packaging/vbcable/VBCABLE_Setup_x64.exe
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike '*BUREL VINCENT*') { throw "VBCABLE_Setup_x64.exe signature: $($sig.Status) $($sig.SignerCertificate.Subject)" }
+
       - name: Install NSIS
         run: |
           $makensis = (Get-Command makensis -ErrorAction Ignore).Source
@@ -114,7 +123,7 @@ jobs:
             Where-Object name -eq 'foxden' | Select-Object -ExpandProperty version
           New-Item -ItemType Directory -Force dist | Out-Null
           $setup = "$PWD\dist\FoxDen_${version}_x64-setup.exe"
-          & $env:MAKENSIS -V2 "/DVERSION=$version" "/DAPP=$PWD\target\release\foxden.exe" "/DSERVICE=$PWD\target\release\foxden-service.exe" "/DMCP=$PWD\target\release\foxden-mcp.exe" "/DPAWNIO=$PWD\packaging\PawnIO_setup.exe" "/DOUT=$setup" packaging\native.nsi
+          & $env:MAKENSIS -V2 "/DVERSION=$version" "/DAPP=$PWD\target\release\foxden.exe" "/DSERVICE=$PWD\target\release\foxden-service.exe" "/DMCP=$PWD\target\release\foxden-mcp.exe" "/DPAWNIO=$PWD\packaging\PawnIO_setup.exe" "/DVBCABLE=$PWD\packaging\vbcable" "/DOUT=$setup" packaging\native.nsi
           if ($LASTEXITCODE) { throw 'makensis failed' }
           "SETUP=$setup" >> $env:GITHUB_ENV
 

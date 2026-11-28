@@ -434,13 +434,13 @@ export component VmicSheet inherits Rectangle {
             spacing: 8px;
             Heading { text: I18n.t("Virtual microphone"); }
             Hint { text: I18n.t("FoxDen plays your mic, with its volume, mute, EQ and gate, into VB-CABLE, a virtual audio cable by VB-Audio. Apps then pick FoxDen VB-Cable (Microphone) as their mic."); }
-            Hint { text: I18n.t("VB-CABLE is VB-Audio's donationware. Download it from their page and run its setup as administrator, then press Check again."); }
+            Hint { text: I18n.t("FoxDen installs VB-CABLE, VB-Audio's donationware, with VB-Audio's own setup. Windows may need a restart to finish."); }
             if AudioPage.sheet-progress != "": Hint { text: AudioPage.sheet-progress; accessible-role: AccessibleRole.text; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Button { text: I18n.t("Check again"); primary: true; enabled: !AudioPage.installing; clicked => { AudioPage.act("vmic-install", "", ""); } }
-                Button { text: I18n.t("Get VB-CABLE"); clicked => { AudioPage.act("vmic-donate", "", ""); } }
+                Button { text: I18n.t("Install VB-CABLE"); primary: true; enabled: !AudioPage.installing; clicked => { AudioPage.act("vmic-install", "", ""); } }
+                Button { text: I18n.t("Donate to VB-Audio"); clicked => { AudioPage.act("vmic-donate", "", ""); } }
                 Button { text: I18n.t("Cancel"); clicked => { AudioPage.act("sheet-cancel", "", ""); } }
             }
         }

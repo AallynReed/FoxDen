@@ -1,5 +1,5 @@
 ; Installer for the native FoxDen build. Same folder, uninstall entry and hooks as the earlier installer.
-; makensis /DVERSION=x.y.z /DAPP=<foxden.exe> /DSERVICE=<foxden-service.exe> /DMCP=<foxden-mcp.exe> /DOUT=<setup.exe> packaging\native.nsi
+; makensis /DVERSION=x.y.z /DAPP=<foxden.exe> /DSERVICE=<foxden-service.exe> /DMCP=<foxden-mcp.exe> /DPAWNIO=<PawnIO_setup.exe> /DVBCABLE=<VB-CABLE pack folder> /DOUT=<setup.exe> packaging\native.nsi
 
 Unicode true
 ManifestDPIAware true
@@ -27,6 +27,12 @@ VIAddVersionKey "LegalCopyright" "GPL-2.0-or-later"
 !define MUI_UNICON "..\native\icons\icon.ico"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION Launch
+!ifndef VBCABLE
+  !define VBCABLE "vbcable"
+!endif
+!if ! /FileExists "${VBCABLE}\VBCABLE_Setup_x64.exe"
+  !error "VB-CABLE's pack is missing from ${VBCABLE}"
+!endif
 
 Var UpdateMode
 Var Passive
@@ -35,6 +41,8 @@ Var Passive
 
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_DIRECTORY
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH
@@ -100,6 +108,7 @@ Function un.onInit
 FunctionEnd
 
 Section "FoxDen" Main
+  SectionIn RO
   SetShellVarContext all
   !insertmacro NSIS_HOOK_PREINSTALL
   SetOutPath "$INSTDIR"
@@ -111,6 +120,10 @@ Section "FoxDen" Main
   File "/oname=LICENSE.txt" "..\LICENSE"
   File "/oname=NOTICE.txt" "..\NOTICE"
   File "/oname=THIRD_PARTY_NOTICES.txt" "..\THIRD_PARTY_NOTICES.txt"
+  ; VB-Audio's pack as published, so the app can install VB-CABLE later too.
+  SetOutPath "$INSTDIR\vbcable"
+  File /r "${VBCABLE}\*.*"
+  SetOutPath "$INSTDIR"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "FoxDen"
@@ -129,6 +142,18 @@ Section "FoxDen" Main
   !insertmacro NSIS_HOOK_POSTINSTALL
 SectionEnd
 
+; The service skips VB-Audio's setup when VB-CABLE is already there. Updates never add it.
+Section "Virtual microphone (VB-CABLE by VB-Audio)" Vmic
+  ${If} $UpdateMode <> 1
+    DetailPrint "Installing VB-CABLE with VB-Audio's setup"
+    nsExec::ExecToLog '"$INSTDIR\foxden-service.exe" vcable install'
+    Pop $0
+    ${If} $0 != 0
+      DetailPrint "VB-CABLE was not installed ($0); it can be installed later from FoxDen's Audio tab"
+    ${EndIf}
+  ${EndIf}
+SectionEnd
+
 Section "Uninstall"
   SetShellVarContext all
   !insertmacro NSIS_HOOK_PREUNINSTALL
@@ -141,6 +166,7 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\NOTICE.txt"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
+  RMDir /r "$INSTDIR\vbcable"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\FoxDen.lnk"

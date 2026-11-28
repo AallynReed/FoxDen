@@ -1276,7 +1276,7 @@ fn install_vmic(app: &AppHandle) {
     with_win(|w| {
         let g = w.global::<AudioPage>();
         g.set_installing(true);
-        g.set_sheet_progress(tr(app, "Looking for VB-CABLE…").into());
+        g.set_sheet_progress(tr(app, "Installing VB-CABLE…").into());
     });
     aside(app, |a| {
         let r = crate::mixer::virtual_mic_install(mixer(a)).map(json);

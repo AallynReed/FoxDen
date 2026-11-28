@@ -37,6 +37,7 @@ const PENDING: &str = "Still waiting: the person at this PC hasn't answered yet.
 const PENDING_SETTINGS: &str = "Still waiting: the person at this PC hasn't answered yet. The request stays on screen for up to 3 minutes. Call get_settings later and read last_request for the outcome.";
 /// How often a waiting call tells the client it is still going.
 const PENDING_MIC: &str = "Still waiting: the person at this PC may not have answered yet, or FoxDen is still recording and measuring. The request stays on screen for up to 3 minutes. Call get_audio later: last_recording_request holds the outcome and, once done, the result.";
+const PENDING_VMIC: &str = "Still waiting: the person at this PC may not have answered yet, or VB-Audio's setup is still running. The request stays on screen for up to 3 minutes. Call get_audio later and read virtual_mic.last_request for the outcome.";
 const PENDING_MACROS: &str = "Still waiting: the person at this PC hasn't answered yet. The request stays on screen for up to 3 minutes. Call list_macros later and read last_request for the outcome.";
 const TICK: Duration = Duration::from_secs(10);
 const MAX_REPLY: u64 = 4 * 1024 * 1024;
@@ -80,6 +81,7 @@ impl Relay for AppPipe {
             "propose_fan_curves" | "set_fan_curve" | "remove_fan_curve" | "set_fan_rule" => Some(PENDING),
             "set_settings" | "close_conflicts" => Some(PENDING_SETTINGS),
             "analyze_mic" | "auto_tune_mic" => Some(PENDING_MIC),
+            "install_virtual_mic" | "remove_virtual_mic" => Some(PENDING_VMIC),
             "save_macro" | "play_macro" | "set_macros_enabled" | "add_macro_preset" | "store_macro_on_mouse" | "reset_mouse_button" => {
                 Some(PENDING_MACROS)
             }

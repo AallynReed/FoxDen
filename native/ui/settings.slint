@@ -1057,19 +1057,19 @@ export component SettingsSheets inherits Rectangle {
                 y: max(16px, (root.height - self.preferred-height) / 2);
                 title: I18n.t("Virtual microphone");
                 Hint { text: I18n.t("FoxDen plays your mic, with its volume, mute, EQ and gate, into VB-CABLE, a virtual audio cable by VB-Audio. Apps then pick FoxDen VB-Cable (Microphone) as their mic."); }
-                Hint { text: I18n.t("VB-CABLE is VB-Audio's donationware. Download it from their page and run its setup as administrator, then press Check again."); }
+                Hint { text: I18n.t("FoxDen installs VB-CABLE, VB-Audio's donationware, with VB-Audio's own setup. Windows may need a restart to finish."); }
                 if SettingsPage.vmic-progress != "": Hint { text: SettingsPage.vmic-progress; }
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
                     Button {
-                        text: I18n.t("Check again");
+                        text: I18n.t("Install VB-CABLE");
                         primary: true;
                         enabled: !SettingsPage.vmic-busy;
                         init => { self.focus(); }
                         clicked => { SettingsPage.vmic-check(); }
                     }
-                    Button { text: I18n.t("Get VB-CABLE"); clicked => { SettingsPage.vmic-donate(); } }
+                    Button { text: I18n.t("Donate to VB-Audio"); clicked => { SettingsPage.vmic-donate(); } }
                     Button { text: I18n.t("Cancel"); clicked => { SettingsPage.close-sheet(); } }
                 }
             }

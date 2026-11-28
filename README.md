@@ -95,7 +95,8 @@ OpenRGB can optionally drive anything else through its server.
 - Chat mix against Game, Media, Aux or any mix of them
 - Every app's volume and every speaker's and mic's volume in one place, with "Make default"
 - Sound profiles for channels and the microphone, shared with a short code
-- A processed virtual microphone through VB-Audio's VB-CABLE, installed by you
+- A processed virtual microphone through VB-Audio's VB-CABLE, bundled with permission and
+  optional at install
 - Headset settings for SteelSeries Arctis Nova headsets (sidetone, mic volume, limiter, auto-off)
   and Corsair wireless headsets (sidetone, mic level, noise cancelling)
 - Macros on any key or mouse button: keys, clicks, wheel turns, typed text and media keys, recorded

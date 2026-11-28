@@ -486,6 +486,7 @@ fn call(app: &AppHandle, tool: &str, args: &Value, client: &str) -> Reply {
         "get_logs" => logs_of(&log::get_logs(), args),
         "get_conflicts" => serde_json::to_value(commands::get_conflicts(app.clone(), shared(app)?)).map_err(|e| e.to_string()),
         "close_conflicts" => close_conflicts(app, args, client),
+        "install_virtual_mic" | "remove_virtual_mic" => vmic_tool(app, tool, args, client),
         _ => Err(format!("FoxDen has no tool named {tool}.")),
     }
 }
@@ -1788,7 +1789,10 @@ fn audio_of(v: &Value) -> Value {
         "game_side": sides,
         "monitor": {"on": config["monitor"], "volume": percent(&config["monitor_volume"])},
         "auto_assign": config["auto_assign"], "auto_assign_skips": config["no_auto"],
-        "virtual_mic": {"on": config["virtual_mic"], "installed": v["vmic"]["installed"], "ready": v["vmic"]["ready"], "playing": v["vmic"]["playing"]},
+        "virtual_mic": {
+            "on": config["virtual_mic"], "installed": v["vmic"]["installed"], "ready": v["vmic"]["ready"],
+            "installed_by_foxden": v["vmic"]["ours"], "playing": v["vmic"]["playing"],
+        },
         "channels": channels, "outputs": v["outputs"], "inputs": v["inputs"], "apps_with_sound": apps,
         "sound_profiles": profiles, "eq_filters": filters, "eq_presets": EQ_PRESETS,
         "noise_removal": foxden_mixer::denoise::status(),
@@ -1805,6 +1809,7 @@ fn audio_with(app: &AppHandle, rescan: bool) -> Reply {
     let view = serde_json::to_value(mixer::get_mixer(mixer_state(app)?, rescan)?).map_err(|e| e.to_string())?;
     let mut v = audio_of(&view);
     v["last_recording_request"] = json!(lock(&LAST_MIC).clone());
+    v["virtual_mic"]["last_request"] = json!(lock(&LAST_VMIC).clone());
     v["auto_tune_undo"] = json!(crate::mic_check::can_undo());
     Ok(v)
 }
@@ -1880,7 +1885,7 @@ fn audio_changes(args: &Value, v: &Value) -> Result<Vec<Value>, String> {
     }
     if let Some(on) = flag(args, "virtual_mic")? {
         if on && v["vmic"]["installed"] != true {
-            return Err("The virtual mic needs VB-CABLE, which is set up in FoxDen's Audio tab.".into());
+            return Err("The virtual mic needs VB-CABLE: install_virtual_mic installs it.".into());
         }
         out.push(json!({"kind": "virtual_mic", "on": on}));
     }
@@ -2570,6 +2575,68 @@ fn close_conflicts(app: &AppHandle, args: &Value, client: &str) -> Reply {
     serde_json::to_value(r).map_err(|e| e.to_string())
 }
 
+// ---- VB-CABLE: installing or removing the driver is approved on screen, every time
+
+static LAST_VMIC: Mutex<Option<Value>> = Mutex::new(None);
+
+fn vmic_tool(app: &AppHandle, tool: &str, args: &Value, client: &str) -> Reply {
+    let show = |ask: fan_proposal::Ask| {
+        let a = app.clone();
+        on_main(app, Duration::from_secs(10), move || crate::ui::approval::open(&a, ask))?
+    };
+    let close = |id| {
+        let _ = app.run_on_main_thread(move || crate::ui::approval::close(id));
+    };
+    let gate = Gate { desk: &DESK, show: &show, close: &close, wait: fan_proposal::WAIT };
+    foxden_vcable::com_init();
+    let found = (foxden_vcable::driver_present(), foxden_vcable::ours());
+    let run = |install: bool| {
+        let m = mixer_state(app)?;
+        if install { mixer::virtual_mic_install(m) } else { mixer::virtual_mic_remove(m) }.map(|_| ())
+    };
+    vmic_tool_with(app, tool, args, client, &gate, found, &run)
+}
+
+fn vmic_tool_with(
+    app: &AppHandle,
+    tool: &str,
+    args: &Value,
+    client: &str,
+    gate: &Gate,
+    (present, ours): (bool, bool),
+    run: &dyn Fn(bool) -> Result<(), String>,
+) -> Reply {
+    use crate::ui::approval::{INSTALL_VMIC, INSTALL_VMIC_LINES, REMOVE_VMIC, REMOVE_VMIC_LINES};
+    let install = tool == "install_virtual_mic";
+    if install && present {
+        return Ok(json!("VB-CABLE is already installed, so there is nothing to install."));
+    }
+    if !install && !ours {
+        return Ok(json!(if present { "VB-CABLE was not installed by FoxDen, so it stays." } else { "VB-CABLE is not installed." }));
+    }
+    let (title, lines) = if install { (INSTALL_VMIC, INSTALL_VMIC_LINES) } else { (REMOVE_VMIC, REMOVE_VMIC_LINES) };
+    let lines = lines.iter().map(|l| crate::i18n::tr(app, l)).collect();
+    if !approve(gate, &LAST_VMIC, args, client, title, lines)? {
+        return Ok(json!(fan_proposal::REJECTED));
+    }
+    let action = if install { "install" } else { "remove" };
+    let client = fan_proposal::clean_text(client, 40);
+    let record = |outcome: &str| *lock(&LAST_VMIC) = Some(json!({"client": client, "action": action, "outcome": outcome}));
+    record("approved; running VB-Audio's setup");
+    match run(install) {
+        Ok(()) => record("done"),
+        Err(e) => {
+            record(&format!("failed: {e}"));
+            return Err(e);
+        }
+    }
+    Ok(json!(if install {
+        "VB-CABLE is installed and the virtual mic is on. get_audio's virtual_mic.ready says whether Windows needs a restart first."
+    } else {
+        "VB-CABLE is removed and the virtual mic is off. Windows needs a restart to finish."
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3228,6 +3295,51 @@ mod tests {
         assert_eq!(lock(&shown)[0], [("Fans", false), ("Send anonymous error reports", true)]);
         assert!(lock(&shared).config.settings.fans_module);
         assert!(set_settings_with(&app, &json!({"ai_access": false}), "T", &desk, &show, &close, Duration::from_millis(50)).is_err());
+    }
+
+    #[test]
+    fn the_virtual_mic_driver_changes_only_once_approved() {
+        let _last = lock(&LAST);
+        let (app, _) = app_with(true);
+        let desk = fan_proposal::Desk::new();
+        let shown: Mutex<Vec<(&str, Vec<String>)>> = Mutex::new(Vec::new());
+        let answer = Mutex::new(fan_proposal::Decision::Reject);
+        let show = |ask: fan_proposal::Ask| {
+            lock(&shown).push(ask.other.clone().unwrap_or_default());
+            desk.decide(ask.id, *lock(&answer));
+            Ok(())
+        };
+        let close = |_| {};
+        let gate = Gate { desk: &desk, show: &show, close: &close, wait: Duration::from_millis(50) };
+        let ran = Mutex::new(Vec::new());
+        let run = |install: bool| {
+            lock(&ran).push(install);
+            Err("setup failed".to_string())
+        };
+        let call = |tool: &str, found| vmic_tool_with(&app, tool, &json!({"reason": "For Discord"}), "Tester", &gate, found, &run);
+        let outcome = || lock(&LAST_VMIC).as_ref().unwrap()["outcome"].clone();
+
+        let none = vmic_tool_with(&app, "install_virtual_mic", &json!({}), "Tester", &gate, (false, false), &run);
+        assert!(none.unwrap_err().contains("reason"));
+        assert_eq!(call("install_virtual_mic", (false, false)), Ok(json!(fan_proposal::REJECTED)));
+        assert_eq!(outcome(), "rejected");
+        assert_eq!(lock(&shown)[0].0, crate::ui::approval::INSTALL_VMIC);
+        assert_eq!(lock(&shown)[0].1.len(), 3);
+        assert_eq!(call("remove_virtual_mic", (true, true)), Ok(json!(fan_proposal::REJECTED)));
+        assert_eq!(lock(&shown)[1].0, crate::ui::approval::REMOVE_VMIC);
+
+        assert!(call("install_virtual_mic", (true, false)).unwrap().as_str().unwrap().contains("already"));
+        assert!(call("remove_virtual_mic", (true, false)).unwrap().as_str().unwrap().contains("stays"));
+        assert!(call("remove_virtual_mic", (false, false)).unwrap().as_str().unwrap().contains("not installed"));
+        assert_eq!(lock(&shown).len(), 2);
+        assert!(lock(&ran).is_empty());
+
+        *lock(&answer) = fan_proposal::Decision::Apply;
+        assert_eq!(call("install_virtual_mic", (false, false)), Err("setup failed".into()));
+        assert_eq!(*lock(&ran), [true]);
+        assert_eq!(outcome(), "failed: setup failed");
+        assert_eq!(lock(&LAST_VMIC).as_ref().unwrap()["action"], "install");
+        assert_eq!(lock(&shown).len(), 3);
     }
 
     #[test]

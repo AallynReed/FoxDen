@@ -18,6 +18,18 @@ pub const MACROS_ON: &str = "{0} wants to turn on macro hotkeys";
 pub const MOUSE_MACRO: &str = "{0} wants to change a button in your mouse's memory";
 pub const RECORD_MIC: &str = "{0} wants to record your microphone";
 pub const CLOSE_APPS: &str = "{0} wants to close conflicting software";
+pub const INSTALL_VMIC: &str = "{0} wants to install the VB-CABLE audio driver";
+pub const REMOVE_VMIC: &str = "{0} wants to remove the VB-CABLE audio driver";
+pub const INSTALL_VMIC_LINES: [&str; 3] = [
+    "Runs VB-Audio's own setup for VB-CABLE, a virtual audio cable driver",
+    "Turns on FoxDen's virtual mic",
+    "Windows may need a restart to finish",
+];
+pub const REMOVE_VMIC_LINES: [&str; 3] = [
+    "Turns off FoxDen's virtual mic",
+    "Runs VB-Audio's own setup to remove the VB-CABLE driver",
+    "Windows needs a restart to finish",
+];
 const GRAPH_H: f32 = 80.0;
 
 thread_local! {
