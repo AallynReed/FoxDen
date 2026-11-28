@@ -287,9 +287,19 @@ pub fn list(mem: &impl Memory) -> Result<Vec<Button>, String> {
 fn used_sectors(mem: &impl Memory) -> Result<Vec<u16>, String> {
     let l = mem.layout();
     let mut used = Vec::new();
-    for (sector, _) in directory(&mem.read(DIRECTORY)?, l.profiles) {
+    let dir = mem.read(DIRECTORY)?;
+    if !crc_ok(&dir) {
+        return Err("The mouse's profile list fails its check; nothing was changed.".into());
+    }
+    for (sector, on) in directory(&dir, l.profiles) {
         used.push(sector);
-        let Ok(p) = mem.read(sector) else { continue };
+        let p = mem.read(sector)?;
+        if !crc_ok(&p) {
+            if on {
+                return Err(format!("Profile sector {sector} fails its check; nothing was changed."));
+            }
+            continue;
+        }
         for b in buttons(&p, l.buttons).into_iter().chain(buttons(&p[0x40..], l.buttons)) {
             if let Binding::Macro { sector, .. } = b {
                 used.push(sector as u16);
@@ -356,21 +366,31 @@ fn long(index: u8, feature: u8, function: u8, params: &[u8]) -> hidpp::Report {
     r
 }
 
+const NO_REPLY: &str = "no reply from the mouse";
+
+/// For requests that are safe to send twice: the lighting driver shares the mouse, and a busy mouse can drop one.
 fn ask(hid: &HidDevice, r: &hidpp::Report) -> Result<[u8; 16], String> {
-    ask_within(hid, r, Duration::from_millis(1000))
+    for _ in 0..4 {
+        match ask_within(hid, r, Duration::from_millis(400)) {
+            Err(e) if e == NO_REPLY => continue,
+            done => return done,
+        }
+    }
+    Err(NO_REPLY.into())
 }
 
 fn ask_within(hid: &HidDevice, r: &hidpp::Report, wait: Duration) -> Result<[u8; 16], String> {
+    let mut buf = [0u8; 64];
+    while hid.read_timeout(&mut buf, 0).map_err(|e| e.to_string())? > 0 {}
     hid.write(r).map_err(|e| e.to_string())?;
     let end = Instant::now() + wait;
-    let mut buf = [0u8; 64];
     while Instant::now() < end {
         let n = hid.read_timeout(&mut buf, 50).map_err(|e| e.to_string())?;
         if let Some(x) = hidpp::reply_to(r, &buf[..n]) {
             return x.map_err(|c| format!("HID++ error {c:#04x}"));
         }
     }
-    Err("no reply from the mouse".into())
+    Err(NO_REPLY.into())
 }
 
 /// Feature 0x0005, the name the device gives itself.
