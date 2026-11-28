@@ -1491,8 +1491,8 @@ pub fn mixer_set(mixer: State<'_, Mixer>, change: Change) -> Result<View, String
     Ok(mixer.view())
 }
 
-/// Installs VB-CABLE from the copy of VB-Audio's pack in FoxDen's folder through the service,
-/// or keeps one already there, then turns the virtual mic on.
+/// Installs VB-CABLE from the copy of VB-Audio's pack in FoxDen's folder, or keeps one already
+/// there, then turns the virtual mic on.
 #[tauri::command(async)]
 pub fn virtual_mic_install(mixer: State<'_, Mixer>) -> Result<View, String> {
     foxden_vcable::com_init();
@@ -1500,9 +1500,9 @@ pub fn virtual_mic_install(mixer: State<'_, Mixer>) -> Result<View, String> {
     if !foxden_vcable::driver_present() && !setup.exists() {
         return Err("VB-Audio's setup is missing from FoxDen's folder. Reinstall FoxDen to put it back.".into());
     }
-    let text = vmic_action("install")?;
+    vmic_action("install")?;
     system::bump();
-    crate::log::info("audio", format!("virtual mic: {text}"));
+    crate::log::info("audio", "virtual mic: VB-CABLE install done");
     mixer.apply(Change::VirtualMic { on: true })?;
     Ok(mixer.view())
 }
@@ -1510,24 +1510,26 @@ pub fn virtual_mic_install(mixer: State<'_, Mixer>) -> Result<View, String> {
 /// Turns the virtual mic off and removes VB-CABLE if FoxDen installed it.
 #[tauri::command(async)]
 pub fn virtual_mic_remove(mixer: State<'_, Mixer>) -> Result<View, String> {
+    let was = mixer.guard().config.virtual_mic;
     mixer.apply(Change::VirtualMic { on: false })?;
-    let text = vmic_action("remove")?;
+    if let Err(e) = vmic_action("remove") {
+        let _ = mixer.apply(Change::VirtualMic { on: was });
+        return Err(e);
+    }
     system::bump();
-    crate::log::info("audio", format!("virtual mic: {text}"));
+    crate::log::info("audio", "virtual mic: VB-CABLE remove done");
     Ok(mixer.view())
 }
 
-fn vmic_action(action: &str) -> Result<String, String> {
-    let client = foxden_client::Client::new(foxden_client::PIPE, Duration::from_secs(240));
-    match client.virtual_mic(action) {
-        Ok(text) => return Ok(text),
-        Err(e) if e.starts_with("virtual mic:") => return Err(e),
-        Err(_) => {}
-    }
+/// Runs `foxden-service.exe vcable <action>` elevated in the signed-in user's session, so
+/// VB-Audio's setup and the saving and restoring of the default devices happen there.
+fn vmic_action(action: &str) -> Result<(), String> {
     let exe = crate::modules::install_dir()?.join("foxden-service.exe");
-    match crate::modules::run_elevated(&exe, &format!("vcable {action}"))? {
-        0 => Ok(format!("{action} done")),
-        code => Err(format!("VB-CABLE {action} failed (exit code {code})")),
+    match crate::modules::run_elevated(&exe, &format!("vcable {action}")) {
+        Ok(0) => Ok(()),
+        Ok(code) => Err(format!("VB-CABLE {action} failed (exit code {code})")),
+        Err(e) if e == crate::modules::DECLINED => Err("Windows admin permission was declined".into()),
+        Err(e) => Err(e),
     }
 }
 

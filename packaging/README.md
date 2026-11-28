@@ -13,15 +13,18 @@ Files and asks for administrator rights once. `installer-hooks.nsh` then:
 
 FoxDen ships VB-Audio's VB-CABLE (donationware, redistributed with permission) for the virtual
 microphone. The pack goes unchanged into `vbcable` in the install folder, under the same locked
-permissions as the rest, so the service accepts its setup.
+permissions as the rest; `foxden-service.exe vcable` refuses a setup anyone else could change.
 
 The optional "Virtual microphone (VB-CABLE by VB-Audio)" component, checked by default, runs
-`foxden-service.exe vcable install`, the same code the app's Install button reaches. It skips
-VB-Audio's setup when VB-CABLE is already present (hardware id `VBAudioVACWDM`) and only renames
-its endpoints; otherwise it runs `VBCABLE_Setup_x64.exe -i -h` and records `VirtualMicInstalled` under `HKLM\SOFTWARE\FoxDen`. A
-failure only shows in the install log, and FoxDen's install still succeeds. Updates (`/UPDATE`)
-never install it; the app's Install button does it later. Uninstalling runs `vcable remove`,
-which removes VB-CABLE (`-u -h`) only when that value says FoxDen installed it.
+`foxden-service.exe vcable install` elevated in the user's session. The app's Install button runs
+the same command with a UAC prompt, never through the service, so VB-Audio's setup and the saving
+and restoring of the default devices happen in the user's session. It skips VB-Audio's setup when
+VB-CABLE is already present (hardware id `VBAudioVACWDM`) and only renames its endpoints;
+otherwise it runs `VBCABLE_Setup_x64.exe -i -h` and records `VirtualMicInstalled` under
+`HKLM\SOFTWARE\FoxDen`. A failure only shows in the install log, and FoxDen's install still
+succeeds. Updates (`/UPDATE`) never install it; the app's Install button does it later.
+Uninstalling runs `vcable remove`, which removes VB-CABLE (`-u -h`) only when that value says
+FoxDen installed it.
 
 ## Releases
 

@@ -1276,7 +1276,7 @@ fn install_vmic(app: &AppHandle) {
     with_win(|w| {
         let g = w.global::<AudioPage>();
         g.set_installing(true);
-        g.set_sheet_progress(tr(app, "Installing VB-CABLE…").into());
+        g.set_sheet_progress(tr(app, "Installing VB-CABLE. Windows asks for administrator rights.").into());
     });
     aside(app, |a| {
         let r = crate::mixer::virtual_mic_install(mixer(a)).map(json);
@@ -1291,7 +1291,7 @@ fn install_vmic(app: &AppHandle) {
                     });
                     g.set_sheet_open(false);
                 }
-                Err(e) => g.set_sheet_progress(e.into()),
+                Err(e) => g.set_sheet_progress(tr(a, &e).into()),
             }
             redraw(w, a);
         })
@@ -1314,7 +1314,7 @@ fn remove_vmic(app: &AppHandle) {
                     st(|s| take(s, v));
                     g.set_vmic_outcome(tr(a, "Removed. Restart Windows to finish.").into());
                 }
-                Err(e) => g.set_vmic_outcome(e.into()),
+                Err(e) => g.set_vmic_outcome(tr(a, &e).into()),
             }
             redraw(w, a);
         })

@@ -671,14 +671,14 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "install_virtual_mic",
-            "Installs VB-CABLE, VB-Audio's virtual audio cable driver that FoxDen ships with permission, with VB-Audio's own setup, then turns the virtual mic on. Nothing is installed if VB-CABLE is already there. The person at this PC approves it on screen first, every time; the call waits up to 50 seconds for their answer. get_audio's virtual_mic shows the result under last_request, and ready says whether Windows needs a restart.",
+            "Installs VB-CABLE, VB-Audio's virtual audio cable driver that FoxDen ships with permission, with VB-Audio's own setup, then turns the virtual mic on. Nothing is installed if VB-CABLE is already there. The person at this PC approves it on screen first, every time, then accepts Windows' administrator prompt; the call waits up to 50 seconds. get_audio's virtual_mic shows the result under last_request, and ready says whether Windows needs a restart.",
             json!({"reason": {"type": "string", "maxLength": 300, "description": "One or two sentences for the person approving"}}),
             &["reason"],
             false,
         ),
         tool(
             "remove_virtual_mic",
-            "Turns the virtual mic off and removes VB-CABLE with VB-Audio's own setup, only if FoxDen installed it. The person at this PC approves it on screen first, every time. Windows needs a restart to finish. get_audio's virtual_mic shows the result under last_request.",
+            "Turns the virtual mic off and removes VB-CABLE with VB-Audio's own setup, only if FoxDen installed it. The person at this PC approves it on screen first, every time, then accepts Windows' administrator prompt. Windows needs a restart to finish. get_audio's virtual_mic shows the result under last_request.",
             json!({"reason": {"type": "string", "maxLength": 300, "description": "One or two sentences for the person approving"}}),
             &["reason"],
             false,

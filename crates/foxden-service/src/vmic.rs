@@ -35,7 +35,7 @@ pub fn act(action: &str) -> Result<String, String> {
 }
 
 /// As `act`, but VB-Audio's setup must sit where only administrators can change it.
-pub fn act_as_service(action: &str) -> Result<String, String> {
+pub fn act_checked(action: &str) -> Result<String, String> {
     if matches!(action, "install" | "remove") {
         let setup = files()?.join(vc::SETUP);
         if setup.exists() {

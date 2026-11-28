@@ -452,7 +452,7 @@ impl Host {
             }
             Request::VirtualMic { action } => match (self.mode, action.as_str()) {
                 (Mode::Service, "install" | "remove" | "rename") => {
-                    let out = crate::vmic::act_as_service(&action);
+                    let out = crate::vmic::act_checked(&action);
                     log(&self.dir, &format!("virtual mic {action}: {out:?}"));
                     match out {
                         Ok(text) => json!({"ok": true, "text": text}),

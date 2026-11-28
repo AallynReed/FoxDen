@@ -123,7 +123,7 @@ fn main() -> ExitCode {
         ["uninstall"] => service::uninstall(),
         ["start"] => service::start(),
         ["stop"] => service::stop(),
-        ["vcable", action] => vmic::act(action).map(|text| println!("{text}")),
+        ["vcable", action] => vmic::act_checked(action).map(|text| println!("{text}")),
         [service::SERVICE_ARG] => service::dispatch(),
         _ => {
             eprintln!("{USAGE}");

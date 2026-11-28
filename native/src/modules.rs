@@ -184,6 +184,8 @@ fn elevated(steps: &[Step]) -> Result<(), String> {
     }
 }
 
+pub const DECLINED: &str = "Cancelled at the administrator prompt";
+
 /// Runs one program with administrator rights, hidden, and waits for its exit code.
 pub fn run_elevated(file: &Path, args: &str) -> Result<u32, String> {
     let cmd = wide(&file.to_string_lossy());
@@ -199,7 +201,7 @@ pub fn run_elevated(file: &Path, args: &str) -> Result<u32, String> {
         info.nShow = SW_HIDE;
         if ShellExecuteExW(&mut info) == 0 {
             return Err(match GetLastError() {
-                ERROR_CANCELLED => "Cancelled at the administrator prompt".into(),
+                ERROR_CANCELLED => DECLINED.into(),
                 code => format!("Could not get administrator rights (error {code})"),
             });
         }
