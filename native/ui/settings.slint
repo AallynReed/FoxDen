@@ -157,6 +157,11 @@ export global SettingsPage {
 
     callback rescan();
 
+    in property <string> conflict-names;
+    in-out property <int> find;
+    pure callback hit(string, string) -> bool;
+    pure callback misses([string], [bool]) -> string;
+
     in-out property <string> sheet;
     callback close-sheet();
     in property <string> update-title;
@@ -242,94 +247,6 @@ export component StateText inherits HorizontalLayout {
     Text { text: root.text; color: root.mark == "warn" ? Theme.danger : Theme.text; font-size: 12px; vertical-alignment: center; }
 }
 
-component Section inherits Rectangle {
-    in property <string> title;
-    border-width: 1px;
-    border-color: Theme.line;
-    accessible-role: groupbox;
-    accessible-label: title;
-    VerticalLayout {
-        alignment: start;
-        Rectangle {
-            height: 34px;
-            background: Theme.raised;
-            Heading { x: 12px; height: parent.height; text: root.title; vertical-alignment: center; }
-            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-        }
-        VerticalLayout {
-            alignment: start;
-            padding: 12px;
-            padding-top: 8px;
-            spacing: 8px;
-            @children
-        }
-    }
-}
-
-component Switch inherits HorizontalLayout {
-    in property <string> label;
-    in property <bool> on;
-    in property <bool> enabled: true;
-    in property <bool> sub;
-    callback toggled(bool);
-    min-height: 32px;
-    spacing: 12px;
-    opacity: enabled ? 1 : 0.5;
-    if root.sub: Rectangle { width: 1px; background: Theme.line; }
-    Text { text: root.label; color: Theme.text; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-    Toggle {
-        y: (parent.height - self.height) / 2;
-        on: root.on;
-        label: root.label;
-        toggled(v) => { if root.enabled { root.toggled(v); } }
-    }
-}
-
-component Check inherits Rectangle {
-    in property <string> label;
-    in property <bool> on;
-    callback toggled(bool);
-    min-height: 32px;
-    min-width: row.preferred-width;
-    accessible-role: checkbox;
-    accessible-checkable: true;
-    accessible-checked: on;
-    accessible-label: label;
-    accessible-action-default => { toggled(!on); }
-    forward-focus: fs;
-    row := HorizontalLayout {
-        spacing: 8px;
-        Rectangle {
-            y: (parent.height - 16px) / 2;
-            width: 16px;
-            height: 16px;
-            background: root.on ? Theme.accent : Theme.field;
-            border-width: 1px;
-            border-color: fs.has-focus || root.on ? Theme.accent : Theme.stroke;
-            if root.on: Path {
-                width: 16px;
-                height: 16px;
-                viewbox-width: 16;
-                viewbox-height: 16;
-                commands: "M 4 8 L 7 11 L 12 5";
-                stroke: Theme.on-accent;
-                stroke-width: 2px;
-            }
-        }
-        Text { text: root.label; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-    }
-    fs := FocusScope {
-        key-pressed(e) => {
-            if e.text == " " { root.toggled(!root.on); return accept; }
-            reject
-        }
-    }
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => { fs.focus(); root.toggled(!root.on); }
-    }
-}
-
 // Commits on Enter or when focus leaves, keeps an unusable value until put right, and Escape puts the last good one back.
 export component Entry inherits Rectangle {
     in property <string> value;
@@ -379,39 +296,6 @@ export component Entry inherits Rectangle {
     }
 }
 
-component Labelled inherits VerticalLayout {
-    in property <string> label;
-    spacing: 2px;
-    Text { text: root.label; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-    @children
-}
-
-component Row inherits HorizontalLayout {
-    in property <string> label;
-    min-height: 32px;
-    spacing: 12px;
-    Text { text: root.label; color: Theme.text; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-    @children
-}
-
-component Card inherits Rectangle {
-    border-width: 1px;
-    border-color: Theme.line;
-    VerticalLayout {
-        padding: 10px;
-        padding-top: 8px;
-        spacing: 8px;
-        @children
-    }
-}
-
-component Split inherits HorizontalLayout {
-    in property <string> name;
-    spacing: 8px;
-    Text { text: root.name; color: Theme.text; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
-    @children
-}
-
 export component Seg inherits Rectangle {
     in property <[string]> options;
     in property <int> index;
@@ -459,91 +343,6 @@ export component Seg inherits Rectangle {
     }
 }
 
-component Sub inherits HorizontalLayout {
-    spacing: 12px;
-    @children
-}
-
-component FpsRow inherits HorizontalLayout {
-    spacing: 8px;
-    min-height: 32px;
-    Text { text: I18n.t("Frame rate (fps)"); color: Theme.text; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
-    Slider {
-        y: (parent.height - self.height) / 2;
-        width: 128px;
-        label: I18n.t("Frame rate (fps)");
-        value: SettingsPage.fps;
-        minimum: 10;
-        maximum: 60;
-        step: 1;
-        changed(v) => { SettingsPage.set-fps(round(v)); }
-    }
-    Entry {
-        width: 56px;
-        mono: true;
-        label: I18n.t("Frame rate");
-        value: SettingsPage.fps-text;
-        invalid: SettingsPage.fps-problem != "";
-        edited(t) => { SettingsPage.fps-typed(t); }
-    }
-}
-
-component Divider inherits Rectangle {
-    height: 1px;
-    background: Theme.line;
-}
-
-component GeneralBox inherits Section {
-    title: I18n.t("General");
-    Row {
-        label: I18n.t("Language");
-        Select { width: 176px; options: SettingsPage.languages; index: SettingsPage.language-index; label: I18n.t("Language"); selected(i) => { SettingsPage.set-language(i); } }
-    }
-    Hint { text: I18n.t("Automatic follows the Windows display language."); }
-    Switch { label: I18n.t("Start with Windows"); on: SettingsPage.autostart; toggled(v) => { SettingsPage.set-flag("autostart", v); } }
-    Switch { label: I18n.t("Start minimised"); on: SettingsPage.start-minimized; toggled(v) => { SettingsPage.set-start-minimized(v); } }
-    Switch { label: I18n.t("Close to tray"); on: SettingsPage.close-to-tray; toggled(v) => { SettingsPage.set-close-to-tray(v); } }
-    Divider { }
-    Row {
-        label: I18n.t("Installed version");
-        Text { text: SettingsPage.version; color: Theme.text; font-family: Theme.mono; vertical-alignment: center; }
-    }
-    Switch { label: I18n.t("Install updates automatically"); on: SettingsPage.auto-update; toggled(v) => { SettingsPage.set-flag("auto_update", v); } }
-    HorizontalLayout {
-        spacing: 12px;
-        Button { text: I18n.t("Check for updates"); clicked => { SettingsPage.check-update(); } }
-        Text { text: SettingsPage.update-status; color: Theme.muted; font-size: 12px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; accessible-role: AccessibleRole.text; }
-    }
-}
-
-component FeaturesBox inherits Section {
-    title: I18n.t("Features");
-    Switch { label: I18n.t("Lighting"); on: SettingsPage.lighting; toggled(v) => { SettingsPage.set-flag("lighting_module", v); } }
-    Sub {
-        Rectangle { width: 1px; background: Theme.line; }
-        VerticalLayout {
-            spacing: 8px;
-            FpsRow { }
-            if SettingsPage.fps-problem != "": Problem { text: SettingsPage.fps-problem; }
-        }
-    }
-    Switch { label: I18n.t("Native drivers"); on: SettingsPage.native-drivers; toggled(v) => { SettingsPage.set-flag("native_drivers", v); } }
-    Switch { label: I18n.t("Fans"); on: SettingsPage.fans; toggled(v) => { SettingsPage.set-flag("fans_module", v); } }
-    Hint { text: I18n.t("With Lighting and Fans off, FoxDen removes its service and PawnIO. Windows asks for administrator rights."); }
-    if SettingsPage.modules-outcome != "" && SettingsPage.modules-ok: Hint { text: SettingsPage.modules-outcome; }
-    if SettingsPage.modules-outcome != "" && !SettingsPage.modules-ok: Problem { text: SettingsPage.modules-outcome; }
-    Divider { }
-    Switch { label: I18n.t("Batteries"); on: SettingsPage.battery-tray; toggled(v) => { SettingsPage.set-flag("battery_tray", v); } }
-    Switch {
-        label: I18n.t("Low battery notifications");
-        sub: true;
-        enabled: SettingsPage.battery-tray;
-        on: SettingsPage.battery-alerts;
-        toggled(v) => { SettingsPage.set-flag("battery_alerts", v); }
-    }
-    Hint { text: I18n.t("Shows wireless devices' battery levels in the tray."); }
-}
-
 component Expander inherits Rectangle {
     in property <bool> open;
     in property <string> label;
@@ -583,41 +382,498 @@ component Expander inherits Rectangle {
     }
 }
 
-component ConflictsBox inherits Section {
-    title: I18n.t("Conflicting software");
-    property <int> shown: -1;
-    Switch { label: I18n.t("Close conflicting software"); on: SettingsPage.close-conflicts; toggled(v) => { SettingsPage.set-flag("close_conflicts", v); } }
-    Hint { text: I18n.t("Other lighting and fan apps hold the same devices. FoxDen closes them at start and on each rescan."); }
-    VerticalLayout {
-        for r[i] in SettingsPage.conflicts: VerticalLayout {
-            if !r.exe: HorizontalLayout {
-                spacing: 8px;
-                min-height: 32px;
-                if r.count > 0: Expander {
-                    y: (parent.height - self.height) / 2;
-                    open: root.shown == i;
-                    label: I18n.t("Programs") + ": " + r.name;
-                    clicked => { root.shown = root.shown == i ? -1 : i; }
-                }
-                if r.count == 0: Rectangle { width: 24px; }
-                Text { text: r.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                StateText { mark: r.mark; text: r.state; }
-                if r.count > 0: Toggle {
-                    y: (parent.height - self.height) / 2;
-                    on: r.closes;
-                    label: r.name;
-                    enabled: !r.kept;
-                    toggled(v) => { SettingsPage.set-app-closes(i, v); }
-                }
-                if r.count == 0: Rectangle { width: 36px; }
+global Find {
+    in-out property <string> q;
+}
+
+// Label and hint on the left, the control right-aligned in a fixed column.
+component Row inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <string> note;
+    in property <string> problem;
+    in property <string> keys;
+    in property <bool> whole;
+    in property <bool> cond: true;
+    in property <bool> sub;
+    in property <bool> head;
+    out property <bool> hit: cond && Find.q != "" && SettingsPage.hit(Find.q, label + "\n" + hint + "\n" + keys);
+    out property <bool> shown: cond && (Find.q == "" || whole || hit);
+    visible: shown;
+    height: shown ? lay.preferred-height : 0px;
+    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    if root.sub: Rectangle { x: 20px; y: 1px; width: 1px; height: parent.height - 1px; background: Theme.line; }
+    lay := HorizontalLayout {
+        padding-left: root.sub ? 32px : 12px;
+        padding-right: 12px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 16px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            if root.label != "": Text {
+                text: root.label;
+                color: root.hit && !root.whole ? Theme.accent : Theme.text;
+                font-weight: root.head || (root.hit && !root.whole) ? 600 : 400;
+                wrap: word-wrap;
             }
-            if r.exe && root.shown == r.group: HorizontalLayout {
+            if root.hint != "": Hint { text: root.hint; }
+            if root.note != "": Hint { text: root.note; accessible-role: AccessibleRole.text; }
+            if root.problem != "": Problem { text: root.problem; }
+        }
+        VerticalLayout {
+            min-width: 200px;
+            horizontal-stretch: 0;
+            alignment: center;
+            HorizontalLayout {
+                alignment: end;
                 spacing: 8px;
-                padding-left: 32px;
-                min-height: 28px;
-                Text { text: r.name; color: Theme.muted; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                @children
+            }
+        }
+    }
+}
+
+component Group inherits Rectangle {
+    in property <string> title;
+    in property <int> hits;
+    out property <bool> whole: Find.q != "" && SettingsPage.hit(Find.q, title);
+    out property <bool> shown: Find.q == "" || whole || hits > 0;
+    visible: shown;
+    height: shown ? box.height + 12px : 0px;
+    accessible-role: groupbox;
+    accessible-label: title;
+    box := Rectangle {
+        y: 0;
+        height: lay.preferred-height;
+        border-width: 1px;
+        border-color: Theme.line;
+        lay := VerticalLayout {
+            padding: 1px;
+            Rectangle {
+                height: 30px;
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text: root.title.to-uppercase();
+                    color: Theme.muted;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    accessible-role: AccessibleRole.text;
+                }
+            }
+            @children
+        }
+    }
+}
+
+component Lead inherits Rectangle {
+    width: 24px;
+}
+
+component FeaturesSec inherits Group {
+    title: I18n.t("Features");
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0) + (d.hit ? 1 : 0) + (e.hit ? 1 : 0) + (f.hit ? 1 : 0);
+    a := Row {
+        label: I18n.t("Lighting");
+        whole: root.whole || b.hit;
+        Toggle { label: I18n.t("Lighting"); on: SettingsPage.lighting; toggled(v) => { SettingsPage.set-flag("lighting_module", v); } }
+    }
+    b := Row {
+        label: I18n.t("Frame rate (fps)");
+        problem: SettingsPage.fps-problem;
+        sub: true;
+        whole: root.whole || a.hit;
+        Slider {
+            y: (parent.height - self.height) / 2;
+            width: 128px;
+            label: I18n.t("Frame rate (fps)");
+            value: SettingsPage.fps;
+            minimum: 10;
+            maximum: 60;
+            step: 1;
+            changed(v) => { SettingsPage.set-fps(round(v)); }
+        }
+        Entry {
+            width: 56px;
+            mono: true;
+            label: I18n.t("Frame rate");
+            value: SettingsPage.fps-text;
+            invalid: SettingsPage.fps-problem != "";
+            edited(t) => { SettingsPage.fps-typed(t); }
+        }
+    }
+    c := Row {
+        label: I18n.t("Native drivers");
+        whole: root.whole;
+        Toggle { label: I18n.t("Native drivers"); on: SettingsPage.native-drivers; toggled(v) => { SettingsPage.set-flag("native_drivers", v); } }
+    }
+    d := Row {
+        label: I18n.t("Fans");
+        hint: I18n.t("With Lighting and Fans off, FoxDen removes its service and PawnIO. Windows asks for administrator rights.");
+        note: SettingsPage.modules-ok ? SettingsPage.modules-outcome : "";
+        problem: SettingsPage.modules-ok ? "" : SettingsPage.modules-outcome;
+        whole: root.whole;
+        Toggle { label: I18n.t("Fans"); on: SettingsPage.fans; toggled(v) => { SettingsPage.set-flag("fans_module", v); } }
+    }
+    e := Row {
+        label: I18n.t("Batteries");
+        hint: I18n.t("Shows wireless devices' battery levels in the tray.");
+        whole: root.whole || f.hit;
+        Toggle { label: I18n.t("Batteries"); on: SettingsPage.battery-tray; toggled(v) => { SettingsPage.set-flag("battery_tray", v); } }
+    }
+    f := Row {
+        label: I18n.t("Low battery notifications");
+        sub: true;
+        whole: root.whole || e.hit;
+        Toggle {
+            label: I18n.t("Low battery notifications");
+            enabled: SettingsPage.battery-tray;
+            on: SettingsPage.battery-alerts;
+            toggled(v) => { SettingsPage.set-flag("battery_alerts", v); }
+        }
+    }
+}
+
+component SourcesSec inherits Group {
+    title: I18n.t("Sources");
+    hits: (nh.hit ? 1 : 0) + (n1.hit ? 1 : 0) + (n2.hit ? 1 : 0) + (n3.hit ? 1 : 0) + (n4.hit ? 1 : 0)
+        + (sh.hit ? 1 : 0) + (oh.hit ? 1 : 0) + (o1.hit ? 1 : 0) + (o2.hit ? 1 : 0) + (o3.hit ? 1 : 0) + (bh.hit ? 1 : 0);
+    property <bool> net: root.whole || nh.hit;
+    property <bool> net-all: Find.q == "" || net;
+    property <bool> strips-all: Find.q == "" || root.whole || sh.hit;
+    property <bool> backends-all: Find.q == "" || root.whole || bh.hit;
+
+    nh := Row { label: I18n.t("Network lights"); head: true; whole: root.whole || n1.hit || n2.hit || n3.hit || n4.hit; }
+    n1 := Row {
+        label: I18n.t("Lights on this network");
+        hint: I18n.t("Hue, Wiz, Nanoleaf, LIFX, Govee, Yeelight, Kasa, Elgato, E1.31, DDP, Espurna and DMX on a serial port. Local addresses only.");
+        whole: root.net || n2.hit || n3.hit || n4.hit;
+        Toggle { label: I18n.t("Lights on this network"); on: SettingsPage.net-enabled; toggled(v) => { SettingsPage.set-flag("network_enabled", v); } }
+    }
+    n2 := Row {
+        label: I18n.t("Also drive LIFX, Govee, Yeelight, Wiz and Kasa lights it finds");
+        sub: true;
+        cond: SettingsPage.net-enabled;
+        whole: root.net || n1.hit;
+        Toggle { label: I18n.t("Also drive LIFX, Govee, Yeelight, Wiz and Kasa lights it finds"); on: SettingsPage.net-discover; toggled(v) => { SettingsPage.set-flag("network.discover", v); } }
+    }
+    n3 := Row {
+        note: SettingsPage.net-status;
+        keys: I18n.t("Search network");
+        sub: true;
+        cond: SettingsPage.net-enabled;
+        whole: root.net || n1.hit;
+        Button { text: I18n.t("Search network"); enabled: !SettingsPage.net-searching; clicked => { SettingsPage.net-search(); } }
+    }
+    if root.net-all && SettingsPage.net-enabled: VerticalLayout {
+        for f[i] in SettingsPage.net-found: Row {
+            label: f.title;
+            hint: f.ip;
+            sub: true;
+            whole: true;
+            if f.action == "added": Text { text: I18n.t("Added"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+            if f.action != "added": Button {
+                text: f.label;
+                enabled: f.action == "add" || !SettingsPage.net-pairing;
+                clicked => { SettingsPage.net-found-act(i); }
+            }
+        }
+    }
+    n4 := Row {
+        label: I18n.t("Added lights");
+        hint: SettingsPage.net-cards.length == 0 ? I18n.t("None yet. Search the network, or pick a kind of light and add it by address.") : "";
+        keys: I18n.t("Kind of light");
+        sub: true;
+        cond: SettingsPage.net-enabled;
+        whole: root.net || n1.hit;
+        Select {
+            width: 160px;
+            label: I18n.t("Kind of light");
+            options: SettingsPage.net-kinds;
+            index: SettingsPage.net-kind;
+            selected(i) => { SettingsPage.net-pick-kind(i); }
+        }
+        Button { text: I18n.t("Add"); clicked => { SettingsPage.net-add(); } }
+    }
+    if root.net-all && SettingsPage.net-enabled: VerticalLayout {
+        for c[ci] in SettingsPage.net-cards: VerticalLayout {
+            Row {
+                label: c.title;
+                head: true;
+                sub: true;
+                whole: true;
+                problem: SettingsPage.net-problems[ci];
+                if c.pairable: StateText { mark: c.paired ? "on" : "off"; text: c.paired ? I18n.t("Paired") : I18n.t("Not paired"); }
+                if c.pairable: Button {
+                    text: c.pair-label;
+                    enabled: !SettingsPage.net-pairing;
+                    clicked => { SettingsPage.net-pair(ci); }
+                }
+                Button { text: I18n.t("Remove"); clicked => { SettingsPage.net-remove(ci); } }
+            }
+            for f[fi] in c.fields: Row {
+                label: f.label;
+                sub: true;
+                whole: true;
+                if f.kind == "check": Toggle { label: f.label; on: f.on; toggled(v) => { SettingsPage.net-check(ci, fi, v); } }
+                if f.kind == "choice": Select { width: 200px; label: f.label; options: f.options; index: f.index; selected(o) => { SettingsPage.net-choice(ci, fi, o); } }
+                if f.kind == "text": Entry {
+                    width: 200px;
+                    label: f.label;
+                    value: f.text;
+                    edited(t) => { SettingsPage.net-edit(ci, fi, t); }
+                    commit(t) => { SettingsPage.net-commit(ci, fi, t); }
+                }
+            }
+        }
+    }
+
+    sh := Row {
+        label: I18n.t("LED strips");
+        hint: I18n.t("Adalight, TPM2 or Keyboard Visualizer on a serial port. Keyboard Visualizer also takes udp:address, with the UDP port as the baud rate.");
+        note: SettingsPage.strips.length == 0 ? I18n.t("None yet.") : "";
+        keys: I18n.t("Add strip");
+        head: true;
+        whole: root.whole;
+        Button { text: I18n.t("Add strip"); clicked => { SettingsPage.strip-add(); } }
+    }
+    if root.strips-all: VerticalLayout {
+        for s[i] in SettingsPage.strips: VerticalLayout {
+            Row {
+                label: s.title;
+                hint: s.meta;
+                problem: SettingsPage.strip-problems[i];
+                head: true;
+                sub: true;
+                whole: true;
+                Button { text: I18n.t("Remove"); clicked => { SettingsPage.strip-remove(i); } }
+            }
+            Row {
+                label: I18n.t("Name");
+                sub: true;
+                whole: true;
+                Entry { width: 200px; label: I18n.t("Name"); value: s.name; edited(t) => { SettingsPage.strip-edit(i, "name", t); } commit(t) => { SettingsPage.strip-commit(i, "name", t); } }
+            }
+            Row {
+                label: I18n.t("Port");
+                sub: true;
+                whole: true;
+                Entry { width: 200px; label: I18n.t("Port"); placeholder: "COM3"; mono: true; value: s.port; edited(t) => { SettingsPage.strip-edit(i, "port", t); } commit(t) => { SettingsPage.strip-commit(i, "port", t); } }
+            }
+            Row {
+                label: I18n.t("Protocol");
+                sub: true;
+                whole: true;
+                Select { width: 200px; label: I18n.t("Protocol"); options: SettingsPage.protocols; index: s.protocol; selected(o) => { SettingsPage.strip-protocol(i, o); } }
+            }
+            Row {
+                label: I18n.t("Baud rate");
+                sub: true;
+                whole: true;
+                Entry { width: 200px; label: I18n.t("Baud rate"); mono: true; value: s.baud; edited(t) => { SettingsPage.strip-edit(i, "baud", t); } commit(t) => { SettingsPage.strip-commit(i, "baud", t); } }
+            }
+            Row {
+                label: I18n.t("LEDs");
+                sub: true;
+                whole: true;
+                Entry { width: 200px; label: I18n.t("LEDs"); mono: true; value: s.leds; edited(t) => { SettingsPage.strip-edit(i, "leds", t); } commit(t) => { SettingsPage.strip-commit(i, "leds", t); } }
+            }
+        }
+    }
+
+    oh := Row { label: I18n.t("OpenRGB integration"); head: true; whole: root.whole || o1.hit || o2.hit || o3.hit; }
+    o1 := Row {
+        label: I18n.t("Use an OpenRGB server");
+        hint: I18n.t("For devices FoxDen has no driver for. Needs a running OpenRGB server.");
+        whole: root.whole || oh.hit || o2.hit || o3.hit;
+        Toggle { label: I18n.t("Use an OpenRGB server"); on: SettingsPage.server-enabled; toggled(v) => { SettingsPage.set-flag("openrgb_enabled", v); } }
+    }
+    o2 := Row {
+        label: I18n.t("Host");
+        problem: SettingsPage.host-problem;
+        sub: true;
+        cond: SettingsPage.server-enabled;
+        whole: root.whole || oh.hit || o1.hit;
+        Entry {
+            width: 200px;
+            label: I18n.t("Host");
+            value: SettingsPage.host;
+            invalid: SettingsPage.host-problem != "";
+            edited(t) => { SettingsPage.server-edited("host", t); }
+            commit(t) => { SettingsPage.server-commit("host", t); }
+        }
+    }
+    o3 := Row {
+        label: I18n.t("Port");
+        problem: SettingsPage.port-problem;
+        sub: true;
+        cond: SettingsPage.server-enabled;
+        whole: root.whole || oh.hit || o1.hit;
+        Entry {
+            width: 200px;
+            mono: true;
+            label: I18n.t("Port");
+            value: SettingsPage.port;
+            invalid: SettingsPage.port-problem != "";
+            edited(t) => { SettingsPage.server-edited("port", t); }
+            commit(t) => { SettingsPage.server-commit("port", t); }
+        }
+    }
+
+    bh := Row {
+        label: I18n.t("Backends");
+        keys: I18n.t("Rescan devices");
+        head: true;
+        whole: root.whole;
+        Button { text: I18n.t("Rescan devices"); clicked => { SettingsPage.rescan(); } }
+    }
+    if root.backends-all: VerticalLayout {
+        for b in SettingsPage.backends: Row {
+            label: b.name;
+            problem: b.problem;
+            sub: true;
+            whole: true;
+            StateText { mark: b.mark; text: b.state; }
+        }
+    }
+}
+
+component VmicSec inherits Group {
+    title: I18n.t("Virtual microphone");
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0);
+    a := Row {
+        label: I18n.t("Virtual microphone");
+        hint: I18n.t("Virtual microphone uses VB-CABLE by VB-Audio, donationware installed unchanged.");
+        whole: root.whole;
+        Toggle { label: I18n.t("Virtual microphone"); on: SettingsPage.vmic-on; toggled(v) => { SettingsPage.set-vmic(v); } }
+    }
+    b := Row {
+        label: "VB-CABLE";
+        whole: root.whole || a.hit;
+        Text { text: SettingsPage.vmic-state; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    }
+    c := Row {
+        note: SettingsPage.vmic-outcome;
+        keys: I18n.t("Donate to VB-Audio") + "\n" + I18n.t("Remove virtual microphone");
+        whole: root.whole || a.hit;
+        Button { text: I18n.t("Donate to VB-Audio"); clicked => { SettingsPage.vmic-donate(); } }
+        if SettingsPage.vmic-ours: Button {
+            text: I18n.t("Remove virtual microphone");
+            enabled: !SettingsPage.vmic-busy;
+            clicked => { SettingsPage.vmic-remove(); }
+        }
+    }
+}
+
+component WindowSec inherits Group {
+    title: I18n.t("Window");
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0);
+    a := Row {
+        label: I18n.t("Start with Windows");
+        whole: root.whole;
+        Toggle { label: I18n.t("Start with Windows"); on: SettingsPage.autostart; toggled(v) => { SettingsPage.set-flag("autostart", v); } }
+    }
+    b := Row {
+        label: I18n.t("Start minimised");
+        whole: root.whole;
+        Toggle { label: I18n.t("Start minimised"); on: SettingsPage.start-minimized; toggled(v) => { SettingsPage.set-start-minimized(v); } }
+    }
+    c := Row {
+        label: I18n.t("Close to tray");
+        whole: root.whole;
+        Toggle { label: I18n.t("Close to tray"); on: SettingsPage.close-to-tray; toggled(v) => { SettingsPage.set-close-to-tray(v); } }
+    }
+}
+
+component LanguageSec inherits Group {
+    title: I18n.t("Language");
+    hits: a.hit ? 1 : 0;
+    a := Row {
+        label: I18n.t("Language");
+        hint: I18n.t("Automatic follows the Windows display language.");
+        whole: root.whole;
+        Select { width: 200px; options: SettingsPage.languages; index: SettingsPage.language-index; label: I18n.t("Language"); selected(i) => { SettingsPage.set-language(i); } }
+    }
+}
+
+component UpdatesSec inherits Group {
+    title: I18n.t("Updates");
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0);
+    a := Row {
+        label: I18n.t("Installed version");
+        whole: root.whole;
+        Text { text: SettingsPage.version; color: Theme.text; font-family: Theme.mono; vertical-alignment: center; }
+    }
+    b := Row {
+        label: I18n.t("Install updates automatically");
+        whole: root.whole;
+        Toggle { label: I18n.t("Install updates automatically"); on: SettingsPage.auto-update; toggled(v) => { SettingsPage.set-flag("auto_update", v); } }
+    }
+    c := Row {
+        note: SettingsPage.update-status;
+        keys: I18n.t("Check for updates");
+        whole: root.whole;
+        Button { text: I18n.t("Check for updates"); clicked => { SettingsPage.check-update(); } }
+    }
+}
+
+component ConflictsSec inherits Group {
+    title: I18n.t("Conflicting software");
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (root.name-hit ? 1 : 0);
+    property <int> shown-group: -1;
+    property <bool> name-hit: Find.q != "" && SettingsPage.hit(Find.q, SettingsPage.conflict-names);
+    property <bool> show-list: Find.q == "" || root.whole || a.hit || root.name-hit;
+    a := Row {
+        label: I18n.t("Close conflicting software");
+        hint: I18n.t("Other lighting and fan apps hold the same devices. FoxDen closes them at start and on each rescan.");
+        whole: root.whole;
+        Toggle { label: I18n.t("Close conflicting software"); on: SettingsPage.close-conflicts; toggled(v) => { SettingsPage.set-flag("close_conflicts", v); } }
+    }
+    if root.show-list: VerticalLayout {
+        for r[i] in SettingsPage.conflicts: VerticalLayout {
+            if !r.exe: Rectangle {
+                height: line.preferred-height;
+                Rectangle { y: 0; height: 1px; background: Theme.line; }
+                line := HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 12px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 8px;
+                    if r.count > 0: Expander {
+                        open: root.shown-group == i;
+                        label: I18n.t("Programs") + ": " + r.name;
+                        clicked => { root.shown-group = root.shown-group == i ? -1 : i; }
+                    }
+                    if r.count == 0: Lead { }
+                    Text { text: r.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    HorizontalLayout {
+                        min-width: 200px;
+                        horizontal-stretch: 0;
+                        alignment: end;
+                        spacing: 8px;
+                        StateText { mark: r.mark; text: r.state; }
+                        if r.count > 0: Toggle {
+                            on: r.closes;
+                            label: r.name;
+                            enabled: !r.kept;
+                            toggled(v) => { SettingsPage.set-app-closes(i, v); }
+                        }
+                        if r.count == 0: Rectangle { width: 44px; }
+                    }
+                }
+            }
+            if r.exe && root.shown-group == r.group: Row {
+                label: r.name;
+                sub: true;
+                whole: true;
                 Toggle {
-                    y: (parent.height - self.height) / 2;
                     on: r.closes;
                     label: r.state;
                     enabled: !r.kept;
@@ -626,348 +882,229 @@ component ConflictsBox inherits Section {
             }
         }
     }
-    if SettingsPage.conflicts-empty: Hint { text: I18n.t("None found."); }
-    if SettingsPage.conflicts-last != "": Hint { text: SettingsPage.conflicts-last; }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
+    b := Row {
+        hint: SettingsPage.conflicts-empty ? I18n.t("None found.") : "";
+        note: SettingsPage.conflicts-last;
+        keys: I18n.t("Close now") + "\n" + I18n.t("Refresh");
+        whole: root.whole || a.hit || root.name-hit;
         Button { text: I18n.t("Close now"); clicked => { SettingsPage.close-conflicts-now(); } }
         Button { text: I18n.t("Refresh"); clicked => { SettingsPage.refresh-conflicts(); } }
     }
 }
 
-component VmicBox inherits Section {
-    title: I18n.t("Virtual microphone");
-    Switch { label: I18n.t("Virtual microphone"); on: SettingsPage.vmic-on; toggled(v) => { SettingsPage.set-vmic(v); } }
-    Row {
-        label: "VB-CABLE";
-        Text { text: SettingsPage.vmic-state; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-    }
-    Hint { text: I18n.t("Virtual microphone uses VB-CABLE by VB-Audio, donationware installed unchanged."); }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Button { text: I18n.t("Donate to VB-Audio"); clicked => { SettingsPage.vmic-donate(); } }
-        if SettingsPage.vmic-ours: Button {
-            text: I18n.t("Remove virtual microphone");
-            enabled: !SettingsPage.vmic-busy;
-            clicked => { SettingsPage.vmic-remove(); }
-        }
-    }
-    if SettingsPage.vmic-outcome != "": Hint { text: SettingsPage.vmic-outcome; }
-}
-
-component AiBox inherits Section {
-    title: I18n.t("AI assistants");
-    Switch { label: I18n.t("Let AI assistants control FoxDen"); on: SettingsPage.ai-access; toggled(v) => { SettingsPage.set-flag("ai_access", v); } }
-    Hint { text: I18n.t("Apps like Claude Desktop can change lighting, profiles and audio, and read sensors. Fan curve changes need your approval on screen."); }
-    HorizontalLayout {
-        spacing: 12px;
-        alignment: start;
-        Button { text: I18n.t("Copy setup"); clicked => { SettingsPage.copy-ai-setup(); } }
-        if SettingsPage.ai-copied != "": Text { text: SettingsPage.ai-copied; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-    }
-}
-
-component ReportsBox inherits Section {
+component ReportsSec inherits Group {
     title: I18n.t("Error reports");
-    Switch { label: I18n.t("Send anonymous error reports"); on: SettingsPage.send-reports; toggled(v) => { SettingsPage.set-flag("send_reports", v); } }
-    Hint { text: I18n.t("Sends the error, the FoxDen version and the hardware ids of your devices. Never names, serial numbers, paths or addresses."); }
-    HorizontalLayout {
-        alignment: start;
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0);
+    a := Row {
+        label: I18n.t("Send anonymous error reports");
+        hint: I18n.t("Sends the error, the FoxDen version and the hardware ids of your devices. Never names, serial numbers, paths or addresses.");
+        whole: root.whole;
+        Toggle { label: I18n.t("Send anonymous error reports"); on: SettingsPage.send-reports; toggled(v) => { SettingsPage.set-flag("send_reports", v); } }
+    }
+    b := Row {
+        keys: I18n.t("Open logs");
+        whole: root.whole || a.hit;
         Button { text: I18n.t("Open logs"); clicked => { SettingsPage.open-logs(); } }
     }
 }
 
-component ServerBox inherits Section {
-    title: I18n.t("OpenRGB integration");
-    Switch { label: I18n.t("Use an OpenRGB server"); on: SettingsPage.server-enabled; toggled(v) => { SettingsPage.set-flag("openrgb_enabled", v); } }
-    Hint { text: I18n.t("For devices FoxDen has no driver for. Needs a running OpenRGB server."); }
-    if SettingsPage.server-enabled: VerticalLayout {
-        spacing: 8px;
-        Row {
-            label: I18n.t("Host");
-            Entry {
-                width: 176px;
-                label: I18n.t("Host");
-                value: SettingsPage.host;
-                invalid: SettingsPage.host-problem != "";
-                edited(t) => { SettingsPage.server-edited("host", t); }
-                commit(t) => { SettingsPage.server-commit("host", t); }
-            }
-        }
-        if SettingsPage.host-problem != "": Problem { text: SettingsPage.host-problem; }
-        Row {
-            label: I18n.t("Port");
-            Entry {
-                width: 176px;
-                mono: true;
-                label: I18n.t("Port");
-                value: SettingsPage.port;
-                invalid: SettingsPage.port-problem != "";
-                edited(t) => { SettingsPage.server-edited("port", t); }
-                commit(t) => { SettingsPage.server-commit("port", t); }
-            }
-        }
-        if SettingsPage.port-problem != "": Problem { text: SettingsPage.port-problem; }
+component AiSec inherits Group {
+    title: I18n.t("AI assistants");
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0);
+    a := Row {
+        label: I18n.t("Let AI assistants control FoxDen");
+        hint: I18n.t("Apps like Claude Desktop can change lighting, profiles and audio, and read sensors. Fan curve changes need your approval on screen.");
+        whole: root.whole;
+        Toggle { label: I18n.t("Let AI assistants control FoxDen"); on: SettingsPage.ai-access; toggled(v) => { SettingsPage.set-flag("ai_access", v); } }
+    }
+    b := Row {
+        note: SettingsPage.ai-copied;
+        keys: I18n.t("Copy setup");
+        whole: root.whole || a.hit;
+        Button { text: I18n.t("Copy setup"); clicked => { SettingsPage.copy-ai-setup(); } }
     }
 }
 
-component NetworkBox inherits Section {
-    title: I18n.t("Network lights");
-    Switch { label: I18n.t("Lights on this network"); on: SettingsPage.net-enabled; toggled(v) => { SettingsPage.set-flag("network_enabled", v); } }
-    Hint { text: I18n.t("Hue, Wiz, Nanoleaf, LIFX, Govee, Yeelight, Kasa, Elgato, E1.31, DDP, Espurna and DMX on a serial port. Local addresses only."); }
-    if SettingsPage.net-enabled: VerticalLayout {
+component IndexItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> dim;
+    in property <int> count;
+    callback clicked;
+    height: 32px;
+    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: text;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-action-default => { clicked(); }
+    forward-focus: fs;
+    property <bool> kb;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
         spacing: 8px;
-        Switch { label: I18n.t("Also drive LIFX, Govee, Yeelight, Wiz and Kasa lights it finds"); on: SettingsPage.net-discover; toggled(v) => { SettingsPage.set-flag("network.discover", v); } }
-        HorizontalLayout {
-            spacing: 12px;
-            Button { text: I18n.t("Search network"); enabled: !SettingsPage.net-searching; clicked => { SettingsPage.net-search(); } }
-            Text { text: SettingsPage.net-status; color: Theme.muted; font-size: 12px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+        Text {
+            text: root.text;
+            color: root.selected || (!root.dim && ta.has-hover) ? Theme.text : root.dim ? Theme.muted : Theme.text;
+            font-weight: root.selected ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
         }
-        for f[i] in SettingsPage.net-found: Card {
-            Split {
-                name: f.title;
-                Text { text: f.ip; color: Theme.muted; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; }
+        if root.count > 0: Text {
+            text: root.count;
+            color: Theme.accent;
+            font-family: Theme.mono;
+            font-size: 11px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    if fs.has-focus && root.kb: Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; border-width: 2px; border-color: Theme.text; }
+    fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Search and an index on the left, one column of sections on the right.
+export component SettingsPanel inherits Rectangle {
+    private property <length> iw: root.width < 1000px ? 168px : 220px;
+    private property <[string]> names: [s0.title, s1.title, s2.title, s3.title, s4.title, s5.title, s6.title, s7.title, s8.title];
+    private property <[int]> counts: [s0.hits, s1.hits, s2.hits, s3.hits, s4.hits, s5.hits, s6.hits, s7.hits, s8.hits];
+    private property <[bool]> shows: [s0.shown, s1.shown, s2.shown, s3.shown, s4.shown, s5.shown, s6.shown, s7.shown, s8.shown];
+    private property <[length]> tops: [s0.y, s1.y, s2.y, s3.y, s4.y, s5.y, s6.y, s7.y, s8.y];
+    private property <length> at: -sc.content-y + 24px;
+    private property <int> passed: (at >= s1.y ? 1 : 0) + (at >= s2.y ? 1 : 0) + (at >= s3.y ? 1 : 0) + (at >= s4.y ? 1 : 0)
+        + (at >= s5.y ? 1 : 0) + (at >= s6.y ? 1 : 0) + (at >= s7.y ? 1 : 0) + (at >= s8.y ? 1 : 0);
+    private property <int> picked: -1;
+    private property <length> jump;
+    private property <int> current: root.picked >= 0 && sc.content-y == root.jump ? root.picked : root.passed;
+    private property <string> missed: SettingsPage.misses(root.names, root.shows);
+    private property <int> find: SettingsPage.find;
+    changed find => { search.focus(); }
+    init => { Find.q = ""; }
+
+    function go(i: int) {
+        sc.content-y = -clamp(root.tops[i] - 16px, 0px, max(0px, sc.content-height - sc.height));
+        root.jump = sc.content-y;
+        root.picked = i;
+    }
+
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift && (e.text == "f" || e.text == "F") {
+                search.focus();
+                return accept;
             }
-            if f.action == "added": Text { text: I18n.t("Added"); color: Theme.muted; font-size: 12px; }
-            if f.action != "added": HorizontalLayout {
+            reject
+        }
+
+        Rectangle {
+            x: 0;
+            width: root.iw;
+            height: root.height;
+            VerticalLayout {
                 alignment: start;
-                Button {
-                    text: f.label;
-                    enabled: f.action == "add" || !SettingsPage.net-pairing;
-                    clicked => { SettingsPage.net-found-act(i); }
-                }
-            }
-        }
-        Text { text: I18n.t("Added lights"); color: Theme.muted; font-size: 12px; font-weight: 600; }
-        HorizontalLayout {
-            spacing: 8px;
-            Select {
-                horizontal-stretch: 1;
-                label: I18n.t("Kind of light");
-                options: SettingsPage.net-kinds;
-                index: SettingsPage.net-kind;
-                selected(i) => { SettingsPage.net-pick-kind(i); }
-            }
-            Button { text: I18n.t("Add"); clicked => { SettingsPage.net-add(); } }
-        }
-        for c[ci] in SettingsPage.net-cards: Card {
-            Split {
-                name: c.title;
-                if c.pairable: StateText { mark: c.paired ? "on" : "off"; text: c.paired ? I18n.t("Paired") : I18n.t("Not paired"); }
-            }
-            for f[fi] in c.fields: VerticalLayout {
-                if f.kind == "check": Check { label: f.label; on: f.on; toggled(v) => { SettingsPage.net-check(ci, fi, v); } }
-                if f.kind == "choice": Labelled {
-                    label: f.label;
-                    Select { label: f.label; options: f.options; index: f.index; selected(o) => { SettingsPage.net-choice(ci, fi, o); } }
-                }
-                if f.kind == "text": Labelled {
-                    label: f.label;
-                    Entry {
-                        label: f.label;
-                        value: f.text;
-                        edited(t) => { SettingsPage.net-edit(ci, fi, t); }
-                        commit(t) => { SettingsPage.net-commit(ci, fi, t); }
+                Rectangle {
+                    height: 52px;
+                    Rectangle {
+                        x: 12px;
+                        y: 10px;
+                        width: parent.width - 24px;
+                        height: 32px;
+                        background: Theme.field;
+                        border-width: 1px;
+                        border-color: search.has-focus ? Theme.accent : Theme.stroke;
+                        search := TextInput {
+                            x: 8px;
+                            width: parent.width - 16px;
+                            height: parent.height;
+                            text <=> Find.q;
+                            color: Theme.text;
+                            single-line: true;
+                            vertical-alignment: center;
+                            accessible-label: I18n.t("Search settings");
+                            edited => {
+                                sc.content-y = 0;
+                                root.picked = -1;
+                            }
+                            key-pressed(e) => {
+                                if e.text == Key.Escape && self.text != "" {
+                                    self.text = "";
+                                    sc.content-y = 0;
+                                    root.picked = -1;
+                                    return accept;
+                                }
+                                reject
+                            }
+                        }
+                        if Find.q == "": Text {
+                            x: 8px;
+                            height: parent.height;
+                            text: I18n.t("Search settings");
+                            color: Theme.muted;
+                            vertical-alignment: center;
+                        }
                     }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+                }
+                for n[i] in root.names: IndexItem {
+                    text: n;
+                    selected: root.current == i && (Find.q == "" || root.shows[i]);
+                    dim: Find.q != "" && !root.shows[i];
+                    count: Find.q != "" ? root.counts[i] : 0;
+                    clicked => { root.go(i); }
                 }
             }
-            if SettingsPage.net-problems[ci] != "": Problem { text: SettingsPage.net-problems[ci]; }
-            HorizontalLayout {
-                spacing: 8px;
+        }
+        Rectangle { x: root.iw; width: 1px; height: root.height; background: Theme.line; }
+        sc := Scroll {
+            x: root.iw + 1px;
+            width: root.width - root.iw - 1px;
+            height: root.height;
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                x: 0;
+                width: min(800px, sc.view-width);
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-top: 16px;
+                padding-bottom: 16px;
                 alignment: start;
-                if c.pairable: Button {
-                    text: c.pair-label;
-                    enabled: !SettingsPage.net-pairing;
-                    clicked => { SettingsPage.net-pair(ci); }
+                s0 := FeaturesSec { }
+                s1 := SourcesSec { }
+                s2 := VmicSec { }
+                s3 := WindowSec { }
+                s4 := LanguageSec { }
+                s5 := UpdatesSec { }
+                s6 := ConflictsSec { }
+                s7 := ReportsSec { }
+                s8 := AiSec { }
+                if Find.q != "" && root.missed != "": Text {
+                    text: root.missed;
+                    color: Theme.muted;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    accessible-role: AccessibleRole.text;
                 }
-                Button { text: I18n.t("Remove"); clicked => { SettingsPage.net-remove(ci); } }
+                if Find.q != "": VerticalLayout {
+                    padding-top: 8px;
+                    Hint { text: I18n.t("Esc clears the search. The search box also takes a section name, such as \"updates\"."); }
+                }
             }
-        }
-        if SettingsPage.net-cards.length == 0: Hint { text: I18n.t("None yet. Search the network, or pick a kind of light and add it by address."); }
-    }
-}
-
-component StripsBox inherits Section {
-    title: I18n.t("LED strips");
-    Hint { text: I18n.t("Adalight, TPM2 or Keyboard Visualizer on a serial port. Keyboard Visualizer also takes udp:address, with the UDP port as the baud rate."); }
-    for s[i] in SettingsPage.strips: Card {
-        Split {
-            name: s.title;
-            Text { text: s.meta; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Labelled {
-                horizontal-stretch: 2;
-                label: I18n.t("Name");
-                Entry { label: I18n.t("Name"); value: s.name; edited(t) => { SettingsPage.strip-edit(i, "name", t); } commit(t) => { SettingsPage.strip-commit(i, "name", t); } }
-            }
-            Labelled {
-                horizontal-stretch: 1;
-                label: I18n.t("Port");
-                Entry { label: I18n.t("Port"); placeholder: "COM3"; mono: true; value: s.port; edited(t) => { SettingsPage.strip-edit(i, "port", t); } commit(t) => { SettingsPage.strip-commit(i, "port", t); } }
-            }
-        }
-        Labelled {
-            label: I18n.t("Protocol");
-            Select { label: I18n.t("Protocol"); options: SettingsPage.protocols; index: s.protocol; selected(o) => { SettingsPage.strip-protocol(i, o); } }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Labelled {
-                horizontal-stretch: 1;
-                label: I18n.t("Baud rate");
-                Entry { label: I18n.t("Baud rate"); mono: true; value: s.baud; edited(t) => { SettingsPage.strip-edit(i, "baud", t); } commit(t) => { SettingsPage.strip-commit(i, "baud", t); } }
-            }
-            Labelled {
-                horizontal-stretch: 1;
-                label: I18n.t("LEDs");
-                Entry { label: I18n.t("LEDs"); mono: true; value: s.leds; edited(t) => { SettingsPage.strip-edit(i, "leds", t); } commit(t) => { SettingsPage.strip-commit(i, "leds", t); } }
-            }
-        }
-        if SettingsPage.strip-problems[i] != "": Problem { text: SettingsPage.strip-problems[i]; }
-        HorizontalLayout {
-            alignment: start;
-            Button { text: I18n.t("Remove"); clicked => { SettingsPage.strip-remove(i); } }
-        }
-    }
-    if SettingsPage.strips.length == 0: Hint { text: I18n.t("None yet."); }
-    HorizontalLayout {
-        alignment: start;
-        Button { text: I18n.t("Add strip"); clicked => { SettingsPage.strip-add(); } }
-    }
-}
-
-component BackendsBox inherits Section {
-    title: I18n.t("Backends");
-    VerticalLayout {
-        for b in SettingsPage.backends: VerticalLayout {
-            HorizontalLayout {
-                spacing: 12px;
-                min-height: 28px;
-                Text { text: b.name; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                StateText { mark: b.mark; text: b.state; }
-            }
-            if b.problem != "": Text { text: b.problem; color: Theme.danger; font-size: 12px; wrap: word-wrap; }
-        }
-    }
-    HorizontalLayout {
-        alignment: start;
-        Button { text: I18n.t("Rescan devices"); clicked => { SettingsPage.rescan(); } }
-    }
-}
-
-component Column inherits VerticalLayout {
-    alignment: start;
-    spacing: 16px;
-    @children
-}
-
-component Columns inherits HorizontalLayout {
-    alignment: start;
-    spacing: 16px;
-    @children
-}
-
-// Panels stack in independent columns at their own height, up to four columns of at most 440 px.
-export component SettingsPanel inherits Scroll {
-    private property <length> inner: self.view-width - 32px;
-    private property <int> cols: inner >= 1488px ? 4 : inner >= 1112px ? 3 : inner >= 736px ? 2 : 1;
-    private property <length> cw: min(440px, (inner - (cols - 1) * 16px) / cols);
-    content-height: body.preferred-height;
-    body := VerticalLayout {
-        padding: 16px;
-        spacing: 16px;
-        alignment: start;
-        if root.cols == 1: Column {
-            GeneralBox { width: root.cw; }
-            FeaturesBox { width: root.cw; }
-            ConflictsBox { width: root.cw; }
-            VmicBox { width: root.cw; }
-            AiBox { width: root.cw; }
-            ReportsBox { width: root.cw; }
-        }
-        if root.cols == 2: Columns {
-            Column {
-                GeneralBox { width: root.cw; }
-                ConflictsBox { width: root.cw; }
-                AiBox { width: root.cw; }
-            }
-            Column {
-                FeaturesBox { width: root.cw; }
-                VmicBox { width: root.cw; }
-                ReportsBox { width: root.cw; }
-            }
-        }
-        if root.cols == 3: Columns {
-            Column {
-                GeneralBox { width: root.cw; }
-                ReportsBox { width: root.cw; }
-            }
-            Column {
-                FeaturesBox { width: root.cw; }
-                AiBox { width: root.cw; }
-            }
-            Column {
-                ConflictsBox { width: root.cw; }
-                VmicBox { width: root.cw; }
-            }
-        }
-        if root.cols == 4: Columns {
-            Column {
-                GeneralBox { width: root.cw; }
-            }
-            Column {
-                FeaturesBox { width: root.cw; }
-            }
-            Column {
-                ConflictsBox { width: root.cw; }
-                AiBox { width: root.cw; }
-            }
-            Column {
-                VmicBox { width: root.cw; }
-                ReportsBox { width: root.cw; }
-            }
-        }
-        VerticalLayout {
-            padding-top: 8px;
-            Heading { text: I18n.t("Advanced"); }
-        }
-        if root.cols == 1: Column {
-            ServerBox { width: root.cw; }
-            NetworkBox { width: root.cw; }
-            StripsBox { width: root.cw; }
-            BackendsBox { width: root.cw; }
-        }
-        if root.cols == 2: Columns {
-            Column {
-                NetworkBox { width: root.cw; }
-                ServerBox { width: root.cw; }
-            }
-            Column {
-                BackendsBox { width: root.cw; }
-                StripsBox { width: root.cw; }
-            }
-        }
-        if root.cols == 3: Columns {
-            Column {
-                NetworkBox { width: root.cw; }
-            }
-            Column {
-                BackendsBox { width: root.cw; }
-            }
-            Column {
-                ServerBox { width: root.cw; }
-                StripsBox { width: root.cw; }
-            }
-        }
-        if root.cols == 4: Columns {
-            Column { ServerBox { width: root.cw; } }
-            Column { NetworkBox { width: root.cw; } }
-            Column { StripsBox { width: root.cw; } }
-            Column { BackendsBox { width: root.cw; } }
         }
     }
 }

@@ -463,6 +463,10 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     bind_updates(w, app);
     bind_feedback(w, app);
 
+    g.on_hit(|q, text| hit(&q, &text));
+    let a = app.clone();
+    g.on_misses(move |names, shows| misses(&a, &names, &shows).into());
+
     let a = app.clone();
     g.on_open_logs(move || super::logs::open(&a));
     let a = app.clone();
@@ -486,6 +490,37 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
             l.conflicts_last = closed_line(app, &r.text, &r.at);
         }
     });
+}
+
+/// Every word of the search appears in `text`, ignoring case.
+fn hit(query: &str, text: &str) -> bool {
+    let text = text.to_lowercase();
+    let query = query.to_lowercase();
+    let mut words = query.split_whitespace().peekable();
+    words.peek().is_some() && words.all(|w| text.contains(w))
+}
+
+/// "A, B and 3 more · no match" for the sections a search hides.
+fn misses(app: &AppHandle, names: &ModelRc<SharedString>, shows: &ModelRc<bool>) -> String {
+    let missed: Vec<SharedString> = names
+        .iter()
+        .zip(shows.iter())
+        .filter(|(_, shown)| !shown)
+        .map(|(n, _)| n)
+        .collect();
+    let fill = |template: &str, args: &[&str]| {
+        let mut out = tr(app, template);
+        for (i, a) in args.iter().enumerate() {
+            out = out.replace(&format!("{{{i}}}"), a);
+        }
+        out
+    };
+    match missed.as_slice() {
+        [] => String::new(),
+        [a] => fill("{0} · no match", &[a]),
+        [a, b] => fill("{0} and {1} · no match", &[a, b]),
+        [a, b, rest @ ..] => fill("{0}, {1} and {2} more · no match", &[a, b, &rest.len().to_string()]),
+    }
 }
 
 fn server_check(app: &AppHandle, key: &str, text: &str) -> Result<Value, String> {
@@ -1481,6 +1516,7 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
 
 fn conflicts(w: &AppWindow, app: &AppHandle) {
     let g = w.global::<SettingsPage>();
+    let mut names = Vec::new();
     let (rows, last, empty) = local(|l| {
         let mut rows = Vec::new();
         let mut exes = Vec::new();
@@ -1523,10 +1559,12 @@ fn conflicts(w: &AppWindow, app: &AppHandle) {
                 exes.push(Some(exe));
             }
         }
+        names.extend(rows.iter().map(|r| r.name.to_string()));
         l.conflict_exes = exes;
         (rows, l.conflicts_last.clone(), l.conflicts.is_empty() && l.conflicts_asked > 0)
     });
     fill(g.get_conflicts(), rows, |m| g.set_conflicts(m));
+    g.set_conflict_names(names.join("\n").into());
     g.set_conflicts_last(last.into());
     g.set_conflicts_empty(empty);
 }
