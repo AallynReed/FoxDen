@@ -8,7 +8,7 @@ use tauri::AppHandle;
 
 use super::effects_keys::{KEY_GROUPS, key_name, key_short, on_pad, vk_from_text};
 use super::{
-    AppWindow, CheckRow, EParam, EffectPick, EffectsPage, GroupOption, KeyCap, LayerRow, StagePage,
+    AppWindow, CheckRow, CustomRow, EParam, EffectPick, EffectsPage, GroupOption, KeyCap, LayerRow, StagePage,
     StopRow, Tile, View, fill, report, s, shared, tr, with_view, with_win,
 };
 use crate::{commands, key_maps};
@@ -25,7 +25,10 @@ const PRESETS: [(&str, &str); 10] = [
     ("White", "#FFFFFF"),
     ("Black", "#000000"),
 ];
-const BLENDS: [&str; 5] = ["normal", "add", "screen", "multiply", "tint"];
+const BLENDS: [&str; 10] =
+    ["normal", "add", "screen", "multiply", "tint", "overlay", "lighten", "darken", "difference", "soft_light"];
+const MASKS: [&str; 5] = ["none", "region", "gradient", "keys", "devices"];
+const SOURCES: [&str; 7] = ["", "audio", "band", "beat", "sensor", "layer", "battery"];
 const SCOPES: [&str; 3] = ["all", "keyboards", "chosen"];
 const WHENS: [&str; 4] = ["always", "running", "front", "battery_low"];
 const MAX_STAGES: usize = 8;
@@ -71,6 +74,10 @@ struct Ed {
     sensor_ids: Vec<String>,
     battery_keys: Vec<String>,
     layer_battery_keys: Vec<String>,
+    mod_sensor_ids: Vec<String>,
+    mod_battery_keys: Vec<String>,
+    mod_layers: Vec<Option<usize>>,
+    mod_targets: Vec<String>,
     stops_max: f64,
     stops_level: bool,
     show_pad: bool,
@@ -121,6 +128,10 @@ impl Default for Ed {
             sensor_ids: Vec::new(),
             battery_keys: Vec::new(),
             layer_battery_keys: Vec::new(),
+            mod_sensor_ids: Vec::new(),
+            mod_battery_keys: Vec::new(),
+            mod_layers: Vec::new(),
+            mod_targets: Vec::new(),
             stops_max: 150.0,
             stops_level: false,
             show_pad: false,
@@ -203,8 +214,8 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     g.on_pick_effect(move |kind| choose_effect(&a, &kind));
     let a = app.clone();
     g.on_pick_step(move |by| {
-        let (shown, kind) = (ed(|e| e.shown.clone()), with_view(|v| edited(v)["kind"].clone()));
-        let at = shown.iter().position(|k| kind == k.as_str());
+        let (shown, kind) = (ed(|e| e.shown.clone()), with_view(|v| key_of(&edited(v))));
+        let at = shown.iter().position(|k| *k == kind);
         let next = match at {
             Some(i) => (i as i32 + by).clamp(0, shown.len() as i32 - 1) as usize,
             None => 0,
@@ -236,7 +247,12 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     let a = app.clone();
     g.on_set_toggle(move |target, name, v| set_param(&a, &target, &name, json!(v)));
     let a = app.clone();
+    g.on_set_text(move |target, name, text| set_text(&a, &target, &name, &text));
+    let a = app.clone();
     g.on_set_choice(move |target, name, i| {
+        if target == "mod" {
+            return mod_choice(&a, &name, i as usize);
+        }
         let value = with_view(|v| {
             let e = entry(v, &target)?;
             let p = e["params"].as_array()?.iter().find(|p| p["name"] == name.as_str())?.clone();
@@ -263,17 +279,68 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
 
     let a = app.clone();
     g.on_set_layer_kind(move |i| {
-        let Some(Some((post, kind))) = with_view(|v| layer_kinds(v).1.get(i as usize).cloned()) else {
+        let Some(Some((post, kind))) = with_view(|v| layer_kinds(&a, v).1.get(i as usize).cloned()) else {
             return;
         };
-        let effect = ed(|e| e.last_layer.get(&kind).cloned())
-            .or_else(|| with_view(|v| find_entry(v, post, &kind).map(|e| e["default"].clone())));
+        let info = with_view(|v| find_entry(v, post, &kind));
+        let effect = ed(|e| e.last_layer.get(&kind).cloned()).or_else(|| info.as_ref().map(|e| e["default"].clone()));
         if let Some(effect) = effect {
-            edit_layer(&a, |l| l["effect"] = effect);
+            edit_layer(&a, |l| {
+                l["effect"] = effect;
+                fix_mod_target(l, info.as_ref());
+            });
         }
     });
     let a = app.clone();
-    g.on_set_blend(move |i| edit_layer(&a, |l| l["blend"] = json!(BLENDS[i as usize % 5])));
+    g.on_set_blend(move |i| edit_layer(&a, |l| l["blend"] = json!(BLENDS[i as usize % BLENDS.len()])));
+    let a = app.clone();
+    g.on_set_mask(move |i| set_mask_kind(&a, i as usize));
+    let a = app.clone();
+    g.on_set_mask_check(move |id, on| {
+        edit_layer(&a, |l| {
+            let mut devices: Vec<Value> = l["mask"]["devices"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|d| d != id.as_str())
+                .collect();
+            if on {
+                devices.push(json!(id.as_str()));
+            }
+            l["mask"]["devices"] = json!(devices);
+        })
+    });
+    let a = app.clone();
+    g.on_mask_key(move |vk| toggle_mask_key(&a, vk as u32));
+    let a = app.clone();
+    g.on_mask_hit(move |x, row| {
+        if let Some(vk) = key_hit(x, row) {
+            toggle_mask_key(&a, vk);
+        }
+    });
+    let a = app.clone();
+    g.on_mask_board_key(move |text, repeat| {
+        if repeat {
+            return true;
+        }
+        let Some(vk) = vk_from_text(&text) else {
+            return false;
+        };
+        if !with_view(|v| layout(v).iter().any(|k| k.0 == vk)) {
+            return false;
+        }
+        toggle_mask_key(&a, vk);
+        true
+    });
+    let a = app.clone();
+    g.on_clear_mask_keys(move || edit_layer(&a, |l| l["mask"]["keys"] = json!([])));
+    let a = app.clone();
+    g.on_set_mod(move |i| set_mod_source(&a, i as usize));
+    let a = app.clone();
+    g.on_delete_custom(move |name| {
+        report(commands::delete_custom_effect(a.clone(), shared(&a), name.to_string()));
+    });
     let a = app.clone();
     g.on_set_opacity(move |v| {
         clear_bad_of("layer:opacity");
@@ -698,8 +765,8 @@ pub fn event(w: &AppWindow, app: &AppHandle, view: &mut View, name: &str) {
 pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
     let g = w.global::<EffectsPage>();
     ed(|e| {
-        if let Some(kind) = view.snap["effect"]["kind"].as_str() {
-            e.last_used.insert(kind.to_string(), view.snap["effect"].clone());
+        if view.snap["effect"]["kind"].is_string() {
+            e.last_used.insert(key_of(&view.snap["effect"]), view.snap["effect"].clone());
         }
         track(e, &view.snap);
         let devices = view.snap["devices"].as_array().cloned().unwrap_or_default();
@@ -748,18 +815,58 @@ fn edited_in(v: &View, e: &Ed) -> Value {
     }
 }
 
-fn find_entry(v: &View, post: bool, kind: &str) -> Option<Value> {
+/// What tells catalogue entries apart: the kind, or `custom:<name>` for an effect written in the effect language.
+fn key_of(effect: &Value) -> String {
+    match effect["kind"].as_str().unwrap_or_default() {
+        "custom" => format!("custom:{}", effect["name"].as_str().unwrap_or_default()),
+        kind => kind.to_string(),
+    }
+}
+
+fn is_custom(entry: &Value) -> bool {
+    entry["custom"].as_bool().unwrap_or(false)
+}
+
+/// A catalogue entry's label; custom effects carry the user's own text.
+fn label_of(app: &AppHandle, entry: &Value) -> String {
+    let label = entry["label"].as_str().unwrap_or_default();
+    if is_custom(entry) { label.to_string() } else { tr(app, label) }
+}
+
+/// A name for an effect the catalogue does not have.
+fn bare_name(effect: &Value) -> String {
+    match effect["kind"].as_str().unwrap_or_default() {
+        "custom" => effect["name"].as_str().unwrap_or_default().to_string(),
+        kind => words(kind),
+    }
+}
+
+/// The error of a broken custom effect.
+fn custom_error(v: &View, effect: &Value) -> Option<String> {
+    if effect["kind"] != "custom" {
+        return None;
+    }
+    let list = v.snap["custom_effects"].as_array()?;
+    let found = list.iter().find(|c| c["name"] == effect["name"])?;
+    found["error"].as_str().filter(|e| !e.is_empty()).map(str::to_string)
+}
+
+fn find_entry(v: &View, post: bool, key: &str) -> Option<Value> {
     let list = if post { "post_catalog" } else { "catalog" };
-    v.snap[list].as_array()?.iter().find(|c| c["default"]["kind"] == kind).cloned()
+    v.snap[list].as_array()?.iter().find(|c| key_of(&c["default"]) == key).cloned()
 }
 
 /// A layer effect's catalogue entry, and whether it is a key or overlay effect.
 fn layer_info(v: &View, effect: &Value) -> (Option<Value>, bool) {
-    let kind = effect["kind"].as_str().unwrap_or_default();
-    match find_entry(v, true, kind) {
+    let key = key_of(effect);
+    match find_entry(v, true, &key) {
         Some(post) => (Some(post), true),
-        None => (find_entry(v, false, kind), false),
+        None => (find_entry(v, false, &key), false),
     }
+}
+
+fn layer_name(app: &AppHandle, v: &View, layer: &Value) -> String {
+    layer_info(v, &layer["effect"]).0.map_or_else(|| bare_name(&layer["effect"]), |i| label_of(app, &i))
 }
 
 /// The catalogue entry behind "effect" (the background being edited) or "layer" (the selected layer).
@@ -768,23 +875,33 @@ fn entry(v: &View, target: &str) -> Option<Value> {
         let sel = ed(|e| e.sel);
         return layer_info(v, &v.snap["layers"][sel.max(0) as usize]["effect"]).0;
     }
-    let effect = edited(v);
-    find_entry(v, false, effect["kind"].as_str()?)
+    find_entry(v, false, &key_of(&edited(v)))
 }
 
-fn layer_kinds(v: &View) -> (Vec<GroupOption>, Vec<Option<(bool, String)>>) {
+/// Every effect a layer can draw, under headings, with labels ready to show.
+fn layer_kinds(app: &AppHandle, v: &View) -> (Vec<GroupOption>, Vec<Option<(bool, String)>>) {
     let mut options = Vec::new();
     let mut kinds = Vec::new();
-    for (title, list, post) in [("Key and overlay effects", "post_catalog", true), ("Effects", "catalog", false)] {
-        options.push((title.to_string(), true));
+    let groups = [
+        ("Key and overlay effects", "post_catalog", true, false),
+        ("Effects", "catalog", false, false),
+        ("Custom effects", "catalog", false, true),
+    ];
+    for (title, list, post, custom) in groups {
+        let entries: Vec<&Value> = v.snap[list]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|c| is_custom(c) == custom && c["default"]["kind"] != "none")
+            .collect();
+        if custom && entries.is_empty() {
+            continue;
+        }
+        options.push((tr(app, title), true));
         kinds.push(None);
-        for c in v.snap[list].as_array().into_iter().flatten() {
-            let kind = c["default"]["kind"].as_str().unwrap_or_default();
-            if kind == "none" {
-                continue;
-            }
-            options.push((c["label"].as_str().unwrap_or_default().to_string(), false));
-            kinds.push(Some((post, kind.to_string())));
+        for c in entries {
+            options.push((label_of(app, c), false));
+            kinds.push(Some((post, key_of(&c["default"]))));
         }
     }
     let options = options
@@ -869,6 +986,62 @@ fn battery_options(v: &View, first: &str, chosen: &str) -> (Vec<GroupOption>, Ve
     (options, keys, index)
 }
 
+/// What a battery choice reads now; `none_lowest` and `none_device` say there is no reading.
+fn battery_status(app: &AppHandle, v: &View, chosen: &str, none_lowest: &str, none_device: &str) -> String {
+    if !v.snap["settings"]["battery_tray"].as_bool().unwrap_or(true) {
+        return tr(app, "Turn on Batteries in Settings to read battery levels.");
+    }
+    match battery_now(&batteries(v), chosen) {
+        None => {
+            let none = if chosen.is_empty() { none_lowest } else { none_device };
+            if none.is_empty() { String::new() } else { tr(app, none) }
+        }
+        Some(b) => {
+            let (name, pct) = (b["name"].as_str().unwrap_or_default(), b["percent"].as_u64().unwrap_or(0));
+            let charging = if b["charging"].as_bool().unwrap_or(false) { ", charging" } else { "" };
+            if chosen.is_empty() {
+                tr(app, &format!("Lowest is {name} at {pct}%{charging}"))
+            } else {
+                tr(app, &format!("Now {pct}%{charging}"))
+            }
+        }
+    }
+}
+
+/// Temperature sensors, without power readings.
+fn sensors(v: &View) -> Vec<Value> {
+    let fans = v.events.get("fans").cloned().unwrap_or(Value::Null);
+    fans["sensors"].as_array().into_iter().flatten().filter(|s| s["kind"] != "power").cloned().collect()
+}
+
+/// Options, ids and index of a sensor choice, and what it reads now; `missing` says there is no reading.
+fn sensor_choice(app: &AppHandle, v: &View, chosen: &str, missing: &str) -> (Vec<GroupOption>, Vec<String>, i32, String) {
+    let service = v.events.get("fans").and_then(|f| f["service"].as_str()).unwrap_or_default().to_string();
+    let sensors = sensors(v);
+    let mut options: Vec<(String, String)> =
+        sensors.iter().map(|s| (s["id"].as_str().unwrap_or("").into(), s["name"].as_str().unwrap_or("").into())).collect();
+    if !options.iter().any(|(id, _)| id == chosen) {
+        let name = if chosen.is_empty() { tr(app, "None") } else { chosen.to_string() };
+        options.push((chosen.to_string(), name));
+    }
+    let index = options.iter().position(|(id, _)| id == chosen).unwrap_or(0) as i32;
+    let ids = options.iter().map(|(id, _)| id.clone()).collect();
+    let options = options.into_iter().map(|(_, n)| GroupOption { label: n.into(), header: false }).collect();
+    let sensor = sensors.iter().find(|s| s["id"] == chosen);
+    let status = if !v.snap["settings"]["fans_module"].as_bool().unwrap_or(true) {
+        tr(app, "Turn on the Fans module to read temperatures.")
+    } else if !service.is_empty() && service != "running" {
+        tr(app, "Start the service in the Fans tab to read temperatures.")
+    } else if !service.is_empty() && sensor.is_none_or(|s| s["value"].is_null()) {
+        tr(app, missing)
+    } else if let Some(s) = sensor {
+        tr(app, &format!("Now {:.1} °C", s["value"].as_f64().unwrap_or(0.0)))
+    } else {
+        String::new()
+    };
+    (options, ids, index, status)
+}
+
 fn app_name(name: &str) -> String {
     let n = name.trim().to_lowercase();
     n.strip_suffix(".exe").map(str::to_string).unwrap_or(n)
@@ -944,12 +1117,171 @@ fn edit_layer(app: &AppHandle, change: impl FnOnce(&mut Value)) {
 }
 
 fn set_param(app: &AppHandle, target: &str, name: &str, value: Value) {
-    if target == "layer" {
-        edit_layer(app, |l| l["effect"][name] = value);
-    } else {
-        let mut effect = with_view(|v| edited(v));
-        effect[name] = value;
-        set_edited(app, effect);
+    match target {
+        "layer" => edit_layer(app, |l| l["effect"][name] = value),
+        "mask" => edit_layer(app, |l| set_mask_field(l, name, value)),
+        "mod" => edit_layer(app, |l| set_mod_field(l, name, value)),
+        _ => {
+            let mut effect = with_view(|v| edited(v));
+            effect[name] = value;
+            set_edited(app, effect);
+        }
+    }
+}
+
+/// Commits a text parameter, or marks it when it is too long.
+fn set_text(app: &AppHandle, target: &str, name: &str, text: &str) {
+    let Some((p, custom)) = with_view(|v| {
+        let e = entry(v, target)?;
+        Some((e["params"].as_array()?.iter().find(|p| p["name"] == name).cloned()?, is_custom(&e)))
+    }) else {
+        return;
+    };
+    let max = p["control"]["max"].as_u64().unwrap_or(u64::MAX) as usize;
+    let id = format!("{target}:{name}");
+    if text.chars().count() > max {
+        let label = p["label"].as_str().unwrap_or(name);
+        let what = if custom { label.to_string() } else { tr(app, label) };
+        let line = tr(app, &format!("{what} can be up to {max} characters."));
+        ed(|e| {
+            e.bad = id;
+            e.problem = (target.to_string(), line);
+        });
+        return redraw(app);
+    }
+    clear_bad_of(&id);
+    set_param(app, target, name, json!(text));
+}
+
+fn set_mask_kind(app: &AppHandle, i: usize) {
+    let kind = MASKS[i % MASKS.len()];
+    edit_layer(app, |l| {
+        if l["mask"]["kind"] == kind {
+            return;
+        }
+        l["mask"] = match kind {
+            "region" => json!({ "kind": "region", "rect": [0.0, 0.0, 0.5, 1.0], "feather": 0.05 }),
+            "gradient" => json!({ "kind": "gradient", "angle": 0.0, "from": 0.0, "to": 1.0 }),
+            "keys" => json!({ "kind": "keys", "keys": [] }),
+            "devices" => json!({ "kind": "devices", "devices": [] }),
+            _ => json!({ "kind": "none" }),
+        };
+    });
+}
+
+fn set_mask_field(l: &mut Value, name: &str, value: Value) {
+    if name == "invert" {
+        l["mask_invert"] = value;
+        return;
+    }
+    if !l["mask"].is_object() {
+        return;
+    }
+    match ["x", "y", "w", "h"].iter().position(|n| *n == name) {
+        Some(i) => {
+            if l["mask"]["rect"].as_array().is_none_or(|r| r.len() != 4) {
+                l["mask"]["rect"] = json!([0.0, 0.0, 1.0, 1.0]);
+            }
+            l["mask"]["rect"][i] = value;
+        }
+        None => l["mask"][name] = value,
+    }
+}
+
+/// Writes a modulation slider, from the units shown to the ones stored.
+fn set_mod_field(l: &mut Value, name: &str, value: Value) {
+    let m = &mut l["modulation"];
+    if !m.is_object() {
+        return;
+    }
+    let n = value.as_f64().unwrap_or(0.0);
+    match name {
+        "band" => m["source"]["band"] = json!((n.round() - 1.0).clamp(0.0, 15.0) as u64),
+        "low" | "high" => m["source"][name] = value,
+        "min" | "max" if m["target"] == "opacity" => m[name] = json!(round_to(n / 100.0, 2)),
+        _ => m[name] = value,
+    }
+}
+
+fn set_mod_source(app: &AppHandle, i: usize) {
+    let kind = SOURCES[i % SOURCES.len()];
+    let (sel, len) = (ed(|e| e.sel), with_view(|v| layers_len(v)));
+    let sensor = with_view(|v| sensors(v).first().and_then(|s| s["id"].as_str()).unwrap_or_default().to_string());
+    edit_layer(app, |l| {
+        if kind.is_empty() {
+            l["modulation"] = Value::Null;
+            return;
+        }
+        if l["modulation"]["source"]["kind"] == kind {
+            return;
+        }
+        let below = if sel > 0 { sel - 1 } else if len > 1 { 1 } else { 0 };
+        let source = match kind {
+            "band" => json!({ "kind": "band", "band": 0 }),
+            "sensor" => json!({ "kind": "sensor", "sensor": sensor, "low": 30.0, "high": 80.0 }),
+            "layer" => json!({ "kind": "layer", "index": below }),
+            "battery" => json!({ "kind": "battery", "device": "" }),
+            k => json!({ "kind": k }),
+        };
+        if l["modulation"].is_object() {
+            l["modulation"]["source"] = source;
+        } else {
+            l["modulation"] = json!({ "source": source, "target": "opacity", "min": 0.0, "max": 1.0, "smooth": 0.1 });
+        }
+    });
+}
+
+fn mod_choice(app: &AppHandle, name: &str, i: usize) {
+    let (sensor, battery, layer, target) = ed(|e| {
+        (e.mod_sensor_ids.get(i).cloned(), e.mod_battery_keys.get(i).cloned(), e.mod_layers.get(i).copied().flatten(), e.mod_targets.get(i).cloned())
+    });
+    let (field, value) = match name {
+        "sensor" => ("sensor", sensor.map(|s| json!(s))),
+        "device" => ("device", battery.map(|b| json!(b))),
+        "layer" => ("index", layer.map(|i| json!(i))),
+        "target" => {
+            let Some(target) = target else {
+                return;
+            };
+            let range = with_view(|v| {
+                let layer = v.snap["layers"].get(ed(|e| e.sel).max(0) as usize).cloned().unwrap_or_default();
+                target_range(v, &layer, &target)
+            });
+            let (lo, hi, _, scale) = range;
+            return edit_layer(app, |l| {
+                let m = &mut l["modulation"];
+                if m.is_object() && m["target"] != target.as_str() {
+                    m["target"] = json!(target);
+                    m["min"] = json!(lo / scale);
+                    m["max"] = json!(hi / scale);
+                }
+            });
+        }
+        _ => return,
+    };
+    if let Some(value) = value {
+        edit_layer(app, |l| {
+            if l["modulation"].is_object() {
+                l["modulation"]["source"][field] = value;
+            }
+        });
+    }
+}
+
+/// Points a modulation back at the opacity when the layer's new effect lacks what it changed.
+fn fix_mod_target(l: &mut Value, info: Option<&Value>) {
+    let m = &mut l["modulation"];
+    let target = m["target"].as_str().unwrap_or("opacity");
+    if !m.is_object() || target == "opacity" {
+        return;
+    }
+    let kept = info
+        .and_then(|i| i["params"].as_array())
+        .is_some_and(|ps| ps.iter().any(|p| p["name"] == target && p["control"]["type"] == "range"));
+    if !kept {
+        m["target"] = json!("opacity");
+        m["min"] = json!(0.0);
+        m["max"] = json!(1.0);
     }
 }
 
@@ -967,14 +1299,12 @@ fn search_key(app: &AppHandle, key: &str) -> String {
         let rows = ed(|e| e.shown.clone());
         let found: Vec<String> = rows
             .iter()
-            .filter(|k| {
-                find_entry(v, false, k).is_some_and(|c| tr(app, c["label"].as_str().unwrap_or("")).to_lowercase().contains(&q))
-            })
+            .filter(|k| find_entry(v, false, k).is_some_and(|c| label_of(app, &c).to_lowercase().contains(&q)))
             .cloned()
             .collect();
         (rows, found)
     });
-    let kind = with_view(|v| edited(v)["kind"].as_str().unwrap_or_default().to_string());
+    let kind = with_view(|v| key_of(&edited(v)));
     let used = (key == "down").then(|| found.iter().find(|k| **k == kind).cloned()).flatten();
     let Some(row) = used.or_else(|| found.first().cloned()).or_else(|| rows.first().cloned()) else {
         return String::new();
@@ -1031,7 +1361,8 @@ fn add_layer(app: &AppHandle, i: i32) {
     let layer = json!({
         "enabled": true, "opacity": 1.0, "blend": "normal",
         "scope": if keyboards { "keyboards" } else { "all" },
-        "devices": [], "when": "always", "apps": [], "battery": "", "low": 20, "effect": effect,
+        "devices": [], "when": "always", "apps": [], "battery": "", "low": 20,
+        "mask": { "kind": "none" }, "mask_invert": false, "modulation": null, "effect": effect,
     });
     edit_layers(app, |l| l.push(layer));
     let len = with_view(|v| layers_len(v));
@@ -1069,22 +1400,32 @@ fn check_number(app: &AppHandle, target: &str, id: &str, what: &str, text: &str,
 }
 
 fn range_text(app: &AppHandle, target: &str, name: &str, text: &str) {
-    let Some(p) = with_view(|v| {
-        entry(v, target)?["params"].as_array()?.iter().find(|p| p["name"] == name).cloned()
-    }) else {
+    let Some((what, min, max, step)) = with_view(|v| range_spec(app, v, target, name)) else {
         return;
     };
-    let c = &p["control"];
-    let (min, max, step) = (
-        c["min"].as_f64().unwrap_or(0.0),
-        c["max"].as_f64().unwrap_or(1.0),
-        c["step"].as_f64().unwrap_or(0.01),
-    );
-    let what = tr(app, p["label"].as_str().unwrap_or(name));
     if let Some(v) = check_number(app, target, &format!("{target}:{name}"), &what, text, min, max, digits(step)) {
         set_param(app, target, name, json!(v));
     }
     redraw(app);
+}
+
+/// The label, bounds and step of a slider, as shown.
+fn range_spec(app: &AppHandle, v: &View, target: &str, name: &str) -> Option<(String, f64, f64, f64)> {
+    if target == "mask" || target == "mod" {
+        let layer = v.snap["layers"].get(ed(|e| e.sel).max(0) as usize)?;
+        let specs = if target == "mask" { mask_specs(app, &layer["mask"]) } else { mod_specs(app, v, layer) };
+        return specs.into_iter().find(|s| s.name == name).map(|s| (s.label, s.min, s.max, s.step));
+    }
+    let e = entry(v, target)?;
+    let p = e["params"].as_array()?.iter().find(|p| p["name"] == name)?;
+    let c = &p["control"];
+    let label = p["label"].as_str().unwrap_or(name);
+    Some((
+        if is_custom(&e) { label.to_string() } else { tr(app, label) },
+        c["min"].as_f64().unwrap_or(0.0),
+        c["max"].as_f64().unwrap_or(1.0),
+        c["step"].as_f64().unwrap_or(0.01),
+    ))
 }
 
 fn round_to(v: f64, digits: usize) -> f64 {
@@ -1167,10 +1508,7 @@ fn render_layers(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
         .iter()
         .rev()
         .map(|l| {
-            let (info, _) = layer_info(v, &l["effect"]);
-            let name = info
-                .map(|i| tr(app, i["label"].as_str().unwrap_or("")))
-                .unwrap_or_else(|| words(l["effect"]["kind"].as_str().unwrap_or("")));
+            let name = layer_name(app, v, l);
             let opacity = l["opacity"].as_f64().unwrap_or(1.0);
             let blend = l["blend"].as_str().unwrap_or("normal");
             let parts = [
@@ -1190,15 +1528,14 @@ fn render_layers(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
         .collect();
     fill(g.get_layers(), rows, |m| g.set_layers(m));
     let own = v.snap["overrides"].as_object().map_or(0, |o| o.values().filter(|x| !x.is_null()).count());
-    let base = find_entry(v, false, v.snap["effect"]["kind"].as_str().unwrap_or(""))
-        .map(|c| tr(app, c["label"].as_str().unwrap_or("")))
-        .unwrap_or_else(|| words(v.snap["effect"]["kind"].as_str().unwrap_or("")));
+    let base = find_entry(v, false, &key_of(&v.snap["effect"]))
+        .map_or_else(|| bare_name(&v.snap["effect"]), |c| label_of(app, &c));
     let tag = if own > 0 { format!("{base} · {}", tr(app, &format!("{own} own"))) } else { base };
     g.set_base_tag(tag.into());
 
-    let (options, kinds) = layer_kinds(v);
+    let (options, kinds) = layer_kinds(app, v);
     let mut add = vec![GroupOption { label: tr(app, "Add a layer").into(), header: false }];
-    add.extend(options.into_iter().map(|o| GroupOption { label: tr(app, &o.label).into(), header: o.header }));
+    add.extend(options);
     let mut add_kinds = vec![None];
     add_kinds.extend(kinds);
     e.add_kinds = add_kinds;
@@ -1207,7 +1544,7 @@ fn render_layers(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
 
 fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     let effect = edited_in(v, e);
-    let kind = effect["kind"].as_str().unwrap_or_default().to_string();
+    let kind = key_of(&effect);
     let overrides = &v.snap["overrides"];
     let has_own = |id: &str| overrides.get(id).is_some_and(|o| !o.is_null());
     let devices: Vec<Value> = v.snap["devices"]
@@ -1239,8 +1576,8 @@ fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
         .into_iter()
         .flatten()
         .filter_map(|c| {
-            let k = c["default"]["kind"].as_str().unwrap_or_default();
-            let label = tr(app, c["label"].as_str().unwrap_or(""));
+            let k = key_of(&c["default"]);
+            let label = label_of(app, c);
             let hit = label.to_lowercase().contains(&q);
             if hit {
                 matches += 1;
@@ -1248,8 +1585,9 @@ fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
             if !hit && k != kind {
                 return None;
             }
-            shown.push(k.to_string());
-            Some(EffectPick { kind: k.into(), label: label.into(), tag: !hit })
+            let pick = EffectPick { kind: k.as_str().into(), label: label.into(), tag: !hit, custom: is_custom(c) };
+            shown.push(k);
+            Some(pick)
         })
         .collect();
     g.set_effect_at(shown.iter().position(|k| *k == kind).map_or(-1, |i| i as i32));
@@ -1257,30 +1595,49 @@ fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     fill(g.get_effects(), picks, |m| g.set_effects(m));
     g.set_no_match(matches == 0);
     g.set_effect_kind(kind.clone().into());
-    let label = find_entry(v, false, &kind).map(|c| tr(app, c["label"].as_str().unwrap_or(""))).unwrap_or_default();
-    g.set_effect_label(label.into());
+    let info = find_entry(v, false, &kind);
+    g.set_effect_label(info.as_ref().map(|c| label_of(app, c)).unwrap_or_default().into());
     if g.get_search().as_str() != e.search {
         g.set_search(e.search.clone().into());
     }
+    let customs: Vec<CustomRow> = v.snap["custom_effects"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| {
+            let name = c["name"].as_str().unwrap_or_default();
+            let label = c["label"].as_str().filter(|l| !l.is_empty()).unwrap_or(name);
+            CustomRow { name: name.into(), label: label.into(), error: s(&c["error"]) }
+        })
+        .collect();
+    fill(g.get_customs(), customs, |m| g.set_customs(m));
 
-    let info = find_entry(v, false, &kind);
     let rows = param_rows(app, v, e, info.as_ref(), &effect, "effect");
     let old = g.get_params();
     fill(old.clone(), keep_options(&old, rows), |m| g.set_params(m));
-    g.set_params_problem(if e.problem.0 == "effect" { e.problem.1.clone().into() } else { SharedString::new() });
+    g.set_params_problem(problem_line(v, e, "effect", &effect).into());
+}
+
+/// A typed value that was refused, or else the error of a broken custom effect.
+fn problem_line(v: &View, e: &Ed, slot: &str, effect: &Value) -> String {
+    if e.problem.0 == slot {
+        return e.problem.1.clone();
+    }
+    if slot == "mask" || slot == "mod" {
+        return String::new();
+    }
+    custom_error(v, effect).unwrap_or_default()
 }
 
 fn render_layer(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     let layer = v.snap["layers"][e.sel as usize].clone();
     let (info, _) = layer_info(v, &layer["effect"]);
-    let kind = layer["effect"]["kind"].as_str().unwrap_or_default().to_string();
+    let kind = key_of(&layer["effect"]);
     e.last_layer.insert(kind.clone(), layer["effect"].clone());
-    let title = info.as_ref().map_or_else(|| tr(app, "Layer"), |i| tr(app, i["label"].as_str().unwrap_or("")));
+    let title = info.as_ref().map_or_else(|| tr(app, "Layer"), |i| label_of(app, i));
     g.set_layer_title(title.into());
 
-    let (options, kinds) = layer_kinds(v);
-    let options: Vec<GroupOption> =
-        options.into_iter().map(|o| GroupOption { label: tr(app, &o.label).into(), header: o.header }).collect();
+    let (options, kinds) = layer_kinds(app, v);
     let post = find_entry(v, true, &kind).is_some();
     let index = kinds.iter().position(|k| k.as_ref().is_some_and(|(p, k)| *p == post && *k == kind));
     fill(g.get_kind_options(), options, |m| g.set_kind_options(m));
@@ -1349,8 +1706,221 @@ fn render_layer(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     });
     let old = g.get_layer_params();
     fill(old.clone(), keep_options(&old, rows), |m| g.set_layer_params(m));
-    g.set_layer_problem(if e.problem.0 == "layer" { e.problem.1.clone().into() } else { SharedString::new() });
+    g.set_layer_problem(problem_line(v, e, "layer", &layer["effect"]).into());
     render_keys(g, app, v, e, &layer);
+    render_mask(g, app, v, e, &layer);
+    render_mod(g, app, v, e, &layer, info.as_ref());
+}
+
+fn render_mask(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed, layer: &Value) {
+    let mask = &layer["mask"];
+    let kind = mask["kind"].as_str().unwrap_or("none");
+    g.set_mask_index(MASKS.iter().position(|m| *m == kind).unwrap_or(0) as i32);
+    g.set_mask_invert(layer["mask_invert"].as_bool().unwrap_or(false));
+    let leds = if kind == "leds" {
+        let id = mask["device"].as_str().unwrap_or_default();
+        let devices = v.snap["devices"].as_array().cloned().unwrap_or_default();
+        let name = devices.iter().find(|d| d["id"] == id).and_then(|d| d["name"].as_str()).unwrap_or(id);
+        tr(app, &format!("Some LEDs of {name}"))
+    } else {
+        String::new()
+    };
+    g.set_mask_leds(leds.into());
+    let rows: Vec<EParam> = mask_specs(app, mask).iter().map(spec_row).collect();
+    fill(g.get_mask_params(), rows, |m| g.set_mask_params(m));
+    let chosen = mask["devices"].as_array().cloned().unwrap_or_default();
+    let checks: Vec<CheckRow> = v.snap["devices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|d| CheckRow { id: s(&d["id"]), name: s(&d["name"]), on: chosen.contains(&d["id"]) })
+        .collect();
+    fill(g.get_mask_checks(), checks, |m| g.set_mask_checks(m));
+    if kind == "keys" {
+        let on: Vec<u32> = mask["keys"].as_array().into_iter().flatten().filter_map(|k| k.as_u64()).map(|k| k as u32).collect();
+        let (caps, count) = key_caps(app, v, e, &on, [232, 130, 46]);
+        fill(g.get_mask_keys(), caps, |m| g.set_mask_keys(m));
+        g.set_mask_key_count(count.into());
+        g.set_show_pad(e.show_pad);
+    }
+    g.set_mask_problem(problem_line(v, e, "mask", layer).into());
+}
+
+fn render_mod(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed, layer: &Value, info: Option<&Value>) {
+    let m = &layer["modulation"];
+    let src = &m["source"];
+    let kind = if m.is_object() { src["kind"].as_str().unwrap_or_default() } else { "" };
+    g.set_mod_index(SOURCES.iter().position(|k| *k == kind).unwrap_or(0) as i32);
+    let mut rows = Vec::new();
+    if m.is_object() {
+        let specs = mod_specs(app, v, layer);
+        let take = |name: &str| specs.iter().find(|s| s.name == name).map(spec_row);
+        match kind {
+            "band" => rows.extend(take("band")),
+            "sensor" => {
+                let (options, ids, index, status) =
+                    sensor_choice(app, v, src["sensor"].as_str().unwrap_or_default(), "No reading from this sensor.");
+                e.mod_sensor_ids = ids;
+                rows.push(choice_row("sensor", tr(app, "Sensor"), "sensor", options, index, status));
+                rows.extend(take("low"));
+                rows.extend(take("high"));
+            }
+            "layer" => {
+                let at = src["index"].as_u64().map(|i| i as usize);
+                let mut options: Vec<(String, Option<usize>)> = v.snap["layers"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .filter(|(i, _)| *i as i32 != e.sel)
+                    .map(|(i, l)| (layer_name(app, v, l), Some(i)))
+                    .collect();
+                if !options.iter().any(|(_, i)| *i == at) {
+                    options.push((tr(app, "None"), at));
+                }
+                let index = options.iter().position(|(_, i)| *i == at).unwrap_or(0) as i32;
+                e.mod_layers = options.iter().map(|(_, i)| *i).collect();
+                let options = options.into_iter().map(|(n, _)| GroupOption { label: n.into(), header: false }).collect();
+                rows.push(choice_row("layer", tr(app, "Layer"), "choice", options, index, String::new()));
+            }
+            "battery" => {
+                let chosen = src["device"].as_str().unwrap_or_default();
+                let (options, keys, index) = battery_options(v, &tr(app, "Lowest battery"), chosen);
+                e.mod_battery_keys = keys;
+                let status = battery_status(app, v, chosen, "", "");
+                rows.push(choice_row("device", tr(app, "Device"), "battery", options, index, status));
+            }
+            _ => {}
+        }
+        let target = m["target"].as_str().unwrap_or("opacity");
+        let custom = info.is_some_and(is_custom);
+        let mut targets = vec![("opacity".to_string(), tr(app, "Opacity"))];
+        for p in info.and_then(|i| i["params"].as_array()).into_iter().flatten() {
+            let name = p["name"].as_str().unwrap_or_default();
+            if p["control"]["type"] == "range" && name != "speed" {
+                let label = p["label"].as_str().unwrap_or(name);
+                targets.push((name.to_string(), if custom { label.to_string() } else { tr(app, label) }));
+            }
+        }
+        if !targets.iter().any(|(n, _)| n == target) {
+            targets.push((target.to_string(), words(target)));
+        }
+        let index = targets.iter().position(|(n, _)| n == target).unwrap_or(0) as i32;
+        e.mod_targets = targets.iter().map(|(n, _)| n.clone()).collect();
+        let options = targets.into_iter().map(|(_, l)| GroupOption { label: l.into(), header: false }).collect();
+        rows.push(choice_row("target", tr(app, "Changes"), "choice", options, index, String::new()));
+        rows.extend(take("min"));
+        rows.extend(take("max"));
+        rows.extend(take("smooth"));
+    }
+    let old = g.get_mod_params();
+    fill(old.clone(), keep_options(&old, rows), |m| g.set_mod_params(m));
+    g.set_mod_problem(problem_line(v, e, "mod", layer).into());
+}
+
+fn choice_row(name: &str, label: String, control: &str, options: Vec<GroupOption>, index: i32, status: String) -> EParam {
+    EParam {
+        name: name.into(),
+        label: label.into(),
+        control: control.into(),
+        options: ModelRc::new(VecModel::from(options)),
+        index,
+        status: status.into(),
+        ..Default::default()
+    }
+}
+
+/// One slider of the mask or modulation, in the units shown.
+struct Spec {
+    name: &'static str,
+    label: String,
+    min: f64,
+    max: f64,
+    step: f64,
+    value: f64,
+}
+
+fn spec(name: &'static str, label: String, (min, max, step): (f64, f64, f64), value: f64) -> Spec {
+    Spec { name, label, min, max, step, value }
+}
+
+fn spec_row(sp: &Spec) -> EParam {
+    EParam {
+        name: sp.name.into(),
+        label: sp.label.clone().into(),
+        control: "range".into(),
+        min: sp.min as f32,
+        max: sp.max as f32,
+        step: sp.step as f32,
+        value: sp.value as f32,
+        text: format!("{:.*}", digits(sp.step), sp.value).into(),
+        ..Default::default()
+    }
+}
+
+fn mask_specs(app: &AppHandle, mask: &Value) -> Vec<Spec> {
+    let f = |k: &str| mask[k].as_f64().unwrap_or(0.0);
+    let unit = (0.0, 1.0, 0.01);
+    match mask["kind"].as_str() {
+        Some("region") => {
+            let r = |i: usize| mask["rect"][i].as_f64().unwrap_or(0.0);
+            vec![
+                spec("x", tr(app, "Left"), unit, r(0)),
+                spec("y", tr(app, "Top"), unit, r(1)),
+                spec("w", tr(app, "Width"), unit, r(2)),
+                spec("h", tr(app, "Height"), unit, r(3)),
+                spec("feather", tr(app, "Feather"), (0.0, 0.3, 0.01), f("feather")),
+            ]
+        }
+        Some("gradient") => vec![
+            spec("angle", tr(app, "Angle"), (0.0, 360.0, 1.0), f("angle")),
+            spec("from", tr(app, "Hidden at"), (-0.5, 1.5, 0.01), f("from")),
+            spec("to", tr(app, "Shown at"), (-0.5, 1.5, 0.01), f("to")),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// The shown range of what a modulation changes, and how many shown units make one stored unit.
+fn target_range(v: &View, layer: &Value, target: &str) -> (f64, f64, f64, f64) {
+    if target == "opacity" {
+        return (0.0, 100.0, 1.0, 100.0);
+    }
+    let info = layer_info(v, &layer["effect"]).0;
+    let param = info
+        .as_ref()
+        .and_then(|i| i["params"].as_array())
+        .and_then(|ps| ps.iter().find(|p| p["name"] == target && p["control"]["type"] == "range"));
+    match param {
+        Some(p) => {
+            let c = &p["control"];
+            (c["min"].as_f64().unwrap_or(0.0), c["max"].as_f64().unwrap_or(1.0), c["step"].as_f64().unwrap_or(0.01), 1.0)
+        }
+        None => (0.0, 1.0, 0.01, 1.0),
+    }
+}
+
+fn mod_specs(app: &AppHandle, v: &View, layer: &Value) -> Vec<Spec> {
+    let m = &layer["modulation"];
+    if !m.is_object() {
+        return Vec::new();
+    }
+    let src = &m["source"];
+    let mut out = Vec::new();
+    match src["kind"].as_str() {
+        Some("band") => out.push(spec("band", tr(app, "Band"), (1.0, 16.0, 1.0), src["band"].as_f64().unwrap_or(0.0) + 1.0)),
+        Some("sensor") => {
+            out.push(spec("low", tr(app, "Low °C"), (0.0, 150.0, 1.0), src["low"].as_f64().unwrap_or(30.0)));
+            out.push(spec("high", tr(app, "High °C"), (0.0, 150.0, 1.0), src["high"].as_f64().unwrap_or(80.0)));
+        }
+        _ => {}
+    }
+    let (lo, hi, step, scale) = target_range(v, layer, m["target"].as_str().unwrap_or("opacity"));
+    let shown = |k: &str| round_to(m[k].as_f64().unwrap_or(0.0) * scale, digits(step));
+    out.push(spec("min", tr(app, "From"), (lo, hi, step), shown("min")));
+    out.push(spec("max", tr(app, "To"), (lo, hi, step), shown("max")));
+    out.push(spec("smooth", tr(app, "Smoothing"), (0.0, 2.0, 0.05), m["smooth"].as_f64().unwrap_or(0.0)));
+    out
 }
 
 /// Reuses the option lists of rows that did not change, so that open lists stay open.
@@ -1368,13 +1938,15 @@ fn keep_options(old: &ModelRc<EParam>, mut rows: Vec<EParam>) -> Vec<EParam> {
 
 fn param_rows(app: &AppHandle, v: &View, e: &mut Ed, info: Option<&Value>, effect: &Value, target: &str) -> Vec<EParam> {
     let mut rows = Vec::new();
+    let custom = info.is_some_and(is_custom);
+    let say = |t: &str| if custom { t.to_string() } else { tr(app, t) };
     for p in info.and_then(|i| i["params"].as_array()).into_iter().flatten() {
         let name = p["name"].as_str().unwrap_or_default();
         let value = &effect[name];
         let c = &p["control"];
         let mut row = EParam {
             name: name.into(),
-            label: tr(app, p["label"].as_str().unwrap_or("")).into(),
+            label: say(p["label"].as_str().unwrap_or("")).into(),
             control: s(&c["type"]),
             ..Default::default()
         };
@@ -1394,12 +1966,19 @@ fn param_rows(app: &AppHandle, v: &View, e: &mut Ed, info: Option<&Value>, effec
                 row.hex = to_hex(rgb).into();
             }
             "toggle" => row.on = value.as_bool().unwrap_or(false),
+            "text" => {
+                row.text = s(value);
+                row.max = c["max"].as_f64().unwrap_or(0.0) as f32;
+            }
             "choice" => {
                 let options: Vec<GroupOption> = c["options"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|o| GroupOption { label: tr(app, &words(o.as_str().unwrap_or(""))).into(), header: false })
+                    .map(|o| {
+                        let o = o.as_str().unwrap_or("");
+                        GroupOption { label: if custom { o.into() } else { tr(app, &words(o)).into() }, header: false }
+                    })
                     .collect();
                 row.index = c["options"]
                     .as_array()
@@ -1408,39 +1987,12 @@ fn param_rows(app: &AppHandle, v: &View, e: &mut Ed, info: Option<&Value>, effec
                 row.options = ModelRc::new(VecModel::from(options));
             }
             "sensor" => {
-                let chosen = value.as_str().unwrap_or_default().to_string();
-                let fans = v.events.get("fans").cloned().unwrap_or(Value::Null);
-                let service = fans["service"].as_str().unwrap_or_default();
-                let sensors: Vec<Value> = fans["sensors"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter(|s| s["kind"] != "power")
-                    .cloned()
-                    .collect();
-                let mut options: Vec<(String, String)> =
-                    sensors.iter().map(|s| (s["id"].as_str().unwrap_or("").into(), s["name"].as_str().unwrap_or("").into())).collect();
-                if !options.iter().any(|(id, _)| *id == chosen) {
-                    let name = if chosen.is_empty() { tr(app, "None") } else { chosen.clone() };
-                    options.push((chosen.clone(), name));
-                }
-                row.index = options.iter().position(|(id, _)| *id == chosen).unwrap_or(0) as i32;
-                e.sensor_ids = options.iter().map(|(id, _)| id.clone()).collect();
-                row.options = ModelRc::new(VecModel::from(
-                    options.into_iter().map(|(_, n)| GroupOption { label: n.into(), header: false }).collect::<Vec<_>>(),
-                ));
-                let sensor = sensors.iter().find(|s| s["id"] == chosen.as_str());
-                let status = if !v.snap["settings"]["fans_module"].as_bool().unwrap_or(true) {
-                    tr(app, "Turn on the Fans module to read temperatures.")
-                } else if !service.is_empty() && service != "running" {
-                    tr(app, "Start the service in the Fans tab to read temperatures.")
-                } else if !service.is_empty() && sensor.is_none_or(|s| s["value"].is_null()) {
-                    tr(app, "No reading from this sensor. The coldest stage is shown.")
-                } else if let Some(s) = sensor {
-                    tr(app, &format!("Now {:.1} °C", s["value"].as_f64().unwrap_or(0.0)))
-                } else {
-                    String::new()
-                };
+                let chosen = value.as_str().unwrap_or_default();
+                let (options, ids, index, status) =
+                    sensor_choice(app, v, chosen, "No reading from this sensor. The coldest stage is shown.");
+                e.sensor_ids = ids;
+                row.index = index;
+                row.options = ModelRc::new(VecModel::from(options));
                 row.status = status.into();
             }
             "battery" => {
@@ -1449,23 +2001,13 @@ fn param_rows(app: &AppHandle, v: &View, e: &mut Ed, info: Option<&Value>, effec
                 e.battery_keys = keys;
                 row.index = index;
                 row.options = ModelRc::new(VecModel::from(options));
-                let status = if !v.snap["settings"]["battery_tray"].as_bool().unwrap_or(true) {
-                    tr(app, "Turn on Batteries in Settings to read battery levels.")
-                } else {
-                    match battery_now(&batteries(v), chosen) {
-                        None if chosen.is_empty() => tr(app, "No battery readings yet. The lowest stage is shown."),
-                        None => tr(app, "No reading from this device. The lowest stage is shown."),
-                        Some(b) => {
-                            let (name, pct) = (b["name"].as_str().unwrap_or_default(), b["percent"].as_u64().unwrap_or(0));
-                            let charging = if b["charging"].as_bool().unwrap_or(false) { ", charging" } else { "" };
-                            if chosen.is_empty() {
-                                tr(app, &format!("Lowest is {name} at {pct}%{charging}"))
-                            } else {
-                                tr(app, &format!("Now {pct}%{charging}"))
-                            }
-                        }
-                    }
-                };
+                let status = battery_status(
+                    app,
+                    v,
+                    chosen,
+                    "No battery readings yet. The lowest stage is shown.",
+                    "No reading from this device. The lowest stage is shown.",
+                );
                 row.status = status.into();
             }
             "stops" => {
@@ -1509,20 +2051,8 @@ fn render_keys(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed, layer: &V
     let mut caps = Vec::new();
     if keys_mode {
         let on: Vec<u32> = effect["keys"].as_array().into_iter().flatten().filter_map(|k| k.as_u64()).map(|k| k as u32).collect();
-        if on.iter().any(|vk| pad_of(*vk)) {
-            e.show_pad = true;
-        }
-        let rgb = rgb_of(&effect["color"]);
-        for k in &lay {
-            let pressed = on.contains(&k.0);
-            let title = format!("{}{}", if on_pad(k.1) { tr(app, "Number pad") + " " } else { String::new() }, key_name(k.0));
-            caps.push(cap(k, title, pressed, rgb, false));
-        }
-        let count = if on.is_empty() {
-            tr(app, "No keys chosen")
-        } else {
-            format!("{}: {}", tr(app, &plural(on.len(), "key")), on.iter().map(|vk| key_name(*vk)).collect::<Vec<_>>().join(" "))
-        };
+        let (chosen, count) = key_caps(app, v, e, &on, rgb_of(&effect["color"]));
+        caps = chosen;
         g.set_key_count(count.into());
     } else {
         let echo = e.stroke.is_none() && e.sent_at.is_none_or(|t| t.elapsed() > Duration::from_millis(400));
@@ -1583,6 +2113,27 @@ fn render_keys(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed, layer: &V
     }
     fill(g.get_keys(), caps, |m| g.set_keys(m));
     g.set_show_pad(e.show_pad);
+}
+
+/// The board with the keys `on` lit in `rgb`, and a line naming them.
+fn key_caps(app: &AppHandle, v: &View, e: &mut Ed, on: &[u32], rgb: [u8; 3]) -> (Vec<KeyCap>, String) {
+    let lay = layout(v);
+    if on.iter().any(|vk| lay.iter().any(|k| k.0 == *vk && on_pad(k.1))) {
+        e.show_pad = true;
+    }
+    let caps = lay
+        .iter()
+        .map(|k| {
+            let title = format!("{}{}", if on_pad(k.1) { tr(app, "Number pad") + " " } else { String::new() }, key_name(k.0));
+            cap(k, title, on.contains(&k.0), rgb, false)
+        })
+        .collect();
+    let count = if on.is_empty() {
+        tr(app, "No keys chosen")
+    } else {
+        format!("{}: {}", tr(app, &plural(on.len(), "key")), on.iter().map(|vk| key_name(*vk)).collect::<Vec<_>>().join(" "))
+    };
+    (caps, count)
 }
 
 fn cap(k: &(u32, f32, i32, f32), title: String, on: bool, rgb: [u8; 3], cursor: bool) -> KeyCap {
@@ -1702,7 +2253,7 @@ fn picker_colour(v: &View, e: &Ed, pid: &str) -> Option<[u8; 3]> {
 }
 
 fn picker_key(v: &View, e: &Ed) -> String {
-    let kind = if e.sel < 0 { edited_in(v, e)["kind"].clone() } else { v.snap["layers"][e.sel as usize]["effect"]["kind"].clone() };
+    let kind = if e.sel < 0 { key_of(&edited_in(v, e)) } else { key_of(&v.snap["layers"][e.sel as usize]["effect"]) };
     format!("{}|{}|{}", e.sel, e.device, kind)
 }
 
@@ -1844,16 +2395,19 @@ fn edit_stops(app: &AppHandle, change: impl FnOnce(&mut Vec<Value>)) {
 // ---- Keyboards
 
 fn toggle_key(app: &AppHandle, vk: u32) {
-    edit_layer(app, |l| {
-        let mut keys: Vec<Value> = l["effect"]["keys"].as_array().cloned().unwrap_or_default();
-        match keys.iter().position(|k| k.as_u64() == Some(vk as u64)) {
-            Some(i) => {
-                keys.remove(i);
-            }
-            None => keys.push(json!(vk)),
+    edit_layer(app, |l| toggle_in(&mut l["effect"]["keys"], vk));
+}
+
+/// Adds or removes a key in a list of key codes.
+fn toggle_in(list: &mut Value, vk: u32) {
+    let mut keys: Vec<Value> = list.as_array().cloned().unwrap_or_default();
+    match keys.iter().position(|k| k.as_u64() == Some(vk as u64)) {
+        Some(i) => {
+            keys.remove(i);
         }
-        l["effect"]["keys"] = json!(keys);
-    });
+        None => keys.push(json!(vk)),
+    }
+    *list = json!(keys);
 }
 
 /// Paints `vks` with `colour`, or clears them without one.
@@ -1898,14 +2452,7 @@ fn board_hit(app: &AppHandle, x: f32, row: i32, erase: bool, start: bool) {
         }
         return;
     }
-    let show_pad = ed(|e| e.show_pad);
-    let hit = with_view(|v| {
-        layout(v)
-            .into_iter()
-            .find(|k| k.2 == row && (x - k.1).abs() <= k.3 / 2.0 && (show_pad || !on_pad(k.1)))
-            .map(|k| k.0)
-    });
-    let Some(vk) = hit else {
+    let Some(vk) = key_hit(x, row) else {
         return;
     };
     if !paint_mode {
@@ -1919,6 +2466,21 @@ fn board_hit(app: &AppHandle, x: f32, row: i32, erase: bool, start: bool) {
     }
     ed(|e| e.cursor = vk);
     paint(app, &[vk], erase);
+}
+
+/// The key under a point on the board.
+fn key_hit(x: f32, row: i32) -> Option<u32> {
+    let show_pad = ed(|e| e.show_pad);
+    with_view(|v| {
+        layout(v)
+            .into_iter()
+            .find(|k| k.2 == row && (x - k.1).abs() <= k.3 / 2.0 && (show_pad || !on_pad(k.1)))
+            .map(|k| k.0)
+    })
+}
+
+fn toggle_mask_key(app: &AppHandle, vk: u32) {
+    edit_layer(app, |l| toggle_in(&mut l["mask"]["keys"], vk));
 }
 
 fn paint_key(app: &AppHandle, text: &str) -> bool {
@@ -2028,7 +2590,7 @@ pub fn random(seed: &mut u64) -> f32 {
 }
 
 fn randomised(v: &mut View) -> Option<Value> {
-    let entry = find_entry(v, false, edited(v)["kind"].as_str()?)?;
+    let entry = find_entry(v, false, &key_of(&edited(v)))?;
     let mut effect = edited(v);
     for p in entry["params"].as_array()? {
         let name = p["name"].as_str()?;

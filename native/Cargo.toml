@@ -16,6 +16,7 @@ winresource = "0.1"
 tauri = { path = "host", package = "foxden-host" }
 tauri-plugin-notification = { path = "notify", package = "foxden-notify" }
 foxden-core.workspace = true
+foxden-script = { path = "../crates/foxden-script" }
 foxden-openrgb = { path = "../crates/foxden-openrgb" }
 foxden-hid = { path = "../crates/foxden-hid" }
 foxden-smbus = { path = "../crates/foxden-smbus" }

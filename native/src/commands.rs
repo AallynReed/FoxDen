@@ -1,7 +1,7 @@
 use foxden_core::{Effect, HardwareSetting, Layer};
 use tauri::{AppHandle, State};
 
-use crate::config::{DeviceConfig, Profile, Settings};
+use crate::config::{DeviceConfig, Settings};
 use crate::state::{Job, Jobs, Kinds, Shared, lock, update};
 use crate::{autostart, conflicts, fans, modules};
 
@@ -135,14 +135,24 @@ pub fn save_profile(app: AppHandle, shared: State<'_, Shared>, name: String) -> 
         if name.is_empty() {
             return Err("profile name is empty".into());
         }
-        let profile = Profile {
-            effect: s.engine.effect.clone(),
-            layers: s.engine.layers.clone(),
-            overrides: s.engine.overrides.clone().into_iter().collect(),
-            brightness: s.engine.brightness,
-        };
+        let profile = s.live_profile();
         s.config.profiles.insert(name.clone(), profile);
         s.config.active_profile = Some(name);
+        Ok(())
+    })
+}
+
+/// Forgets a custom effect. Lighting that still uses it shows the fallback.
+#[tauri::command]
+pub fn delete_custom_effect(app: AppHandle, shared: State<'_, Shared>, name: String) -> Reply {
+    update(&app, &shared, |s| {
+        let mut defs = s.config.custom_effects.clone();
+        let before = defs.len();
+        defs.retain(|d| d["name"] != name.as_str());
+        if defs.len() == before {
+            return Err(format!("no custom effect named {name}"));
+        }
+        s.set_custom_effects(defs);
         Ok(())
     })
 }

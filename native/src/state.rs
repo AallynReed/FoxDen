@@ -112,7 +112,8 @@ pub struct Snapshot {
     key_maps: Vec<crate::key_maps::KeyMap>,
     brightness: f32,
     pub paused: bool,
-    catalog: Vec<EffectInfo>,
+    catalog: Vec<serde_json::Value>,
+    custom_effects: Vec<serde_json::Value>,
     pub profiles: Vec<String>,
     pub active_profile: Option<String>,
     settings: Settings,
@@ -183,6 +184,8 @@ pub struct AppState {
     found: Vec<Found>,
     /// Resizable zones of the native devices, by device id.
     zones: HashMap<String, Vec<ZoneView>>,
+    /// Why saved custom effects don't compile, by name.
+    custom_errors: BTreeMap<String, String>,
 }
 
 pub type Shared = Arc<Mutex<AppState>>;
@@ -199,6 +202,8 @@ impl AppState {
         engine.layers = config.layers.clone();
         engine.overrides = config.overrides.clone().into_iter().collect();
         engine.brightness = config.brightness;
+        let (scripts, custom_errors) = crate::custom::scripts(&config.custom_effects);
+        engine.scripts = scripts;
         for (id, device) in &config.devices {
             engine.set_device(id, device.enabled, device.brightness, device.rect);
         }
@@ -218,7 +223,46 @@ impl AppState {
             retry_inputs: false,
             found: Vec::new(),
             zones: HashMap::new(),
+            custom_errors,
         }
+    }
+
+    /// Replaces the saved custom effects and rebuilds them.
+    pub fn set_custom_effects(&mut self, defs: Vec<serde_json::Value>) {
+        let (scripts, errors) = crate::custom::scripts(&defs);
+        self.engine.scripts = scripts;
+        self.custom_errors = errors;
+        self.config.custom_effects = defs;
+    }
+
+    /// Built-in effects and the custom ones that compile.
+    pub fn catalog(&self) -> Vec<EffectInfo> {
+        let mut list = Effect::catalog();
+        for def in &self.config.custom_effects {
+            if let Some(p) = def["name"].as_str().and_then(|n| self.engine.scripts.get(n)) {
+                list.push(crate::custom::info(p));
+            }
+        }
+        list
+    }
+
+    /// Each saved custom effect with what is wrong with it, if anything.
+    pub fn custom_view(&self) -> Vec<serde_json::Value> {
+        let running = self.engine.scripts.errors();
+        self.config
+            .custom_effects
+            .iter()
+            .map(|def| {
+                let name = def["name"].as_str().unwrap_or_default();
+                let error = self.custom_errors.get(name).or(running.get(name));
+                serde_json::json!({
+                    "name": name,
+                    "label": def["label"].as_str().unwrap_or(name),
+                    "description": def["description"].as_str().unwrap_or_default(),
+                    "error": error,
+                })
+            })
+            .collect()
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -250,7 +294,19 @@ impl AppState {
             key_maps: self.config.key_maps.clone(),
             brightness: self.engine.brightness,
             paused: self.engine.paused,
-            catalog: Effect::catalog(),
+            catalog: self
+                .catalog()
+                .into_iter()
+                .map(|info| {
+                    let custom = matches!(info.default, Effect::Custom { .. });
+                    let mut v = serde_json::to_value(info).unwrap_or_default();
+                    if custom {
+                        v["custom"] = serde_json::json!(true);
+                    }
+                    v
+                })
+                .collect(),
+            custom_effects: self.custom_view(),
             profiles: self.config.profiles.keys().cloned().collect(),
             active_profile: self.config.active_profile.clone(),
             settings: self.config.settings.clone(),
@@ -333,22 +389,39 @@ impl AppState {
             .profiles
             .get(name)
             .ok_or_else(|| format!("no profile named {name}"))?;
-        self.engine.effect = profile.effect.clone();
-        self.engine.layers = profile.layers.clone();
-        self.engine.overrides = profile.overrides.clone().into_iter().collect();
+        let profile = profile.clone();
+        if !profile.custom_effects.is_empty() {
+            let mut defs = self.config.custom_effects.clone();
+            for def in profile.custom_effects.iter().cloned() {
+                if crate::custom::check(&def).is_ok() {
+                    crate::custom::put(&mut defs, def)?;
+                }
+            }
+            self.set_custom_effects(defs);
+        }
+        self.engine.effect = profile.effect;
+        self.engine.layers = profile.layers;
+        self.engine.overrides = profile.overrides.into_iter().collect();
         self.engine.brightness = profile.brightness.clamp(0.0, 1.0);
         self.config.active_profile = Some(name.to_string());
         Ok(())
     }
 
-    /// Forgets the active profile once the live effect or brightness no longer match it.
-    pub fn check_profile(&mut self) {
-        let live = Profile {
+    /// The live lighting as a profile, with the custom effects it uses.
+    pub fn live_profile(&self) -> Profile {
+        let names = crate::custom::used(&self.engine.effect, &self.engine.layers, self.engine.overrides.values());
+        Profile {
             effect: self.engine.effect.clone(),
             layers: self.engine.layers.clone(),
             overrides: self.engine.overrides.clone().into_iter().collect(),
             brightness: self.engine.brightness,
-        };
+            custom_effects: crate::custom::carried(&self.config.custom_effects, &names),
+        }
+    }
+
+    /// Forgets the active profile once the live effect or brightness no longer match it.
+    pub fn check_profile(&mut self) {
+        let live = self.live_profile();
         let name = self.config.active_profile.as_ref();
         if name.is_some_and(|n| self.config.profiles.get(n) != Some(&live)) {
             self.config.active_profile = None;
@@ -1012,6 +1085,7 @@ pub fn spawn_render(app: AppHandle, shared: Shared) {
                     .collect();
                 inputs.presses = presses_on(&pressed, &inputs.keyboards);
                 inputs.batteries.clone_from(&state.engine.batteries);
+                inputs.hour = local_hour();
                 let frames = state.engine.render(t, &inputs);
                 (frames, state.engine.take_failed())
             };
@@ -1086,6 +1160,16 @@ fn save(config: &Config) {
     }
 }
 
+/// The local time of day in hours.
+fn local_hour() -> f32 {
+    use windows_sys::Win32::Foundation::SYSTEMTIME;
+    use windows_sys::Win32::System::SystemInformation::GetLocalTime;
+    let mut now: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    // SAFETY: GetLocalTime only writes the struct it is given.
+    unsafe { GetLocalTime(&mut now) };
+    f32::from(now.wHour) + f32::from(now.wMinute) / 60.0 + f32::from(now.wSecond) / 3600.0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1127,6 +1211,7 @@ mod tests {
                 "backends",
                 "brightness",
                 "catalog",
+                "custom_effects",
                 "detected",
                 "devices",
                 "effect",
@@ -1432,6 +1517,7 @@ mod tests {
             layers: Vec::new(),
             overrides: BTreeMap::new(),
             brightness: 0.25,
+            custom_effects: Vec::new(),
         };
         state.config.profiles.insert("Night".into(), profile);
         assert!(state.load_profile("Day").is_err());
@@ -1450,6 +1536,7 @@ mod tests {
             layers: Vec::new(),
             overrides: BTreeMap::new(),
             brightness: 0.25,
+            custom_effects: Vec::new(),
         };
         state.config.profiles.insert("Night".into(), profile);
         state.load_profile("Night").unwrap();
@@ -1484,3 +1571,4 @@ mod tests {
         );
     }
 }
+

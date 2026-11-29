@@ -165,6 +165,9 @@ pub struct Profile {
     pub overrides: BTreeMap<String, Effect>,
     #[serde(default = "full")]
     pub brightness: f32,
+    /// The custom effects it uses, as written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom_effects: Vec<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -206,6 +209,9 @@ pub struct Config {
     pub headsets: BTreeMap<String, crate::headset::Saved>,
     #[serde(deserialize_with = "lenient_list")]
     pub key_maps: Vec<crate::key_maps::KeyMap>,
+    /// Effects written in the effect language, as written.
+    #[serde(deserialize_with = "lenient_list")]
+    pub custom_effects: Vec<serde_json::Value>,
 }
 
 impl Default for Config {
@@ -225,6 +231,7 @@ impl Default for Config {
             audio: Default::default(),
             headsets: BTreeMap::new(),
             key_maps: Vec::new(),
+            custom_effects: Vec::new(),
         }
     }
 }
@@ -589,6 +596,7 @@ mod tests {
             layers: Vec::new(),
             overrides: BTreeMap::new(),
             brightness: 0.2,
+            custom_effects: Vec::new(),
         };
         let config = Config {
             brightness: 0.4,
@@ -629,6 +637,7 @@ mod tests {
             layers: Vec::new(),
             overrides: BTreeMap::from([("hid:ram0".to_string(), effect.clone())]),
             brightness: 1.0,
+            custom_effects: Vec::new(),
         };
         let config = Config {
             effect,
@@ -660,6 +669,7 @@ mod tests {
             layers: vec![layer.clone()],
             overrides: BTreeMap::from([("hid:mouse".to_string(), effect.clone())]),
             brightness: 1.0,
+            custom_effects: Vec::new(),
         };
         let config = Config {
             effect,
@@ -771,7 +781,8 @@ mod tests {
                 effect: Effect::default(),
                 layers: Vec::new(),
                 overrides: BTreeMap::new(),
-                brightness: 1.0
+                brightness: 1.0,
+                custom_effects: Vec::new(),
             }
         );
         fs::remove_dir_all(&dir).unwrap();
