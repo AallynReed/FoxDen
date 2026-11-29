@@ -1166,7 +1166,7 @@ export component SettingsSheets inherits Rectangle {
                 Scroll {
                     height: min(360px, notes.preferred-height);
                     content-height: notes.preferred-height;
-                    notes := ChangeView { width: parent.width; rows: SettingsPage.update-log; }
+                    notes := ChangeView { x: 0; width: parent.width; rows: SettingsPage.update-log; }
                 }
                 if SettingsPage.update-progress != "": Hint { text: SettingsPage.update-progress; accessible-role: AccessibleRole.text; }
                 HorizontalLayout {
@@ -1192,7 +1192,7 @@ export component SettingsSheets inherits Rectangle {
                 Scroll {
                     height: min(root.height - 150px, log.preferred-height);
                     content-height: log.preferred-height;
-                    log := ChangeView { width: parent.width; rows: SettingsPage.changelog; }
+                    log := ChangeView { x: 0; width: parent.width; rows: SettingsPage.changelog; }
                 }
                 HorizontalLayout {
                     alignment: start;

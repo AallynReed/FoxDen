@@ -151,6 +151,9 @@ fn strips(g: &AudioPage, app: &AppHandle, s: &St) {
             for exe in &apps {
                 let (mark, word, note) = app_state(app, s, exe);
                 let warn = mark == "warn";
+                if !warn && !playing(s, exe) {
+                    continue;
+                }
                 let name = short(exe);
                 chips.push(AudChip {
                     strip: n as i32,
@@ -209,7 +212,7 @@ fn strips(g: &AudioPage, app: &AppHandle, s: &St) {
     fill(g.get_chips(), chips, |m| g.set_chips(m));
 }
 
-/// Apps with sound that are on no channel yet.
+/// Apps playing sound that are on no channel yet.
 fn tray(g: &AudioPage, app: &AppHandle, s: &St) {
     let cfg = s.cfg();
     let mut list: Vec<(String, bool, bool, usize)> = Vec::new();
@@ -231,7 +234,7 @@ fn tray(g: &AudioPage, app: &AppHandle, s: &St) {
     list.sort_by_key(|x| short(&x.0).to_lowercase());
     let rows: Vec<AudApp> = list
         .into_iter()
-        .filter(|x| x.3 == 4)
+        .filter(|x| x.3 == 4 && x.2)
         .map(|(exe, live, playing, n)| {
             let name = short(&exe);
             AudApp {
@@ -1027,4 +1030,13 @@ fn volumes(g: &AudioPage, app: &AppHandle, s: &St) {
     g.set_devs_count(rows.len().to_string().into());
     fill(g.get_devices(), rows, |m| g.set_devices(m));
     fill(g.get_dev_levels(), levels, |m| g.set_dev_levels(m));
+}
+
+/// Whether an app is playing sound now.
+fn playing(s: &St, exe: &str) -> bool {
+    s.mix["apps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|a| a["active"].as_bool().unwrap_or(false) && a["exe"].as_str().is_some_and(|e| e.eq_ignore_ascii_case(exe)))
 }
