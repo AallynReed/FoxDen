@@ -752,7 +752,7 @@ component HwColour inherits VerticalLayout {
     }
 }
 
-component HwFields inherits HorizontalLayout {
+export component HwFields inherits HorizontalLayout {
     spacing: 15px;
     Rectangle { width: 1px; background: Theme.line; }
     VerticalLayout {
@@ -793,15 +793,16 @@ component HwFields inherits HorizontalLayout {
 component Device inherits Rectangle {
     in property <DeviceRow> d;
     border-width: 1px;
-    border-color: d.selected ? Theme.accent : Theme.line;
+    border-color: Theme.line;
+    background: d.selected ? Theme.raised : transparent;
     accessible-role: list-item;
     accessible-label: d.name;
     accessible-item-selectable: true;
     accessible-item-selected: d.selected;
-    if root.d.selected: Rectangle { x: 0; width: 3px; background: Theme.accent; }
+    if root.d.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
     VerticalLayout {
         padding: 1px;
-        padding-left: root.d.selected ? 3px : 1px;
+        padding-left: 1px;
         HorizontalLayout {
             min-height: 36px;
             padding-right: 10px;
@@ -817,7 +818,7 @@ component Device inherits Rectangle {
                 VerticalLayout {
                     padding-top: 7px;
                     padding-bottom: 7px;
-                    padding-left: root.d.selected ? 10px : 12px;
+                    padding-left: 12px;
                     Text {
                         text: root.d.name;
                         color: root.d.enabled ? Theme.text : Theme.muted;
@@ -825,7 +826,7 @@ component Device inherits Rectangle {
                         wrap: word-wrap;
                     }
                 }
-                if name-keys.has-focus: Rectangle { border-width: 2px; border-color: Theme.accent; }
+                if name-keys.has-focus: Rectangle { border-width: 2px; border-color: Theme.text; }
                 name-keys := FocusScope {
                     key-pressed(e) => {
                         if e.text == " " || e.text == "\n" { DevicesPage.select-device(root.d.id); return accept; }
@@ -840,7 +841,7 @@ component Device inherits Rectangle {
             if root.d.resizable && !root.d.selected: Text { text: I18n.t("LED count adjustable"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
             Text { text: root.d.status; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
             Toggle {
-                y: (parent.height - 20px) / 2;
+                y: (parent.height - self.height) / 2;
                 on: root.d.enabled;
                 label: root.d.switch;
                 toggled(v) => { DevicesPage.set-device-enabled(root.d.id, v); }
@@ -852,57 +853,6 @@ component Device inherits Rectangle {
             padding-bottom: 10px;
             spacing: 8px;
             Text { text: root.d.meta; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 4px;
-                Text { text: I18n.t("Brightness"); color: Theme.muted; vertical-alignment: center; }
-                Slider {
-                    y: (parent.height - 24px) / 2;
-                    horizontal-stretch: 1;
-                    label: I18n.t("Brightness");
-                    value: root.d.brightness;
-                    changed(v) => {
-                        level.clear();
-                        DevicesPage.clear-problem();
-                        DevicesPage.set-device-brightness(root.d.id, v);
-                    }
-                }
-                level := Exact {
-                    y: (parent.height - 28px) / 2;
-                    width: 56px;
-                    label: I18n.t("Brightness in per cent");
-                    value: round(root.d.brightness * 100);
-                    edited(t) => { DevicesPage.brightness-typed(root.d.id, t) }
-                    reverted => { DevicesPage.clear-problem(); }
-                }
-                Text { text: "%"; color: Theme.muted; vertical-alignment: center; }
-            }
-            if DevicesPage.hw-modes.length > 0: HorizontalLayout {
-                spacing: 12px;
-                Text { text: I18n.t("Lighting"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-                Select {
-                    options: DevicesPage.hw-modes;
-                    index: DevicesPage.hw-index;
-                    label: I18n.t("Lighting");
-                    selected(i) => { DevicesPage.hw-mode(i); }
-                }
-            }
-            if DevicesPage.hw-index > 0 && (DevicesPage.hw-speed.on || DevicesPage.hw-bright.on || DevicesPage.hw-colors.length > 0 || DevicesPage.hw-dirs.length > 0 || DevicesPage.hw-random-on): HwFields { }
-            Text { text: I18n.t("Position and size, in % of the canvas"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 8px;
-                for label[n] in ["X", "Y", "Width", "Height"]: VerticalLayout {
-                    spacing: 2px;
-                    horizontal-stretch: 1;
-                    Text { text: I18n.t(label); color: Theme.muted; font-size: 12px; }
-                    Exact {
-                        label: I18n.t(label);
-                        value: DevicesPage.place[n];
-                        edited(t) => { DevicesPage.place-typed(n, t) }
-                        committed(t) => { DevicesPage.place-set(n, t); }
-                        reverted => { DevicesPage.clear-problem(); }
-                    }
-                }
-            }
             if DevicesPage.zones.length > 0: Text { text: I18n.t("LEDs"); color: Theme.muted; font-size: 12px; }
             if DevicesPage.zones.length > 0: Rectangle {
                 property <length> pitch: DevicesPage.zones-tall ? 94px : 54px;
@@ -926,10 +876,7 @@ component Device inherits Rectangle {
                 }
             }
             if DevicesPage.problem != "": Problem { text: DevicesPage.problem; }
-            HorizontalLayout {
-                alignment: start;
-                Button { under: Theme.panel; text: I18n.t("Reset position"); clicked => { DevicesPage.reset-position(root.d.id); } }
-            }
+            Hint { text: I18n.t("Brightness, position and the device's own effect are in the Lighting tab."); }
         }
     }
 }
@@ -966,12 +913,14 @@ export component DevicesPanel inherits Scroll {
     init => { DevicesPage.opened(); }
     content-height: devices-body.preferred-height;
     devices-body := VerticalLayout {
+        x: 0;
+        width: min(root.view-width, 792px);
         padding: 16px;
         spacing: 8px;
         Heading { text: I18n.t("Devices"); }
         for d in DevicesPage.devices: Device { d: d; }
         if DevicesPage.devices.length == 0: Hint { text: I18n.t("No devices found. Check the backends under Settings, then rescan."); }
-        Hint { text: I18n.t("Select a device to set its brightness, position and size, or drag it on the canvas. Arrow keys move the selected device by 1% of the canvas, Ctrl+arrow keys by 5%. With Shift they resize it instead. [ and ] select the previous or next device."); }
+        Hint { text: I18n.t("Select a device to see its details and set its LED counts."); }
 
         if DevicesPage.headsets.length > 0: VerticalLayout {
             spacing: 8px;
@@ -1001,7 +950,7 @@ export component DevicesPanel inherits Scroll {
             spacing: 12px;
             Text { text: I18n.t("Automatic detection"); color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
             Toggle {
-                y: (parent.height - 20px) / 2;
+                y: (parent.height - self.height) / 2;
                 on: DevicesPage.auto-detect;
                 label: I18n.t("Automatic detection");
                 toggled(v) => { DevicesPage.set-auto-detect(v); }

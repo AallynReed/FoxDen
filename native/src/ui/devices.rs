@@ -107,7 +107,7 @@ fn kind_name(kind: &str) -> String {
 }
 
 /// Whether the device runs one of its own effects.
-fn own_effect(d: &Value) -> bool {
+pub(crate) fn own_effect(d: &Value) -> bool {
     let Some(mode) = d["hardware_setting"]["mode"].as_str() else {
         return false;
     };

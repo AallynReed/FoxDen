@@ -1,4 +1,4 @@
-import { Theme, I18n, Button, Slider, CanvasLabel, Drop } from "widgets.slint";
+import { Theme, I18n, Cut, Button, Slider, CanvasLabel, Drop } from "widgets.slint";
 import { DevicesPage, Mark, Tag, Small, Check, Exact, Problem, InfoSheet } from "devices.slint";
 import { EffectsPage } from "effects.slint";
 import { SettingsPage } from "settings.slint";
@@ -35,6 +35,7 @@ export global StagePage {
     in property <bool> shapes: true;
     in property <string> readout;
     in property <int> cursor;
+    in-out property <bool> arrange;
     callback set-brightness(float);
     callback brightness-typed(string) -> bool;
     callback clear-problem();
@@ -57,6 +58,32 @@ component Bar inherits Rectangle {
     in property <bool> top-line;
     background: Theme.panel;
     Rectangle { y: root.top-line ? 0 : parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component Mode inherits Rectangle {
+    height: 26px;
+    width: 150px;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    accessible-role: radio-group;
+    accessible-label: I18n.t("Canvas mode");
+    HorizontalLayout {
+        padding: 1px;
+        for o[i] in [I18n.t("Select"), I18n.t("Arrange")]: Rectangle {
+            horizontal-stretch: 1;
+            property <bool> on: (i == 1) == StagePage.arrange;
+            background: on ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+            accessible-role: radio-button;
+            accessible-label: o;
+            accessible-checkable: true;
+            accessible-checked: on;
+            accessible-action-default => { StagePage.arrange = i == 1; }
+            if i > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
+            Text { text: o; font-size: 12px; color: on ? Theme.text : Theme.muted; font-weight: on ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
+            if on: Cut { x: parent.width - self.size; size: 6px; under: Theme.accent; }
+            ta := TouchArea { mouse-cursor: pointer; clicked => { StagePage.arrange = i == 1; } }
+        }
+    }
 }
 
 component Sep inherits Rectangle {
@@ -150,7 +177,8 @@ export component Stage inherits Rectangle {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 12px;
-                Check {
+                Mode { y: 5px; }
+                if StagePage.arrange: Check {
                     y: 6px;
                     horizontal-stretch: 0;
                     text: I18n.t("Snap to grid");
@@ -158,7 +186,7 @@ export component Stage inherits Rectangle {
                     accessible-description: I18n.t("Hold Alt while dragging to ignore the grid");
                     toggled(v) => { StagePage.set-snap(v); }
                 }
-                VerticalLayout {
+                if StagePage.arrange: VerticalLayout {
                     alignment: center;
                     Drop {
                         width: 80px;
@@ -173,19 +201,19 @@ export component Stage inherits Rectangle {
                         pick(i) => { StagePage.set-grid(i); }
                     }
                 }
-                Check { y: 6px; horizontal-stretch: 0; text: I18n.t("Labels"); on: StagePage.show-labels; toggled(v) => { StagePage.set-labels(v); } }
-                Check { y: 6px; horizontal-stretch: 0; text: I18n.t("Shapes"); on: StagePage.shapes; toggled(v) => { StagePage.set-shapes(v); } }
+                if StagePage.arrange: Check { y: 6px; horizontal-stretch: 0; text: I18n.t("Labels"); on: StagePage.show-labels; toggled(v) => { StagePage.set-labels(v); } }
+                if StagePage.arrange: Check { y: 6px; horizontal-stretch: 0; text: I18n.t("Shapes"); on: StagePage.shapes; toggled(v) => { StagePage.set-shapes(v); } }
                 Text {
                     horizontal-stretch: 1;
                     min-width: 0;
-                    text: StagePage.readout;
+                    text: StagePage.arrange ? StagePage.readout : I18n.t("Click a device to edit it. Hover a layer to see where it draws.");
                     color: Theme.muted;
-                    font-family: Theme.mono;
+                    font-family: StagePage.arrange ? Theme.mono : "";
                     font-size: 12px;
                     vertical-alignment: center;
                     overflow: elide;
                 }
-                Small { y: 6px; text: I18n.t("Reset layout"); clicked => { StagePage.reset-layout(); } }
+                if StagePage.arrange: Small { y: 6px; text: I18n.t("Reset layout"); clicked => { StagePage.reset-layout(); } }
             }
         }
         if StagePage.error != "": Rectangle {
@@ -254,7 +282,7 @@ export component Stage inherits Rectangle {
                 visible: l.strong || (StagePage.show-labels && self.preferred-width <= l.width);
             }
             area := TouchArea {
-                mouse-cursor: StagePage.cursor == 2 ? MouseCursor.nwse-resize : StagePage.cursor == 1 ? MouseCursor.move : MouseCursor.default;
+                mouse-cursor: !StagePage.arrange ? (StagePage.cursor > 0 ? MouseCursor.pointer : MouseCursor.default) : StagePage.cursor == 2 ? MouseCursor.nwse-resize : StagePage.cursor == 1 ? MouseCursor.move : MouseCursor.default;
                 changed has-hover => { if !self.has-hover && !self.pressed { StagePage.canvas-leave(); } }
                 moved => { StagePage.canvas-drag(self.mouse-x, self.mouse-y, root.alt); }
                 pointer-event(e) => {
@@ -293,8 +321,6 @@ export component Stage inherits Rectangle {
                 Tag { mark: StagePage.state-mark; text: StagePage.status; ink: Theme.muted; }
                 Sep { }
                 Text { text: StagePage.count; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
-                Sep { }
-                Text { text: StagePage.profile; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; min-width: 0; horizontal-stretch: 0.01; }
                 Sep { }
                 Text { text: StagePage.fps; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
                 if StagePage.backend-problem != "": Small {

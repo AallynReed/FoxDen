@@ -8,7 +8,7 @@ use tauri::AppHandle;
 
 use super::effects_keys::{KEY_GROUPS, key_name, key_short, on_pad, vk_from_text};
 use super::{
-    AppWindow, CheckRow, CustomRow, EParam, EffectPick, EffectsPage, GroupOption, KeyCap, LayerRow, StagePage,
+    AppWindow, CheckRow, CustomRow, DevLayer, EParam, EffectPick, EffectsPage, GroupOption, KeyCap, LayerRow, LightDev, StagePage,
     StopRow, Tile, View, fill, report, s, shared, tr, with_view, with_win,
 };
 use crate::{commands, key_maps};
@@ -51,6 +51,7 @@ struct Step {
 
 struct Ed {
     device: String,
+    hovering: i32,
     device_ids: Vec<String>,
     sel: i32,
     search: String,
@@ -105,6 +106,7 @@ impl Default for Ed {
     fn default() -> Self {
         Ed {
             device: String::new(),
+            hovering: -1,
             device_ids: Vec::new(),
             sel: -1,
             search: String::new(),
@@ -202,6 +204,46 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
         });
         report(commands::set_override(a.clone(), shared(&a), id, None));
         redraw(&a);
+    });
+    let a = app.clone();
+    g.on_pick_device(move |id| {
+        with_view(|v| v.canvas.selected = (!id.is_empty()).then(|| id.to_string()));
+        super::refresh(&a);
+    });
+    let a = app.clone();
+    g.on_make_own(move || {
+        let effect = with_view(|v| v.effect.clone());
+        set_edited(&a, effect);
+    });
+    let a = app.clone();
+    g.on_dev_layer(move |i, on| {
+        let id = ed(|e| e.device.clone());
+        if id.is_empty() {
+            return;
+        }
+        edit_layers(&a, |l| {
+            if let Some(layer) = l.get_mut(i as usize) {
+                let mut out: Vec<Value> = layer["exclude"].as_array().cloned().unwrap_or_default();
+                out.retain(|x| x != id.as_str());
+                if !on {
+                    out.push(json!(id));
+                }
+                layer["exclude"] = json!(out);
+            }
+        });
+    });
+    g.on_hover_layer(|i| {
+        let sel = ed(|e| {
+            e.hovering = i;
+            e.sel
+        });
+        with_view(|v| {
+            let ids = usize::try_from(if i < 0 { sel } else { i }).map(|i| cover_ids(v, i)).unwrap_or_default();
+            if v.canvas.cover != ids {
+                v.canvas.cover = ids;
+                with_win(|w| super::stage::redraw(w, v));
+            }
+        });
     });
     let a = app.clone();
     g.on_search_changed(move |t| {
@@ -771,14 +813,44 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
         }
         track(e, &view.snap);
         let devices = view.snap["devices"].as_array().cloned().unwrap_or_default();
-        if !e.device.is_empty() && !devices.iter().any(|d| d["id"] == e.device.as_str()) {
-            e.device.clear();
+        let picked = view.canvas.selected.clone().filter(|id| devices.iter().any(|d| d["id"] == id.as_str()));
+        let picked = picked.unwrap_or_default();
+        let chosen = usize::try_from(e.sel).ok().and_then(|i| view.snap["layers"].get(i)).is_some_and(|l| l["scope"] == "chosen");
+        if picked != e.device && !picked.is_empty() && chosen {
+            // With a layer on chosen devices selected, a click on a device adds it to the layer or takes it out.
+            view.canvas.selected = None;
+            let (a, id, sel) = (app.clone(), picked.clone(), e.sel as usize);
+            Timer::single_shot(Duration::ZERO, move || {
+                edit_layers(&a, |l| {
+                    if let Some(layer) = l.get_mut(sel) {
+                        let mut list: Vec<Value> = layer["devices"].as_array().cloned().unwrap_or_default();
+                        if list.iter().any(|x| x == id.as_str()) {
+                            list.retain(|x| x != id.as_str());
+                        } else {
+                            list.push(json!(id));
+                        }
+                        layer["devices"] = json!(list);
+                    }
+                })
+            });
+        } else if picked != e.device {
+            if !picked.is_empty() {
+                e.sel = -1;
+                e.picker.clear();
+            }
+            e.device = picked;
+        }
+        let cover = usize::try_from(e.sel).map(|i| cover_ids(view, i)).unwrap_or_default();
+        if e.hovering < 0 && view.canvas.cover != cover {
+            view.canvas.cover = cover;
+            super::stage::redraw(w, view);
         }
         let len = layers_len(view);
         if e.sel >= len {
             e.sel = len - 1;
         }
         render_layers(&g, app, view, e);
+        render_devices(&g, app, view, e);
         g.set_layer_sel(e.sel);
         g.set_bad(e.bad.clone().into());
         if e.sel < 0 {
@@ -1324,7 +1396,10 @@ fn select_layer(app: &AppHandle, i: i32) {
 
 /// Selects a layer, or the background with -1, and moves the focus to its row.
 fn focus_layer(app: &AppHandle, i: i32) {
-    let len = with_view(|v| layers_len(v));
+    let len = with_view(|v| {
+        v.canvas.selected = None;
+        layers_len(v)
+    });
     ed(|e| {
         if e.sel != i {
             e.picker.clear();
@@ -1451,7 +1526,8 @@ fn round_to(v: f64, digits: usize) -> f64 {
 }
 
 fn digits(step: f64) -> usize {
-    let text = format!("{step}");
+    // Steps arrive as f32 widened to f64, so 0.01 reads 0.009999999776; print them back at f32 precision.
+    let text = format!("{}", step as f32);
     text.split('.').nth(1).map_or(0, str::len)
 }
 
@@ -1519,6 +1595,128 @@ fn when_words(app: &AppHandle, v: &View, layer: &Value) -> String {
     }
 }
 
+/// Whether a layer's scope takes in a device, before its exclude list.
+fn reaches(layer: &Value, d: &Value) -> bool {
+    match layer["scope"].as_str() {
+        Some("keyboards") => d["kind"] == "keyboard",
+        Some("chosen") => layer["devices"].as_array().is_some_and(|l| l.contains(&d["id"])),
+        _ => true,
+    }
+}
+
+fn excluded(layer: &Value, id: &str) -> bool {
+    layer["exclude"].as_array().is_some_and(|l| l.iter().any(|x| x == id))
+}
+
+fn device_state(v: &View, d: &Value) -> &'static str {
+    let id = d["id"].as_str().unwrap_or_default();
+    if !d["enabled"].as_bool().unwrap_or(true) {
+        "off"
+    } else if super::devices::own_effect(d) {
+        "hw"
+    } else if v.snap["overrides"].get(id).is_some_and(|o| !o.is_null()) {
+        "own"
+    } else {
+        "follow"
+    }
+}
+
+/// Devices the layer at `i` draws on now.
+fn cover_ids(v: &View, i: usize) -> Vec<String> {
+    let Some(layer) = v.snap["layers"].get(i) else {
+        return Vec::new();
+    };
+    if !layer["enabled"].as_bool().unwrap_or(true) {
+        return Vec::new();
+    }
+    v.snap["devices"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|d| matches!(device_state(v, d), "follow" | "own"))
+        .filter(|d| reaches(layer, d) && !excluded(layer, d["id"].as_str().unwrap_or_default()))
+        .filter_map(|d| d["id"].as_str().map(String::from))
+        .collect()
+}
+
+fn render_devices(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
+    let devices = v.snap["devices"].as_array().cloned().unwrap_or_default();
+    let label = |st: &str| match st {
+        "off" => tr(app, "Off"),
+        "hw" => tr(app, "Hardware"),
+        "own" => tr(app, "Own"),
+        _ => tr(app, "Follows"),
+    };
+    let rows: Vec<LightDev> = devices
+        .iter()
+        .map(|d| {
+            let st = device_state(v, d);
+            let lit = matches!(st, "follow" | "own");
+            LightDev {
+                id: s(&d["id"]),
+                name: s(&d["name"]),
+                state: st.into(),
+                chip: label(st).into(),
+                level: if lit { format!("{}%", (d["brightness"].as_f64().unwrap_or(1.0) * 100.0).round()) } else { "–".into() }
+                    .into(),
+                selected: d["id"] == e.device.as_str(),
+            }
+        })
+        .collect();
+    fill(g.get_devs(), rows, |m| g.set_devs(m));
+    g.set_dev_id(e.device.clone().into());
+    let Some(d) = devices.iter().find(|d| d["id"] == e.device.as_str()) else {
+        fill(g.get_dev_layers(), Vec::new(), |m| g.set_dev_layers(m));
+        return;
+    };
+    let st = device_state(v, d);
+    let leds = d["leds"].as_array().map_or(0, Vec::len);
+    let kind = d["kind"].as_str().unwrap_or("other");
+    let kind = match kind {
+        "gpu" => "Graphics card".to_string(),
+        "strip" => "Light strip".to_string(),
+        k => sentence(&k.replace('_', " ")),
+    };
+    g.set_dev_name(s(&d["name"]));
+    g.set_dev_kind(format!("{} · {}", tr(app, &kind), tr(app, &plural(leds, "LED"))).into());
+    g.set_dev_state(st.into());
+    g.set_dev_brightness(d["brightness"].as_f64().unwrap_or(1.0) as f32);
+    g.set_dev_hw(d["hardware"]["modes"].as_array().is_some_and(|m| !m.is_empty()));
+    let base = find_entry(v, false, &key_of(&v.snap["effect"]))
+        .map_or_else(|| bare_name(&v.snap["effect"]), |c| label_of(app, &c));
+    let note = match st {
+        "follow" => tr(app, &format!("Uses the background, {base}. Pick Own to give it an effect of its own.")),
+        "hw" => tr(app, "Runs its own onboard effect. FoxDen layers don't reach it."),
+        "off" => tr(app, "Set to black, then FoxDen stops writing to it."),
+        _ => String::new(),
+    };
+    g.set_dev_note(note.into());
+    let under = if st == "own" { tr(app, "Under them: its own effect") } else { tr(app, &format!("Under them: the background, {base}")) };
+    g.set_dev_base(under.into());
+    let layers = v.snap["layers"].as_array().cloned().unwrap_or_default();
+    let id = e.device.as_str();
+    let rows: Vec<DevLayer> = layers
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, l)| reaches(l, d))
+        .map(|(i, l)| DevLayer {
+            index: i as i32,
+            name: layer_name(app, v, l).into(),
+            tag: if !l["enabled"].as_bool().unwrap_or(true) {
+                tr(app, "hidden")
+            } else if live(v, l) {
+                tr(app, "on")
+            } else {
+                tr(app, "waiting")
+            }
+            .into(),
+            on: !excluded(l, id),
+        })
+        .collect();
+    fill(g.get_dev_layers(), rows, |m| g.set_dev_layers(m));
+}
+
 fn render_layers(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     let layers = v.snap["layers"].as_array().cloned().unwrap_or_default();
     let rows: Vec<LayerRow> = layers
@@ -1559,6 +1757,22 @@ fn render_layers(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     fill(g.get_add_options(), add, |m| g.set_add_options(m));
 }
 
+const CATEGORIES: [&str; 5] = ["Simple", "Moving", "Particles", "Live", "Custom"];
+
+/// Where an effect sits in the picker.
+fn category(key: &str) -> usize {
+    match key {
+        "none" | "static" | "breathing" | "cycle" | "gradient" | "color_shift" | "heartbeat" | "strobe" | "checker"
+        | "daylight" => 0,
+        "snowfall" | "rain" | "embers" | "fireflies" | "meteors" | "bubbles" | "sparkle" | "starfield" | "matrix"
+        | "clouds" | "aurora" | "lava_lamp" => 2,
+        "audio_spectrum" | "audio_pulse" | "screen_ambience" | "temperature" | "sensor" | "stages" | "battery"
+        | "device" => 3,
+        k if k.starts_with("custom") => 4,
+        _ => 1,
+    }
+}
+
 fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     let effect = edited_in(v, e);
     let kind = key_of(&effect);
@@ -1589,7 +1803,7 @@ fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
     let q = e.search.trim().to_lowercase();
     let mut shown = Vec::new();
     let mut matches = 0;
-    let picks: Vec<EffectPick> = v.snap["catalog"]
+    let picks: Vec<(usize, EffectPick, String)> = v.snap["catalog"]
         .as_array()
         .into_iter()
         .flatten()
@@ -1603,12 +1817,26 @@ fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
             if !hit && k != kind {
                 return None;
             }
-            let pick = EffectPick { kind: k.as_str().into(), label: label.into(), tag: !hit, custom: is_custom(c) };
-            shown.push(k);
-            Some(pick)
+            let pick =
+                EffectPick { kind: k.as_str().into(), label: label.into(), tag: !hit, custom: is_custom(c), header: false };
+            Some((category(&k), pick, k))
         })
         .collect();
-    g.set_effect_at(shown.iter().position(|k| *k == kind).map_or(-1, |i| i as i32));
+    let mut picks = picks;
+    picks.sort_by_key(|p| p.0);
+    let mut rows = Vec::new();
+    let mut last = usize::MAX;
+    for (cat, pick, k) in picks {
+        if cat != last {
+            last = cat;
+            let label = tr(app, CATEGORIES[cat]);
+            rows.push(EffectPick { kind: "".into(), label: label.into(), tag: false, custom: false, header: true });
+        }
+        rows.push(pick);
+        shown.push(k);
+    }
+    let picks = rows;
+    g.set_effect_at(picks.iter().position(|p| !p.header && p.kind.as_str() == kind).map_or(-1, |i| i as i32));
     e.shown = shown;
     fill(g.get_effects(), picks, |m| g.set_effects(m));
     g.set_no_match(matches == 0);

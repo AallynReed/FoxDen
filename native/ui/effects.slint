@@ -1,4 +1,5 @@
-import { Theme, I18n, Cut, Heading, Hint, Button, Slider, Toggle, Scroll, Drop } from "widgets.slint";
+import { Theme, I18n, Cut, Ring, Heading, Hint, Button, Slider, Toggle, Scroll, Drop } from "widgets.slint";
+import { DevicesPage, HwFields, Exact as DevExact } from "devices.slint";
 
 export struct LayerRow {
     name: string,
@@ -7,11 +8,28 @@ export struct LayerRow {
     waiting: bool,
 }
 
+export struct LightDev {
+    id: string,
+    name: string,
+    state: string,
+    chip: string,
+    level: string,
+    selected: bool,
+}
+
+export struct DevLayer {
+    index: int,
+    name: string,
+    tag: string,
+    on: bool,
+}
+
 export struct EffectPick {
     kind: string,
     label: string,
     tag: bool,
     custom: bool,
+    header: bool,
 }
 
 export struct CustomRow {
@@ -95,6 +113,20 @@ export global EffectsPage {
     in property <bool> own;
     callback edit-device(int);
     callback follow-main();
+    in property <[LightDev]> devs;
+    in property <string> dev-id;
+    in property <string> dev-name;
+    in property <string> dev-kind;
+    in property <string> dev-state;
+    in property <float> dev-brightness;
+    in property <bool> dev-hw;
+    in property <string> dev-note;
+    in property <string> dev-base;
+    in property <[DevLayer]> dev-layers;
+    callback pick-device(string);
+    callback make-own();
+    callback dev-layer(int, bool);
+    callback hover-layer(int);
     in-out property <string> search;
     in property <[EffectPick]> effects;
     in property <bool> no-match;
@@ -481,25 +513,22 @@ component LayerLine inherits Rectangle {
     callback drag-start();
     callback drag(length);
     callback drop();
+    callback hover(bool);
+    property <bool> kb;
     public function take-focus() { fs.focus(); }
-    height: 36px;
+    height: 44px;
     background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
     opacity: dragging ? 0.4 : 1;
     property <length> down-y;
     property <bool> moving;
-    Rectangle {
-        x: 0;
-        width: 3px;
-        background: root.selected ? Theme.accent : transparent;
-    }
-    if selected: Cut { x: parent.width - self.size; under: Theme.panel; }
+    if selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
     HorizontalLayout {
         padding-left: 7px;
         spacing: 0;
         alignment: stretch;
-        if !root.base: Grip { y: 6px; }
+        if !root.base: Grip { y: 10px; }
         if !root.base: IconButton {
-            y: 4px;
+            y: 8px;
             label: root.enabled ? I18n.t("Hide " + root.name) : I18n.t("Show " + root.name);
             icon: root.enabled ? "M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5zm7 2.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" : "M2 2l12 12M6.5 3.2A7 7 0 0 1 8 3c4.5 0 7 5 7 5a12 12 0 0 1-2 2.6M10 12.6A7 7 0 0 1 8 13c-4.5 0-7-5-7-5a12 12 0 0 1 2.4-3";
             filled: root.enabled;
@@ -509,8 +538,8 @@ component LayerLine inherits Rectangle {
         if root.base: Rectangle { width: 44px; }
         Rectangle {
             horizontal-stretch: 1;
-            border-width: fs.has-focus ? 1px : 0;
-            border-color: Theme.accent;
+            border-width: fs.has-focus && root.kb ? 2px : 0;
+            border-color: Theme.text;
             accessible-role: button;
             accessible-label: root.name + ", " + root.tag;
             accessible-description: root.base ? "" : I18n.t("Alt+Up and Alt+Down move the layer");
@@ -519,8 +548,9 @@ component LayerLine inherits Rectangle {
             accessible-action-default => { root.pick(); }
             name-text := Text {
                 x: 6px;
-                width: min(self.preferred-width, (parent.width - 16px) * 0.6);
-                height: parent.height;
+                y: 5px;
+                width: min(self.preferred-width, parent.width - 16px);
+                height: 18px;
                 text: root.base ? I18n.t("Background") : root.name;
                 color: !root.enabled || root.waiting ? Theme.muted : Theme.text;
                 font-weight: root.selected ? 600 : 400;
@@ -529,23 +559,25 @@ component LayerLine inherits Rectangle {
             }
             if !root.enabled: Rectangle {
                 x: 6px;
-                y: parent.height / 2;
+                y: 14px;
                 width: name-text.width;
                 height: 1px;
                 background: Theme.muted;
             }
             Text {
-                x: name-text.width + 14px;
-                width: parent.width - self.x - 10px;
-                height: parent.height;
+                x: 6px;
+                y: 23px;
+                width: parent.width - 16px;
+                height: 16px;
                 text: root.tag;
                 color: Theme.muted;
                 font-size: 12px;
-                horizontal-alignment: right;
                 vertical-alignment: center;
                 overflow: elide;
             }
             fs := FocusScope {
+                focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+                changed has-focus => { root.hover(self.has-focus); }
                 key-pressed(e) => {
                     if e.modifiers.alt && e.text == Key.UpArrow { root.move(1); return accept; }
                     if e.modifiers.alt && e.text == Key.DownArrow { root.move(-1); return accept; }
@@ -556,6 +588,7 @@ component LayerLine inherits Rectangle {
                 }
             }
             ta := TouchArea {
+                changed has-hover => { root.hover(self.has-hover); }
                 mouse-cursor: root.base ? pointer : (root.moving ? MouseCursor.grabbing : pointer);
                 pointer-event(e) => {
                     if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
@@ -583,7 +616,7 @@ component LayerLine inherits Rectangle {
 component LayerList inherits Rectangle {
     property <int> from: -1;
     property <int> to: -1;
-    property <length> pitch: 37px;
+    property <length> pitch: 45px;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: list;
@@ -604,6 +637,7 @@ component LayerList inherits Rectangle {
                 property <int> tick: EffectsPage.focus-tick;
                 changed tick => { if EffectsPage.focus-row == d { self.take-focus(); } }
                 pick => { EffectsPage.select-layer(EffectsPage.layers.length - 1 - d); }
+                hover(on) => { EffectsPage.hover-layer(on ? EffectsPage.layers.length - 1 - d : -1); }
                 eye => { EffectsPage.toggle-layer(EffectsPage.layers.length - 1 - d); }
                 step(by) => { EffectsPage.select-layer(EffectsPage.layers.length - 1 - d - by); }
                 move(by) => { EffectsPage.move-layer(EffectsPage.layers.length - 1 - d, EffectsPage.layers.length - 1 - d + by); }
@@ -624,7 +658,7 @@ component LayerList inherits Rectangle {
             base: true;
             name: I18n.t("Background");
             tag: EffectsPage.base-tag;
-            selected: EffectsPage.layer-sel < 0;
+            selected: EffectsPage.layer-sel < 0 && EffectsPage.dev-id == "";
             property <int> tick: EffectsPage.focus-tick;
             changed tick => { if EffectsPage.focus-row == -1 { self.take-focus(); } }
             pick => { EffectsPage.select-layer(-1); }
@@ -1380,424 +1414,707 @@ component ParamRow inherits VerticalLayout {
     if p.control == "key_colours": PaintField { label: root.p.label; }
 }
 
-export component EffectsPanel inherits Scroll {
-    content-height: body.preferred-height;
-    FocusScope {
-        height: body.preferred-height;
-        focus-on-click: false;
-        focus-on-tab-navigation: false;
-        key-pressed(e) => {
-            if (e.modifiers.control || e.modifiers.meta) && !e.modifiers.alt {
-                if (e.text == "z" || e.text == "Z") && !e.modifiers.shift { EffectsPage.undo(); return accept; }
-                if e.text == "y" || e.text == "Y" || ((e.text == "z" || e.text == "Z") && e.modifiers.shift) { EffectsPage.redo(); return accept; }
-                if (e.text == "f" || e.text == "F") && EffectsPage.layer-sel < 0 { EffectsPage.search-focus += 1; return accept; }
+component Keys inherits FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    key-pressed(e) => {
+        if (e.modifiers.control || e.modifiers.meta) && !e.modifiers.alt {
+            if (e.text == "z" || e.text == "Z") && !e.modifiers.shift { EffectsPage.undo(); return accept; }
+            if e.text == "y" || e.text == "Y" || ((e.text == "z" || e.text == "Z") && e.modifiers.shift) { EffectsPage.redo(); return accept; }
+            if (e.text == "f" || e.text == "F") && EffectsPage.layer-sel < 0 { EffectsPage.search-focus += 1; return accept; }
+        }
+        reject
+    }
+}
+
+component Caps inherits Text {
+    color: Theme.muted;
+    font-size: 11px;
+    font-weight: 600;
+    vertical-alignment: center;
+}
+
+component DevLine inherits Rectangle {
+    in property <LightDev> d;
+    callback step(int);
+    height: 42px;
+    background: d.selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: d.name + ", " + d.chip;
+    accessible-item-selectable: true;
+    accessible-item-selected: d.selected;
+    accessible-action-default => { EffectsPage.pick-device(d.id); }
+    forward-focus: fs;
+    property <bool> kb;
+    if root.d.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    Text {
+        x: 12px;
+        y: 4px;
+        width: parent.width - 24px;
+        height: 18px;
+        text: root.d.name;
+        color: root.d.state == "off" ? Theme.muted : Theme.text;
+        font-weight: root.d.selected ? 600 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    HorizontalLayout {
+        x: 12px;
+        y: 22px;
+        width: parent.width - 24px;
+        height: 16px;
+        spacing: 6px;
+        alignment: start;
+        Rectangle {
+            width: 8px;
+            Rectangle {
+                y: 4px;
+                width: 8px;
+                height: 8px;
+                background: root.d.state == "own" ? Theme.accent : root.d.state == "follow" ? Theme.muted : transparent;
+                border-width: 1px;
+                border-color: root.d.state == "own" ? Theme.accent : Theme.muted;
             }
+        }
+        Text { text: root.d.chip; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+        Text { text: root.d.level == "–" ? "" : "· " + root.d.level; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
+    }
+    if fs.has-focus && root.kb: Rectangle { border-width: 2px; border-color: Theme.text; }
+    fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == Key.UpArrow { root.step(-1); return accept; }
+            if e.text == Key.DownArrow { root.step(1); return accept; }
+            if e.text == " " || e.text == Key.Return { EffectsPage.pick-device(root.d.id); return accept; }
+            if e.text == Key.Escape && root.d.selected { EffectsPage.pick-device(""); return accept; }
             reject
         }
-        body := VerticalLayout {
-            padding: 16px;
-            spacing: 8px;
-            Heading { text: I18n.t("Layers"); }
-            LayerList { }
-            GroupSelect {
-                label: I18n.t("Add a layer");
-                options: EffectsPage.add-options;
-                index: 0;
-                steps: false;
-                selected(i) => { EffectsPage.add-layer(i); }
-            }
-            Hint { text: I18n.t("Drag a layer to move it. Layers higher in the list are drawn over the ones below."); }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { fs.focus(); EffectsPage.pick-device(root.d.selected ? "" : root.d.id); }
+    }
+}
 
-            if EffectsPage.layer-sel < 0: VerticalLayout {
-                spacing: 8px;
-                Heading { text: I18n.t("Background"); }
-                FieldRow {
-                    label: I18n.t("Editing");
-                    Choice {
-                        label: I18n.t("Editing");
-                        options: EffectsPage.edit-options;
-                        index: EffectsPage.edit-index;
-                        selected(i) => { EffectsPage.edit-device(i); }
-                    }
+component StateSeg inherits Rectangle {
+    property <[string]> keys: ["follow", "own", "hw", "off"];
+    property <int> at: root.keys[0] == EffectsPage.dev-state ? 0 : root.keys[1] == EffectsPage.dev-state ? 1 : root.keys[2] == EffectsPage.dev-state ? 2 : 3;
+    property <bool> kb;
+    height: 30px;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    accessible-role: radio-group;
+    accessible-label: I18n.t("Lighting");
+    forward-focus: fs;
+    function go(i: int) {
+        if i == 2 && !EffectsPage.dev-hw { return; }
+        root.set(root.keys[i]);
+    }
+    function set(k: string) {
+        if k == EffectsPage.dev-state { return; }
+        if EffectsPage.dev-state == "off" { DevicesPage.set-device-enabled(EffectsPage.dev-id, true); }
+        if EffectsPage.dev-state == "hw" && k != "off" { DevicesPage.hw-mode(0); }
+        if k == "follow" && EffectsPage.dev-state == "own" { EffectsPage.follow-main(); }
+        if k == "own" { EffectsPage.make-own(); }
+        if k == "hw" { DevicesPage.hw-mode(1); }
+        if k == "off" { DevicesPage.set-device-enabled(EffectsPage.dev-id, false); }
+    }
+    fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == Key.RightArrow { root.go(root.at == 1 && !EffectsPage.dev-hw ? 3 : mod(root.at + 1, 4)); return accept; }
+            if e.text == Key.LeftArrow { root.go(root.at == 3 && !EffectsPage.dev-hw ? 1 : mod(root.at + 3, 4)); return accept; }
+            reject
+        }
+        HorizontalLayout {
+            padding: 1px;
+            for o[i] in [I18n.t("Follow"), I18n.t("Own"), I18n.t("Hardware"), I18n.t("Off")]: Rectangle {
+                horizontal-stretch: 1;
+                property <bool> on: i == root.at;
+                property <bool> off: i == 2 && !EffectsPage.dev-hw;
+                background: on ? Theme.raised : ta.has-hover && !off ? Theme.hover : transparent;
+                accessible-role: radio-button;
+                accessible-label: o;
+                accessible-enabled: !off;
+                accessible-checkable: true;
+                accessible-checked: on;
+                accessible-action-default => { root.go(i); }
+                if i > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
+                Text {
+                    text: o;
+                    color: off ? Theme.muted.with-alpha(0.5) : on ? Theme.text : Theme.muted;
+                    font-weight: on ? 600 : 400;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
                 }
-                if EffectsPage.follow: Hint { text: I18n.t("This device follows the main background. Choose an effect or change a setting to give it its own."); }
-                if EffectsPage.own: HorizontalLayout {
-                    alignment: start;
-                    padding-bottom: 8px;
-                    Button { text: I18n.t("Follow the main background"); clicked => { EffectsPage.follow-main(); } }
-                }
-                search := Entry {
-                    value: EffectsPage.search;
-                    placeholder: I18n.t("Search effects");
-                    label: I18n.t("Search effects");
-                    property <int> tick: EffectsPage.search-focus;
-                    changed tick => { self.take-focus(); }
-                    edited(t) => { EffectsPage.search-changed(t); }
-                    capture(e) => {
-                        if e.text == Key.Escape && self.typed != "" {
-                            self.set("");
-                            EffectsPage.search-changed("");
-                            return true;
-                        }
-                        if e.text == Key.DownArrow || (e.text == Key.Return && self.typed != "") {
-                            if EffectsPage.search-key(e.text == Key.DownArrow ? "down" : "enter") != "" && e.text == Key.DownArrow { picks.focus(); }
-                            return true;
-                        }
-                        false
-                    }
-                }
-                Rectangle {
-                    height: 260px;
-                    border-width: 1px;
-                    border-color: picks.has-focus ? Theme.accent : Theme.line;
-                    accessible-role: list;
-                    accessible-label: I18n.t("Background");
-                    Scroll {
-                        x: 1px;
-                        y: 1px;
-                        width: parent.width - 2px;
-                        height: parent.height - 2px;
-                        content-height: stack.preferred-height;
-                        property <int> at: EffectsPage.effect-at;
-                        changed at => {
-                            if at >= 0 && at * 32px < -self.content-y { self.content-y = -at * 32px; }
-                            if at >= 0 && (at + 1) * 32px > self.height - self.content-y { self.content-y = self.height - (at + 1) * 32px; }
-                        }
-                        stack := VerticalLayout {
-                            for e[i] in EffectsPage.effects: Rectangle {
-                                height: 32px;
-                                background: e.kind == EffectsPage.effect-kind ? Theme.raised : row.has-hover ? Theme.hover : transparent;
-                                accessible-role: radio-button;
-                                accessible-label: e.label;
-                                accessible-checkable: true;
-                                accessible-checked: e.kind == EffectsPage.effect-kind;
-                                accessible-action-default => { EffectsPage.pick-effect(e.kind); }
-                                Rectangle {
-                                    x: 0;
-                                    width: 3px;
-                                    background: e.kind == EffectsPage.effect-kind ? Theme.accent : transparent;
-                                }
-                                if e.kind == EffectsPage.effect-kind: Cut { x: parent.width - self.size; under: Theme.panel; }
-                                Text {
-                                    x: 12px;
-                                    width: parent.width - 24px - (e.tag || e.custom ? tag.preferred-width + 8px : 0);
-                                    height: parent.height;
-                                    text: e.label;
-                                    color: e.kind == EffectsPage.effect-kind ? Theme.text : Theme.muted;
-                                    font-weight: e.kind == EffectsPage.effect-kind ? 600 : 400;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                                tag := Text {
-                                    x: parent.width - self.width - 12px;
-                                    height: parent.height;
-                                    visible: e.tag || e.custom;
-                                    text: e.tag ? I18n.t("In use") : I18n.t("Custom");
-                                    color: Theme.muted;
-                                    font-size: 12px;
-                                    vertical-alignment: center;
-                                }
-                                row := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { picks.focus(); EffectsPage.pick-effect(e.kind); }
-                                }
-                            }
-                        }
-                    }
-                    picks := FocusScope {
-                        width: 0;
-                        height: 0;
-                        accessible-role: list;
-                        accessible-label: I18n.t("Background");
-                        accessible-value: EffectsPage.effect-label;
-                        key-pressed(e) => {
-                            if e.text == Key.DownArrow || e.text == Key.RightArrow { EffectsPage.pick-step(1); return accept; }
-                            if e.text == Key.UpArrow || e.text == Key.LeftArrow { EffectsPage.pick-step(-1); return accept; }
-                            reject
-                        }
-                    }
-                }
-                if EffectsPage.effects.length == 0 || EffectsPage.no-match: Hint { text: I18n.t("No effects match. Clear the search to see them all."); }
-                if EffectsPage.customs.length > 0: VerticalLayout {
-                    spacing: 4px;
-                    accessible-role: groupbox;
-                    accessible-label: I18n.t("Custom effects");
-                    Text {
-                        text: I18n.t("Custom effects");
-                        color: Theme.text;
-                        font-size: 13px;
-                        font-weight: 600;
-                    }
-                    VerticalLayout {
-                        for c in EffectsPage.customs: CustomLine { c: c; }
-                    }
-                }
-                Heading { text: I18n.t("Parameters"); }
-                for p in EffectsPage.params: ParamRow {
-                    p: p;
-                    target: "effect";
-                }
-                if EffectsPage.params-problem != "": Problem { text: EffectsPage.params-problem; }
-                if EffectsPage.params.length == 0: Hint { text: I18n.t("This effect has no parameters."); }
-                if EffectsPage.params.length > 0: HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    padding-top: 4px;
-                    Button { text: I18n.t("Reset to defaults"); clicked => { EffectsPage.reset-effect(); } }
-                    Button { text: I18n.t("Randomise"); clicked => { EffectsPage.randomise-effect(); } }
+                if on: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+                ta := TouchArea {
+                    mouse-cursor: off ? MouseCursor.default : MouseCursor.pointer;
+                    clicked => { fs.focus(); root.go(i); }
                 }
             }
+        }
+    }
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
+}
 
-            if EffectsPage.layer-sel >= 0: VerticalLayout {
-                spacing: 8px;
-                Heading { text: EffectsPage.layer-title; }
-                FieldRow {
-                    label: I18n.t("Effect");
-                    Choice {
-                        label: I18n.t("Effect");
-                        options: EffectsPage.kind-options;
-                        index: EffectsPage.kind-index;
-                        selected(i) => { EffectsPage.set-layer-kind(i); }
-                    }
+component BaseEditor inherits VerticalLayout {
+    spacing: 8px;
+        search := Entry {
+            value: EffectsPage.search;
+            placeholder: I18n.t("Search effects");
+            label: I18n.t("Search effects");
+            property <int> tick: EffectsPage.search-focus;
+            changed tick => { self.take-focus(); }
+            edited(t) => { EffectsPage.search-changed(t); }
+            capture(e) => {
+                if e.text == Key.Escape && self.typed != "" {
+                    self.set("");
+                    EffectsPage.search-changed("");
+                    return true;
                 }
-                FieldRow {
-                    label: I18n.t("Blend");
-                    Choice {
-                        label: I18n.t("Blend");
-                        options: [
-                            { label: I18n.t("Normal") }, { label: I18n.t("Add") }, { label: I18n.t("Screen") },
-                            { label: I18n.t("Multiply") }, { label: I18n.t("Tint") }, { label: I18n.t("Overlay") },
-                            { label: I18n.t("Lighten") }, { label: I18n.t("Darken") }, { label: I18n.t("Difference") },
-                            { label: I18n.t("Soft light") }
-                        ];
-                        index: EffectsPage.blend-index;
-                        selected(i) => { EffectsPage.set-blend(i); }
-                    }
+                if e.text == Key.DownArrow || (e.text == Key.Return && self.typed != "") {
+                    if EffectsPage.search-key(e.text == Key.DownArrow ? "down" : "enter") != "" && e.text == Key.DownArrow { picks.focus(); }
+                    return true;
                 }
-                HorizontalLayout {
-                    spacing: 8px;
-                    min-height: 32px;
-                    Label { text: I18n.t("Opacity"); }
-                    Slider {
-                        y: 4px;
-                        horizontal-stretch: 1;
-                        label: I18n.t("Opacity");
-                        value: EffectsPage.opacity;
-                        minimum: 0;
-                        maximum: 100;
-                        step: 1;
-                        changed(v) => { EffectsPage.set-opacity(v); }
-                    }
-                    Exact {
-                        y: 2px;
-                        value: EffectsPage.opacity-text;
-                        label: I18n.t("Opacity");
-                        invalid: EffectsPage.bad == "layer:opacity";
-                        edited(t) => { EffectsPage.opacity-typed(t); }
-                        escape => { EffectsPage.clear-bad(); }
-                    }
+                false
+            }
+        }
+        Rectangle {
+            height: 260px;
+            border-width: 1px;
+            border-color: picks.has-focus ? Theme.accent : Theme.line;
+            accessible-role: list;
+            accessible-label: I18n.t("Background");
+            Scroll {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                content-height: stack.preferred-height;
+                property <int> at: EffectsPage.effect-at;
+                changed at => {
+                    if at >= 0 && at * 32px < -self.content-y { self.content-y = -at * 32px; }
+                    if at >= 0 && (at + 1) * 32px > self.height - self.content-y { self.content-y = self.height - (at + 1) * 32px; }
                 }
-                FieldRow {
-                    label: I18n.t("Shows on");
-                    Choice {
-                        label: I18n.t("Shows on");
-                        options: [{ label: I18n.t("All devices") }, { label: I18n.t("Keyboards") }, { label: I18n.t("Chosen devices") }];
-                        index: EffectsPage.scope-index;
-                        selected(i) => { EffectsPage.set-scope(i); }
-                    }
-                }
-                if EffectsPage.scope-index == 2: CheckList {
-                    rows: EffectsPage.checks;
-                    toggled(id, on) => { EffectsPage.set-check(id, on); }
-                }
-                FieldRow {
-                    label: I18n.t("Mask");
-                    if EffectsPage.mask-leds == "": Choice {
-                        label: I18n.t("Mask");
-                        options: [
-                            { label: I18n.t("None") }, { label: I18n.t("Region") }, { label: I18n.t("Gradient") },
-                            { label: I18n.t("Keys") }, { label: I18n.t("Devices") }
-                        ];
-                        index: EffectsPage.mask-index;
-                        selected(i) => { EffectsPage.set-mask(i); }
-                    }
-                    if EffectsPage.mask-leds != "": Button { text: I18n.t("Clear mask"); clicked => { EffectsPage.set-mask(0); } }
-                }
-                if EffectsPage.mask-leds != "": Hint { text: EffectsPage.mask-leds; accessible-role: text; }
-                for p in EffectsPage.mask-params: ParamRow {
-                    p: p;
-                    target: "mask";
-                }
-                if EffectsPage.mask-index == 3: KeysField { label: I18n.t("Keys to show"); mask: true; }
-                if EffectsPage.mask-index == 4: CheckList {
-                    rows: EffectsPage.mask-checks;
-                    toggled(id, on) => { EffectsPage.set-mask-check(id, on); }
-                }
-                if EffectsPage.mask-index > 0 || EffectsPage.mask-leds != "": FieldRow {
-                    label: I18n.t("Invert mask");
-                    Toggle {
-                        y: 6px;
-                        on: EffectsPage.mask-invert;
-                        label: I18n.t("Invert mask");
-                        toggled(v) => { EffectsPage.set-toggle("mask", "invert", v); }
-                    }
-                }
-                if EffectsPage.mask-problem != "": Problem { text: EffectsPage.mask-problem; }
-                FieldRow {
-                    label: I18n.t("Active");
-                    Choice {
-                        label: I18n.t("Active");
-                        options: [{ label: I18n.t("Always") }, { label: I18n.t("App is open") }, { label: I18n.t("App is in front") }, { label: I18n.t("Battery is low") }];
-                        index: EffectsPage.when-index;
-                        selected(i) => { EffectsPage.set-when(i); }
-                    }
-                }
-                if EffectsPage.when-index == 3: VerticalLayout {
-                    spacing: 8px;
-                    FieldRow {
-                        label: I18n.t("Device");
-                        Choice {
-                            label: I18n.t("Device");
-                            options: EffectsPage.battery-options;
-                            index: EffectsPage.battery-index;
-                            selected(i) => { EffectsPage.set-battery(i); }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        min-height: 32px;
-                        Label { text: I18n.t("Low at"); }
-                        Slider {
-                            y: 4px;
-                            horizontal-stretch: 1;
-                            label: I18n.t("Low at");
-                            value: EffectsPage.low;
-                            minimum: 1;
-                            maximum: 100;
-                            step: 1;
-                            changed(v) => { EffectsPage.set-low(v); }
-                        }
-                        Exact {
-                            y: 2px;
-                            value: EffectsPage.low-text;
-                            label: I18n.t("Low at");
-                            invalid: EffectsPage.bad == "layer:low";
-                            edited(t) => { EffectsPage.low-typed(t); }
-                            escape => { EffectsPage.clear-bad(); }
-                        }
-                    }
-                    Hint { text: EffectsPage.battery-hint; accessible-role: text; }
-                }
-                if EffectsPage.when-index == 1 || EffectsPage.when-index == 2: VerticalLayout {
-                    spacing: 8px;
-                    if EffectsPage.apps.length > 0: VerticalLayout {
-                        for a[n] in EffectsPage.apps: Rectangle {
-                            height: 32px;
-                            border-width: 1px;
-                            border-color: Theme.line;
+                stack := VerticalLayout {
+                    for e[i] in EffectsPage.effects: Rectangle {
+                        height: 32px;
+                        if e.header: Rectangle {
+                            background: Theme.panel;
                             Text {
-                                x: 10px;
-                                width: parent.width - remove.width - 18px;
-                                height: parent.height;
-                                text: a;
-                                color: Theme.text;
-                                font-family: Theme.mono;
+                                x: 12px;
+                                y: 10px;
+                                height: parent.height - 10px;
+                                text: e.label;
+                                color: Theme.muted;
+                                font-size: 11px;
+                                font-weight: 600;
                                 vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            remove := Button {
-                                x: parent.width - self.width - 1px;
-                                y: 1px;
-                                height: 30px;
-                                text: I18n.t("Remove");
-                                accessible-label: I18n.t("Remove " + a);
-                                clicked => { EffectsPage.remove-app(n); app.take-focus(); }
                             }
                         }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        app := Entry {
-                            horizontal-stretch: 1;
-                            value: "";
-                            mono: true;
-                            placeholder: "game.exe";
-                            label: I18n.t("App to add");
-                            changed focused => { if self.focused { EffectsPage.app-typed(self.typed); } }
-                            edited(t) => { EffectsPage.app-typed(t); }
-                            accepted(t) => { if t != "" { EffectsPage.add-app(t); self.set(""); EffectsPage.app-typed(""); } }
+                        background: e.header ? transparent : e.kind == EffectsPage.effect-kind ? Theme.raised : row.has-hover ? Theme.hover : transparent;
+                        accessible-role: radio-button;
+                        accessible-label: e.label;
+                        accessible-checkable: true;
+                        accessible-checked: e.kind == EffectsPage.effect-kind;
+                        accessible-action-default => { EffectsPage.pick-effect(e.kind); }
+                        if !e.header && e.kind == EffectsPage.effect-kind: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+                        if !e.header: Text {
+                            x: 12px;
+                            width: parent.width - 24px - (e.tag || e.custom ? 64px : 0);
+                            height: parent.height;
+                            text: e.label;
+                            color: e.kind == EffectsPage.effect-kind ? Theme.text : Theme.muted;
+                            font-weight: e.kind == EffectsPage.effect-kind ? 600 : 400;
+                            vertical-alignment: center;
+                            overflow: elide;
                         }
-                        Button {
-                            text: I18n.t("Add app");
-                            clicked => { if app.typed != "" { EffectsPage.add-app(app.typed); app.set(""); EffectsPage.app-typed(""); } }
+                        if !e.header && (e.tag || e.custom): Text {
+                            x: parent.width - self.width - 12px;
+                            height: parent.height;
+                            text: e.tag ? I18n.t("In use") : I18n.t("Custom");
+                            color: Theme.muted;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                        row := TouchArea {
+                            enabled: !e.header;
+                            mouse-cursor: pointer;
+                            clicked => { picks.focus(); EffectsPage.pick-effect(e.kind); }
                         }
                     }
-                    if app.focused && EffectsPage.app-choices.length > 0: Rectangle {
-                        border-width: 1px;
-                        border-color: Theme.stroke;
-                        background: Theme.raised;
-                        height: choices.preferred-height + 2px;
-                        choices := VerticalLayout {
-                            x: 1px;
-                            y: 1px;
-                            width: parent.width - 2px;
-                            for c in EffectsPage.app-choices: Rectangle {
-                                height: 28px;
-                                background: pick.has-hover ? Theme.hover : transparent;
-                                accessible-role: list-item;
-                                accessible-label: c;
-                                accessible-action-default => { EffectsPage.add-app(c); }
-                                Text {
-                                    x: 10px;
-                                    width: parent.width - 20px;
-                                    height: parent.height;
-                                    text: c;
-                                    color: Theme.text;
-                                    font-family: Theme.mono;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                                pick := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { EffectsPage.add-app(c); app.set(""); EffectsPage.app-typed(""); }
-                                }
+                }
+            }
+            picks := FocusScope {
+                width: 0;
+                height: 0;
+                accessible-role: list;
+                accessible-label: I18n.t("Background");
+                accessible-value: EffectsPage.effect-label;
+                key-pressed(e) => {
+                    if e.text == Key.DownArrow || e.text == Key.RightArrow { EffectsPage.pick-step(1); return accept; }
+                    if e.text == Key.UpArrow || e.text == Key.LeftArrow { EffectsPage.pick-step(-1); return accept; }
+                    reject
+                }
+            }
+        }
+        if EffectsPage.effects.length == 0 || EffectsPage.no-match: Hint { text: I18n.t("No effects match. Clear the search to see them all."); }
+        if EffectsPage.customs.length > 0: VerticalLayout {
+            spacing: 4px;
+            accessible-role: groupbox;
+            accessible-label: I18n.t("Custom effects");
+            Text {
+                text: I18n.t("Custom effects");
+                color: Theme.text;
+                font-size: 13px;
+                font-weight: 600;
+            }
+            VerticalLayout {
+                for c in EffectsPage.customs: CustomLine { c: c; }
+            }
+        }
+        Heading { text: I18n.t("Parameters"); }
+        for p in EffectsPage.params: ParamRow {
+            p: p;
+            target: "effect";
+        }
+        if EffectsPage.params-problem != "": Problem { text: EffectsPage.params-problem; }
+        if EffectsPage.params.length == 0: Hint { text: I18n.t("This effect has no parameters."); }
+        if EffectsPage.params.length > 0: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            padding-top: 4px;
+            Button { text: I18n.t("Reset to defaults"); clicked => { EffectsPage.reset-effect(); } }
+            Button { text: I18n.t("Randomise"); clicked => { EffectsPage.randomise-effect(); } }
+        }
+}
+
+component LayerEditor inherits VerticalLayout {
+    spacing: 8px;
+        Heading { text: EffectsPage.layer-title; }
+        FieldRow {
+            label: I18n.t("Effect");
+            Choice {
+                label: I18n.t("Effect");
+                options: EffectsPage.kind-options;
+                index: EffectsPage.kind-index;
+                selected(i) => { EffectsPage.set-layer-kind(i); }
+            }
+        }
+        FieldRow {
+            label: I18n.t("Blend");
+            Choice {
+                label: I18n.t("Blend");
+                options: [
+                    { label: I18n.t("Normal") }, { label: I18n.t("Add") }, { label: I18n.t("Screen") },
+                    { label: I18n.t("Multiply") }, { label: I18n.t("Tint") }, { label: I18n.t("Overlay") },
+                    { label: I18n.t("Lighten") }, { label: I18n.t("Darken") }, { label: I18n.t("Difference") },
+                    { label: I18n.t("Soft light") }
+                ];
+                index: EffectsPage.blend-index;
+                selected(i) => { EffectsPage.set-blend(i); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            min-height: 32px;
+            Label { text: I18n.t("Opacity"); }
+            Slider {
+                y: 4px;
+                horizontal-stretch: 1;
+                label: I18n.t("Opacity");
+                value: EffectsPage.opacity;
+                minimum: 0;
+                maximum: 100;
+                step: 1;
+                changed(v) => { EffectsPage.set-opacity(v); }
+            }
+            Exact {
+                y: 2px;
+                value: EffectsPage.opacity-text;
+                label: I18n.t("Opacity");
+                invalid: EffectsPage.bad == "layer:opacity";
+                edited(t) => { EffectsPage.opacity-typed(t); }
+                escape => { EffectsPage.clear-bad(); }
+            }
+        }
+        FieldRow {
+            label: I18n.t("Shows on");
+            Choice {
+                label: I18n.t("Shows on");
+                options: [{ label: I18n.t("All devices") }, { label: I18n.t("Keyboards") }, { label: I18n.t("Chosen devices") }];
+                index: EffectsPage.scope-index;
+                selected(i) => { EffectsPage.set-scope(i); }
+            }
+        }
+        if EffectsPage.scope-index == 2: Hint { text: I18n.t("Click devices on the canvas to add them or take them out."); }
+        if EffectsPage.scope-index == 2: CheckList {
+            rows: EffectsPage.checks;
+            toggled(id, on) => { EffectsPage.set-check(id, on); }
+        }
+        FieldRow {
+            label: I18n.t("Mask");
+            if EffectsPage.mask-leds == "": Choice {
+                label: I18n.t("Mask");
+                options: [
+                    { label: I18n.t("None") }, { label: I18n.t("Region") }, { label: I18n.t("Gradient") },
+                    { label: I18n.t("Keys") }, { label: I18n.t("Devices") }
+                ];
+                index: EffectsPage.mask-index;
+                selected(i) => { EffectsPage.set-mask(i); }
+            }
+            if EffectsPage.mask-leds != "": Button { text: I18n.t("Clear mask"); clicked => { EffectsPage.set-mask(0); } }
+        }
+        if EffectsPage.mask-leds != "": Hint { text: EffectsPage.mask-leds; accessible-role: text; }
+        for p in EffectsPage.mask-params: ParamRow {
+            p: p;
+            target: "mask";
+        }
+        if EffectsPage.mask-index == 3: KeysField { label: I18n.t("Keys to show"); mask: true; }
+        if EffectsPage.mask-index == 4: CheckList {
+            rows: EffectsPage.mask-checks;
+            toggled(id, on) => { EffectsPage.set-mask-check(id, on); }
+        }
+        if EffectsPage.mask-index > 0 || EffectsPage.mask-leds != "": FieldRow {
+            label: I18n.t("Invert mask");
+            Toggle {
+                y: 6px;
+                on: EffectsPage.mask-invert;
+                label: I18n.t("Invert mask");
+                toggled(v) => { EffectsPage.set-toggle("mask", "invert", v); }
+            }
+        }
+        if EffectsPage.mask-problem != "": Problem { text: EffectsPage.mask-problem; }
+        FieldRow {
+            label: I18n.t("Active");
+            Choice {
+                label: I18n.t("Active");
+                options: [{ label: I18n.t("Always") }, { label: I18n.t("App is open") }, { label: I18n.t("App is in front") }, { label: I18n.t("Battery is low") }];
+                index: EffectsPage.when-index;
+                selected(i) => { EffectsPage.set-when(i); }
+            }
+        }
+        if EffectsPage.when-index == 3: VerticalLayout {
+            spacing: 8px;
+            FieldRow {
+                label: I18n.t("Device");
+                Choice {
+                    label: I18n.t("Device");
+                    options: EffectsPage.battery-options;
+                    index: EffectsPage.battery-index;
+                    selected(i) => { EffectsPage.set-battery(i); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                min-height: 32px;
+                Label { text: I18n.t("Low at"); }
+                Slider {
+                    y: 4px;
+                    horizontal-stretch: 1;
+                    label: I18n.t("Low at");
+                    value: EffectsPage.low;
+                    minimum: 1;
+                    maximum: 100;
+                    step: 1;
+                    changed(v) => { EffectsPage.set-low(v); }
+                }
+                Exact {
+                    y: 2px;
+                    value: EffectsPage.low-text;
+                    label: I18n.t("Low at");
+                    invalid: EffectsPage.bad == "layer:low";
+                    edited(t) => { EffectsPage.low-typed(t); }
+                    escape => { EffectsPage.clear-bad(); }
+                }
+            }
+            Hint { text: EffectsPage.battery-hint; accessible-role: text; }
+        }
+        if EffectsPage.when-index == 1 || EffectsPage.when-index == 2: VerticalLayout {
+            spacing: 8px;
+            if EffectsPage.apps.length > 0: VerticalLayout {
+                for a[n] in EffectsPage.apps: Rectangle {
+                    height: 32px;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    Text {
+                        x: 10px;
+                        width: parent.width - remove.width - 18px;
+                        height: parent.height;
+                        text: a;
+                        color: Theme.text;
+                        font-family: Theme.mono;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    remove := Button {
+                        x: parent.width - self.width - 1px;
+                        y: 1px;
+                        height: 30px;
+                        text: I18n.t("Remove");
+                        accessible-label: I18n.t("Remove " + a);
+                        clicked => { EffectsPage.remove-app(n); app.take-focus(); }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                app := Entry {
+                    horizontal-stretch: 1;
+                    value: "";
+                    mono: true;
+                    placeholder: "game.exe";
+                    label: I18n.t("App to add");
+                    changed focused => { if self.focused { EffectsPage.app-typed(self.typed); } }
+                    edited(t) => { EffectsPage.app-typed(t); }
+                    accepted(t) => { if t != "" { EffectsPage.add-app(t); self.set(""); EffectsPage.app-typed(""); } }
+                }
+                Button {
+                    text: I18n.t("Add app");
+                    clicked => { if app.typed != "" { EffectsPage.add-app(app.typed); app.set(""); EffectsPage.app-typed(""); } }
+                }
+            }
+            if app.focused && EffectsPage.app-choices.length > 0: Rectangle {
+                border-width: 1px;
+                border-color: Theme.stroke;
+                background: Theme.raised;
+                height: choices.preferred-height + 2px;
+                choices := VerticalLayout {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    for c in EffectsPage.app-choices: Rectangle {
+                        height: 28px;
+                        background: pick.has-hover ? Theme.hover : transparent;
+                        accessible-role: list-item;
+                        accessible-label: c;
+                        accessible-action-default => { EffectsPage.add-app(c); }
+                        Text {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text: c;
+                            color: Theme.text;
+                            font-family: Theme.mono;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        pick := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { EffectsPage.add-app(c); app.set(""); EffectsPage.app-typed(""); }
+                        }
+                    }
+                }
+            }
+            Hint { text: EffectsPage.app-hint; }
+        }
+        FieldRow {
+            label: I18n.t("Driven by");
+            Choice {
+                label: I18n.t("Driven by");
+                options: [
+                    { label: I18n.t("Nothing") }, { label: I18n.t("Sound level") }, { label: I18n.t("Sound band") },
+                    { label: I18n.t("Beat") }, { label: I18n.t("Temperature") }, { label: I18n.t("Another layer") },
+                    { label: I18n.t("Battery") }
+                ];
+                index: EffectsPage.mod-index;
+                selected(i) => { EffectsPage.set-mod(i); }
+            }
+        }
+        for p in EffectsPage.mod-params: ParamRow {
+            p: p;
+            target: "mod";
+        }
+        if EffectsPage.mod-problem != "": Problem { text: EffectsPage.mod-problem; }
+        Heading { text: I18n.t("Settings"); }
+        for p in EffectsPage.layer-params: ParamRow {
+            p: p;
+            target: "layer";
+        }
+        if EffectsPage.layer-problem != "": Problem { text: EffectsPage.layer-problem; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            padding-top: 4px;
+            if EffectsPage.layer-params.length > 0: Button { text: I18n.t("Reset to defaults"); clicked => { EffectsPage.reset-layer(); } }
+            Button { text: I18n.t("Duplicate"); clicked => { EffectsPage.copy-layer(); } }
+            Button { text: I18n.t("Remove"); clicked => { EffectsPage.remove-layer(); } }
+        }
+}
+
+component Section inherits Rectangle {
+    in property <string> title;
+    height: 28px;
+    Caps { x: 0; height: parent.height; text: root.title; }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component DeviceInspector inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: EffectsPage.dev-name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+        Text { text: EffectsPage.dev-kind; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    }
+    StateSeg { }
+    if EffectsPage.dev-state == "follow" || EffectsPage.dev-state == "own": HorizontalLayout {
+        spacing: 8px;
+        min-height: 32px;
+        Label { width: 84px; text: I18n.t("Brightness"); }
+        Slider {
+            y: 4px;
+            horizontal-stretch: 1;
+            label: I18n.t("Brightness");
+            value: EffectsPage.dev-brightness;
+            changed(v) => { lvl.clear(); DevicesPage.clear-problem(); DevicesPage.set-device-brightness(EffectsPage.dev-id, v); }
+        }
+        lvl := DevExact {
+            y: 2px;
+            width: 52px;
+            label: I18n.t("Brightness in per cent");
+            value: round(EffectsPage.dev-brightness * 100);
+            edited(t) => { DevicesPage.brightness-typed(EffectsPage.dev-id, t) }
+            reverted => { DevicesPage.clear-problem(); }
+        }
+        Text { text: "%"; color: Theme.muted; vertical-alignment: center; }
+    }
+    if EffectsPage.dev-note != "": Hint { text: EffectsPage.dev-note; accessible-role: text; }
+    if EffectsPage.dev-state == "hw" && DevicesPage.hw-modes.length > 2: FieldRow {
+        label: I18n.t("Effect");
+        Drop {
+            width: 180px;
+            label: I18n.t("Effect");
+            count: DevicesPage.hw-modes.length - 1;
+            index: DevicesPage.hw-index - 1;
+            value: DevicesPage.hw-modes[DevicesPage.hw-index];
+            text-of(i) => { DevicesPage.hw-modes[i + 1] }
+            pick(i) => { DevicesPage.hw-mode(i + 1); }
+        }
+    }
+    if EffectsPage.dev-state == "hw" && (DevicesPage.hw-speed.on || DevicesPage.hw-bright.on || DevicesPage.hw-colors.length > 0 || DevicesPage.hw-dirs.length > 0 || DevicesPage.hw-random-on): HwFields { }
+    if EffectsPage.dev-state == "own": VerticalLayout {
+        spacing: 8px;
+        Section { title: I18n.t("Own effect"); }
+        BaseEditor { }
+    }
+    if (EffectsPage.dev-state == "follow" || EffectsPage.dev-state == "own") && EffectsPage.dev-layers.length > 0: VerticalLayout {
+        spacing: 4px;
+        Section { title: I18n.t("Layers on this device"); }
+        for l in EffectsPage.dev-layers: HorizontalLayout {
+            spacing: 8px;
+            min-height: 28px;
+            Box {
+                horizontal-stretch: 1;
+                checked: l.on;
+                text: l.name;
+                toggled(v) => { EffectsPage.dev-layer(l.index, v); }
+            }
+            Text { text: l.tag; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        }
+        Text { text: EffectsPage.dev-base; color: Theme.muted; font-size: 12px; }
+    }
+    VerticalLayout {
+        spacing: 6px;
+        Section { title: I18n.t("Position, % of the canvas"); }
+        HorizontalLayout {
+            spacing: 8px;
+            for label[n] in ["X", "Y", "Width", "Height"]: VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                Text { text: I18n.t(label); color: Theme.muted; font-size: 12px; }
+                DevExact {
+                    label: I18n.t(label);
+                    value: DevicesPage.place[n];
+                    edited(t) => { DevicesPage.place-typed(n, t) }
+                    committed(t) => { DevicesPage.place-set(n, t); }
+                    reverted => { DevicesPage.clear-problem(); }
+                }
+            }
+        }
+        if DevicesPage.problem != "": Problem { text: DevicesPage.problem; }
+        HorizontalLayout {
+            alignment: start;
+            Button { text: I18n.t("Reset position"); clicked => { DevicesPage.reset-position(EffectsPage.dev-id); } }
+        }
+    }
+}
+
+// Layers and devices: the lists on the left of the Lighting tab.
+export component LightingList inherits Scroll {
+    content-height: list-body.preferred-height;
+    Keys {
+        height: list-body.preferred-height;
+        list-body := VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                spacing: 8px;
+                Caps { text: I18n.t("Layers"); horizontal-stretch: 1; }
+                GroupSelect {
+                    width: 132px;
+                    h: 26px;
+                    font: 12px;
+                    label: I18n.t("Add a layer");
+                    options: EffectsPage.add-options;
+                    index: 0;
+                    steps: false;
+                    selected(i) => { EffectsPage.add-layer(i); }
+                }
+            }
+            LayerList { }
+            Hint { text: I18n.t("Drag a layer to move it. Layers higher in the list are drawn over the ones below."); }
+            HorizontalLayout {
+                padding-top: 8px;
+                Caps { text: I18n.t("Devices"); horizontal-stretch: 1; }
+                Text { text: EffectsPage.devs.length; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
+            }
+            Rectangle {
+                border-width: 1px;
+                border-color: Theme.line;
+                height: dl.preferred-height + 2px;
+                accessible-role: list;
+                accessible-label: I18n.t("Devices");
+                dl := VerticalLayout {
+                    x: 1px;
+                    y: 1px;
+                    width: parent.width - 2px;
+                    for d[i] in EffectsPage.devs: VerticalLayout {
+                        if i > 0: Rectangle { height: 1px; background: Theme.line; }
+                        DevLine {
+                            d: d;
+                            step(by) => {
+                                if i + by >= 0 && i + by < EffectsPage.devs.length { EffectsPage.pick-device(EffectsPage.devs[i + by].id); }
                             }
                         }
                     }
-                    Hint { text: EffectsPage.app-hint; }
                 }
-                FieldRow {
-                    label: I18n.t("Driven by");
-                    Choice {
-                        label: I18n.t("Driven by");
-                        options: [
-                            { label: I18n.t("Nothing") }, { label: I18n.t("Sound level") }, { label: I18n.t("Sound band") },
-                            { label: I18n.t("Beat") }, { label: I18n.t("Temperature") }, { label: I18n.t("Another layer") },
-                            { label: I18n.t("Battery") }
-                        ];
-                        index: EffectsPage.mod-index;
-                        selected(i) => { EffectsPage.set-mod(i); }
-                    }
-                }
-                for p in EffectsPage.mod-params: ParamRow {
-                    p: p;
-                    target: "mod";
-                }
-                if EffectsPage.mod-problem != "": Problem { text: EffectsPage.mod-problem; }
-                Heading { text: I18n.t("Settings"); }
-                for p in EffectsPage.layer-params: ParamRow {
-                    p: p;
-                    target: "layer";
-                }
-                if EffectsPage.layer-problem != "": Problem { text: EffectsPage.layer-problem; }
+            }
+            if EffectsPage.devs.length == 0: Hint { text: I18n.t("No devices found. Check the backends under Settings, then rescan."); }
+            if EffectsPage.devs.length > 0: Hint { text: I18n.t("Click a device here or on the canvas to give it its own effect, brightness or layers."); }
+        }
+    }
+}
+
+// The selected layer, device or the background.
+export component LightingInspector inherits Scroll {
+    content-height: ins-body.preferred-height;
+    Keys {
+        height: ins-body.preferred-height;
+        ins-body := VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            if EffectsPage.layer-sel >= 0: LayerEditor { }
+            if EffectsPage.layer-sel < 0 && EffectsPage.dev-id != "": DeviceInspector { }
+            if EffectsPage.layer-sel < 0 && EffectsPage.dev-id == "": VerticalLayout {
+                spacing: 8px;
                 HorizontalLayout {
                     spacing: 8px;
-                    alignment: start;
-                    padding-top: 4px;
-                    if EffectsPage.layer-params.length > 0: Button { text: I18n.t("Reset to defaults"); clicked => { EffectsPage.reset-layer(); } }
-                    Button { text: I18n.t("Duplicate"); clicked => { EffectsPage.copy-layer(); } }
-                    Button { text: I18n.t("Remove"); clicked => { EffectsPage.remove-layer(); } }
+                    Text { text: I18n.t("Background"); color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: EffectsPage.base-tag; color: Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; }
                 }
+                Hint { text: I18n.t("Every device that follows uses this effect. Select a device to give it its own."); }
+                BaseEditor { }
             }
         }
     }

@@ -83,6 +83,8 @@ pub struct Canvas {
     pub colors: HashMap<String, Vec<[u8; 3]>>,
     pub selected: Option<String>,
     pub hover: Option<String>,
+    /// Devices the hovered layer draws on, outlined.
+    pub cover: Vec<String>,
     pub light: bool,
     pub view: ViewOpts,
     /// "Runs its own effect" in the UI's language.
@@ -494,7 +496,7 @@ impl Canvas {
         let mut h = std::collections::hash_map::DefaultHasher::new();
         (pw, ph, scale.to_bits(), self.light).hash(&mut h);
         (self.view.snap, self.view.grid.to_bits(), self.view.shapes).hash(&mut h);
-        (&self.selected, &self.hover).hash(&mut h);
+        (&self.selected, &self.hover, &self.cover).hash(&mut h);
         let mut rects: Vec<[f32; 4]> = Vec::new();
         for d in self.stack() {
             let r = self.to_px(self.rect_of(d));
@@ -661,6 +663,9 @@ impl Canvas {
                 p.mask = None;
             }
             p.alpha = 1.0;
+            if pass != Pass::Base && self.cover.contains(&d.id) {
+                p.stroke_rect(ink.text, x - 6.5, y - 6.5, dw + 13.0, dh + 13.0);
+            }
             if selected && pass != Pass::Base {
                 p.stroke_rect(ink.accent, x - 2.5, y - 2.5, dw + 5.0, dh + 5.0);
                 p.fill_rect(ink.accent, x + dw - 4.0, y + dh - 4.0, 9.0, 9.0);

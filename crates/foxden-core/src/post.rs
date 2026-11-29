@@ -319,6 +319,9 @@ pub struct Layer {
     /// Device ids, for `Scope::Chosen`.
     #[serde(default)]
     pub devices: Vec<String>,
+    /// Device ids the layer leaves out, whatever its scope.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub exclude: Vec<String>,
     #[serde(default)]
     pub when: When,
     /// Executable names, for `When::Running` and `When::Front`.
@@ -426,6 +429,7 @@ impl Layer {
             blend: Blend::Normal,
             scope: Scope::All,
             devices: Vec::new(),
+            exclude: Vec::new(),
             when: When::Always,
             apps: Vec::new(),
             battery: String::new(),
@@ -493,6 +497,7 @@ impl Layer {
     /// True when the layer is on and drawn on `device`.
     pub fn covers(&self, device: &Device) -> bool {
         self.enabled
+            && !self.exclude.contains(&device.id)
             && match self.scope {
                 Scope::All => true,
                 Scope::Keyboards => device.kind == DeviceKind::Keyboard,
@@ -1753,6 +1758,20 @@ mod tests {
         assert!(!layer.covers(&board) && layer.covers(&ram));
         layer.enabled = false;
         assert!(!layer.covers(&ram));
+    }
+
+    #[test]
+    fn an_excluded_device_is_left_out_whatever_the_scope() {
+        let board = Device::grid("kb", "Board", DeviceKind::Keyboard, [0.0; 4], 1, 1);
+        let ram = Device::grid("ram", "RAM", DeviceKind::Memory, [0.0; 4], 1, 1);
+        let mut layer = Layer::new(LayerEffect::Post(plain_ghost()));
+        layer.exclude = vec!["kb".into()];
+        assert!(!layer.covers(&board) && layer.covers(&ram));
+        let saved = serde_json::to_value(&layer).unwrap();
+        assert_eq!(serde_json::from_value::<Layer>(saved).unwrap().exclude, ["kb"]);
+        let mut old = serde_json::to_value(Layer::new(LayerEffect::Post(plain_ghost()))).unwrap();
+        old.as_object_mut().unwrap().remove("exclude");
+        assert!(serde_json::from_value::<Layer>(old).unwrap().exclude.is_empty());
     }
 
     #[test]

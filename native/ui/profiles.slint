@@ -130,11 +130,8 @@ component ProfileRow inherits Rectangle {
     accessible-label: name;
     accessible-item-selectable: true;
     accessible-item-selected: active;
-    Rectangle {
-        x: 0;
-        width: 3px;
-        background: root.active ? Theme.accent : transparent;
-    }
+    background: root.active ? Theme.raised : transparent;
+    if root.active: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
     Rectangle {
         y: parent.height - 1px;
         height: 1px;
@@ -156,13 +153,30 @@ component ProfileRow inherits Rectangle {
             }
             if root.active: Text {
                 text: I18n.t("Active");
-                color: Theme.accent;
+                color: Theme.muted;
                 font-size: 12px;
                 font-weight: 600;
                 vertical-alignment: center;
             }
         }
-        HorizontalLayout {
+        if root.armed == root.name: HorizontalLayout {
+            spacing: 4px;
+            alignment: start;
+            Text { text: I18n.t("Delete?"); color: Theme.text; vertical-alignment: center; }
+            Rectangle { width: 4px; }
+            SmallButton {
+                text: I18n.t("Yes");
+                label: I18n.t("Delete " + root.name);
+                clicked => { root.armed = ""; ProfilesPage.delete(root.name); }
+            }
+            SmallButton {
+                text: I18n.t("No");
+                label: I18n.t("Keep " + root.name);
+                init => { self.focus(); }
+                clicked => { root.armed = ""; }
+            }
+        }
+        if root.armed != root.name: HorizontalLayout {
             spacing: 4px;
             alignment: start;
             SmallButton {
@@ -181,23 +195,11 @@ component ProfileRow inherits Rectangle {
                 clicked => { ProfilesPage.duplicate(root.name); }
             }
             SmallButton {
-                text: root.armed == root.name ? I18n.t("Confirm") : I18n.t("Delete");
-                label: root.armed == root.name ? I18n.t("Confirm deleting " + root.name) : I18n.t("Delete " + root.name);
-                clicked => {
-                    if root.armed == root.name {
-                        root.armed = "";
-                        ProfilesPage.delete(root.name);
-                    } else {
-                        root.armed = root.name;
-                    }
-                }
+                text: I18n.t("Delete");
+                label: I18n.t("Delete " + root.name);
+                clicked => { root.armed = root.name; }
             }
         }
-    }
-    Timer {
-        interval: 4s;
-        running: root.armed != "";
-        triggered => { root.armed = ""; }
     }
 }
 
@@ -364,10 +366,11 @@ export component ProfilesPanel inherits Rectangle {
 }
 
 export component ProfileMenu inherits HorizontalLayout {
+    horizontal-stretch: 0;
     spacing: 8px;
     padding-top: 4px;
     padding-bottom: 4px;
-    Text { text: I18n.t("Lighting profile"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    Text { text: I18n.t("Lighting profile"); color: Theme.muted; font-size: 12px; vertical-alignment: center; horizontal-stretch: 0; }
     VerticalLayout {
         alignment: center;
         Drop {
@@ -385,7 +388,8 @@ export component ProfileMenu inherits HorizontalLayout {
     }
     VerticalLayout {
         alignment: center;
-        Button { height: 28px; text: I18n.t("Manage"); clicked => { ProfilesPage.manage-open = true; } }
+        horizontal-stretch: 0;
+        Button { height: 28px; horizontal-stretch: 0; text: I18n.t("Manage"); clicked => { ProfilesPage.manage-open = true; } }
     }
 }
 
@@ -401,7 +405,7 @@ export component ProfileSheet inherits Rectangle {
             x: (root.width - self.width) / 2;
             y: max(16px, (root.height - self.height) / 2);
             width: min(480px, root.width - 32px);
-            height: min(root.height - 32px, 560px);
+            height: min(root.height - 32px, 400px);
             background: Theme.panel;
             border-width: 1px;
             border-color: Theme.stroke;

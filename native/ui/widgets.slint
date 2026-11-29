@@ -107,10 +107,10 @@ export component Button inherits Rectangle {
     callback clicked;
     height: 32px;
     min-width: label.preferred-width + 24px;
-    background: primary ? (ta.has-hover ? Theme.accent.brighter(10%) : Theme.accent) : ta.pressed ? Theme.line : ta.has-hover ? Theme.hover : Theme.raised;
-    border-width: primary ? 0 : 1px;
+    background: primary && enabled ? (ta.pressed ? Theme.accent.darker(10%) : ta.has-hover ? Theme.accent.brighter(10%) : Theme.accent) : ta.pressed && enabled ? Theme.line : ta.has-hover && enabled ? Theme.hover : Theme.raised;
+    border-width: primary && enabled ? 0 : 1px;
     border-color: Theme.stroke;
-    opacity: enabled ? 1 : 0.5;
+    opacity: enabled || primary ? 1 : 0.5;
     accessible-role: button;
     accessible-label: text;
     accessible-enabled: enabled;
@@ -120,12 +120,12 @@ export component Button inherits Rectangle {
         width: parent.width;
         height: parent.height;
         text: root.text;
-        color: root.primary ? Theme.on-accent : Theme.text;
+        color: root.primary && root.enabled ? Theme.on-accent : root.enabled ? Theme.text : Theme.muted;
         font-weight: root.primary ? 600 : 400;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    if primary: Cut { x: parent.width - self.size; under: root.under; }
+    if primary && enabled: Cut { x: parent.width - self.size; under: root.under; }
     if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
     property <bool> kb;
     fs := FocusScope {

@@ -1,5 +1,5 @@
 import { Theme, I18n, Tab, Screen } from "widgets.slint";
-import { EffectsPage, EffectsPanel } from "effects.slint";
+import { EffectsPage, LightingList, LightingInspector } from "effects.slint";
 import { DevicesPage, DevicesPanel } from "devices.slint";
 import { FansPage, FansPanel } from "fans.slint";
 import { AudioPage, AudioPanel } from "audio.slint";
@@ -32,8 +32,11 @@ export component AppWindow inherits Window {
     out property <length> canvas-width: stage.canvas-width;
     out property <length> canvas-height: stage.canvas-height;
 
-    property <bool> wide: tab == 2 || tab == 3 || tab == 5 || tab == 6;
-    property <length> side-width: clamp(root.width * 0.3, 340px, 400px);
+    property <bool> wide: tab == 1 || tab == 2 || tab == 3 || tab == 5 || tab == 6;
+    property <bool> lighting: root.tab == 0 || root.tab == 4;
+    property <length> side-width: root.lighting ? clamp(root.width * 0.22, 260px, 300px) : clamp(root.width * 0.3, 340px, 400px);
+    property <length> insp-width: root.lighting ? clamp(root.width * 0.28, 320px, 380px) : 0px;
+    property <length> insp-room: root.compact ? 0px : root.insp-width;
     property <length> status-height: 32px;
 
     property <[int]> order: [0, 2, 3, 6, 1, 5];
@@ -52,6 +55,7 @@ export component AppWindow inherits Window {
     keys := FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
+        init => { self.focus(); }
         key-pressed(e) => {
             if e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift {
                 if e.text == "1" { go(0); return accept; }
@@ -60,6 +64,7 @@ export component AppWindow inherits Window {
                 if e.text == "4" { go(6); return accept; }
                 if e.text == "5" { go(1); return accept; }
                 if e.text == "6" { go(5); return accept; }
+                if (e.text == "f" || e.text == "F") && root.tab == 5 { SettingsPage.find += 1; return accept; }
             }
             reject
         }
@@ -102,7 +107,7 @@ export component AppWindow inherits Window {
         width: root.wide ? root.width : root.side-width;
         height: root.wide ? root.height - root.top - root.status-height : root.height - root.top;
         background: Theme.panel;
-        if root.tab == 0 || root.tab == 4: EffectsPanel { }
+        if root.lighting: LightingList { }
         if root.tab == 1: DevicesPanel { }
         if root.tab == 2: FansPanel { }
         if root.tab == 3: AudioPanel { }
@@ -120,8 +125,17 @@ export component AppWindow inherits Window {
         wide: root.wide;
         x: root.wide ? 0 : root.side-width + 1px;
         y: root.wide ? root.height - root.status-height : root.top;
-        width: root.wide ? root.width : root.width - root.side-width - 1px;
+        width: root.wide ? root.width : root.width - root.side-width - 1px - root.insp-room;
         height: root.wide ? root.status-height : root.height - root.top;
+    }
+    if root.lighting: Rectangle {
+        x: root.width - root.insp-width - 1px;
+        y: root.compact ? root.top + 80px : root.top;
+        width: root.insp-width + 1px;
+        height: root.height - self.y - (root.compact ? root.status-height : 0px);
+        background: Theme.panel;
+        Rectangle { x: 0; width: 1px; background: Theme.line; }
+        LightingInspector { x: 1px; width: parent.width - 1px; }
     }
     }
     if ProfilesPage.manage-open: ProfileSheet { width: root.width; height: root.height; }
