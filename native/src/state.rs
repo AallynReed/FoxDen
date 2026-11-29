@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use foxden_audio::AudioCapture;
+use foxden_core::recover::Backoff;
 use foxden_core::{
     Backend, DeviceKind, Effect, EffectInfo, Engine, Frame, Hardware, HardwareSetting, Inputs,
     KeyInfo, Layer, Post, PostInfo, ease_readings, key_layout, presses_on,
@@ -50,6 +51,9 @@ const BOARD_RETRIES: [Duration; 4] = [
 const GROUPS: [&str; 4] = ["openrgb", "hid", "board", "net"];
 /// How long after a scan with errors each of the two automatic retries waits.
 const SCAN_RETRIES: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs(20)];
+/// After those, a failed boards-and-memory group is tried again this long after, doubling.
+const BOARD_AGAIN_FIRST: Duration = Duration::from_secs(30);
+const BOARD_AGAIN_MOST: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Debug, Serialize)]
 pub struct BackendStatus {
@@ -393,6 +397,16 @@ struct Seen {
     devices: HashMap<String, String>,
     errors: HashMap<String, Option<String>>,
     found: HashMap<String, detect::State>,
+    logged: HashSet<String>,
+}
+
+/// An error is logged as one the first time, then as a warning.
+fn note_error(seen: &mut Seen, group: &str, error: &str) {
+    if seen.logged.insert(format!("{group}|{error}")) {
+        crate::log::error(group, error);
+    } else {
+        crate::log::warn(group, error);
+    }
 }
 
 static SEEN: Mutex<Option<Seen>> = Mutex::new(None);
@@ -423,7 +437,7 @@ fn note_changes(snapshot: &Snapshot) {
             .insert(b.name.clone(), b.error.clone())
             .flatten();
         match (&b.error, old) {
-            (Some(e), old) if old.as_ref() != Some(e) => crate::log::error(&b.name, e.clone()),
+            (Some(e), old) if old.as_ref() != Some(e) => note_error(seen, &b.name, e),
             (None, Some(_)) => crate::log::info(&b.name, "Working again"),
             _ => {}
         }
@@ -506,6 +520,8 @@ pub fn spawn_worker(app: AppHandle, shared: Shared) -> Jobs {
         let mut scanned: Option<Instant> = None;
         let mut was_failing = false;
         let mut retry = Retry::armed();
+        let mut board_again = Backoff::new(BOARD_AGAIN_FIRST, BOARD_AGAIN_MOST);
+        let mut board_waiting = false;
         loop {
             let asked = job.is_some();
             let detect_asked = matches!(job, Some(Job::Detect));
@@ -525,6 +541,27 @@ pub fn spawn_worker(app: AppHandle, shared: Shared) -> Jobs {
                     retry.next();
                 } else {
                     retry = Retry::spent();
+                }
+            }
+            // Memory that stopped answering, after sleep for one, is tried again for as long as it fails.
+            if !done.board {
+                let now = Instant::now();
+                if !lock(&shared).with_errors().board {
+                    board_again.reset();
+                    board_waiting = false;
+                } else if !board_waiting {
+                    board_again.failed(now);
+                    board_waiting = true;
+                } else if retry.over() && board_again.ready(now) {
+                    crate::log::info("devices", "Trying the boards and memory again");
+                    let board = Kinds {
+                        board: true,
+                        ..Kinds::default()
+                    };
+                    reload(&shared, &mut watch, board);
+                    emit_snapshot(&app, &shared);
+                    done.board = true;
+                    board_again.failed(now);
                 }
             }
             let (settings, settled, failing) = {
@@ -629,6 +666,10 @@ impl Retry {
             next: SCAN_RETRIES.len(),
             from: Instant::now(),
         }
+    }
+
+    fn over(&self) -> bool {
+        self.next >= SCAN_RETRIES.len()
     }
 
     fn due(&self) -> bool {

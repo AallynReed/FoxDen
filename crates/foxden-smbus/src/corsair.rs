@@ -6,7 +6,10 @@ use std::time::Duration;
 
 use foxden_core::{Backend, Color, Device, DeviceKind};
 
-use crate::pawnio::Bus;
+use crate::pawnio::{Bus, recover};
+
+/// How long a module that missed one transfer gets before the next.
+const RETRY_PAUSE: Duration = Duration::from_millis(20);
 
 const REG_COLOR_BLOCK_1: u8 = 0x31;
 const REG_COLOR_BLOCK_2: u8 = 0x32;
@@ -223,25 +226,29 @@ impl Backend for Dram {
         }
         let colors = &colors[..colors.len().min(self.stick.leds)];
         let bus = self.bus.lock().unwrap_or_else(|e| e.into_inner());
-        if self.stick.legacy {
-            for (reg, value) in legacy_writes(colors) {
-                bus.write_byte(self.stick.addr, reg, value)?;
-            }
-            self.sent = Some(colors.to_vec());
-            return Ok(());
-        }
-        let packet = direct_packet(colors, self.stick.reverse);
-        bus.write_block(
-            self.stick.addr,
-            REG_COLOR_BLOCK_1,
-            &packet[..packet.len().min(32)],
+        recover(
+            || send(&bus, &self.stick, colors),
+            || std::thread::sleep(RETRY_PAUSE),
+            || bus.reopen(),
         )?;
-        if packet.len() > 32 {
-            bus.write_block(self.stick.addr, REG_COLOR_BLOCK_2, &packet[32..])?;
-        }
         self.sent = Some(colors.to_vec());
         Ok(())
     }
+}
+
+fn send(bus: &Bus, stick: &Stick, colors: &[Color]) -> Result<(), String> {
+    if stick.legacy {
+        for (reg, value) in legacy_writes(colors) {
+            bus.write_byte(stick.addr, reg, value)?;
+        }
+        return Ok(());
+    }
+    let packet = direct_packet(colors, stick.reverse);
+    bus.write_block(stick.addr, REG_COLOR_BLOCK_1, &packet[..packet.len().min(32)])?;
+    if packet.len() > 32 {
+        bus.write_block(stick.addr, REG_COLOR_BLOCK_2, &packet[32..])?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -9,6 +9,7 @@ pub mod hid_turn;
 mod input;
 mod keys;
 mod post;
+pub mod recover;
 
 pub use backend::{Backend, VirtualBackend};
 pub use color::{Color, from_hex, to_hex};

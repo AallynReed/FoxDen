@@ -1,5 +1,10 @@
 //! The chipset SMBus controllers (Intel, AMD, Nuvoton SuperIO) through PawnIO.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use foxden_core::recover::{Backoff, os_codes, unplugged};
 use foxden_pawnio::{Module, SMBUS_I801, SMBUS_NCT6793, SMBUS_PIIX4, SharedLock};
 
 /// Shared with other SMBus software so two programs never interleave transfers.
@@ -14,8 +19,15 @@ const BYTE_DATA: u64 = 2;
 const WORD_DATA: u64 = 3;
 const BLOCK_DATA: u64 = 5;
 
+/// The first wait before the module is loaded again, and the longest.
+const REOPEN_FIRST: Duration = Duration::from_secs(2);
+const REOPEN_MOST: Duration = Duration::from_secs(300);
+
 pub struct Bus {
-    module: Module,
+    module: Mutex<Module>,
+    code: &'static [u8],
+    reopen: Mutex<Backoff>,
+    reopened: AtomicBool,
     lock: SharedLock,
     info: crate::i2c::BusInfo,
     /// The AMD controller has two ports behind one set of registers; this bus's port is chosen before each transfer.
@@ -44,16 +56,8 @@ impl Bus {
     pub fn open_each() -> (Vec<Bus>, Vec<String>) {
         let mut buses = Vec::new();
         let mut why = Vec::new();
-        let mut add = |name: &str, code: &[u8], port: Option<u64>| match Module::open(code) {
-            Ok(module) => {
-                if let Some(p) = port
-                    && module.execute("ioctl_piix4_port_sel", &[p], 1).is_err()
-                {
-                    why.push(format!("{name}: no such port"));
-                    return;
-                }
-                buses.push(Bus::new(module, name, port));
-            }
+        let mut add = |name: &str, code: &'static [u8], port: Option<u64>| match load(code, port) {
+            Ok(module) => buses.push(Bus::new(module, name, code, port)),
             Err(e) => why.push(format!("{name}: {e}")),
         };
         add("Intel SMBus", SMBUS_I801, None);
@@ -63,8 +67,7 @@ impl Bus {
         (buses, why)
     }
 
-    fn new(module: Module, name: &str, port: Option<u64>) -> Bus {
-        let _ = module.execute("ioctl_set_sleep_mode", &[BUSY_WAIT], 0);
+    fn new(module: Module, name: &str, code: &'static [u8], port: Option<u64>) -> Bus {
         // The module reports the controller's PCI ids, which PCI detectors match on.
         let mut info = crate::i2c::BusInfo {
             name: name.into(),
@@ -79,7 +82,10 @@ impl Bus {
             info.pci_subsystem_device = (out[2] >> 48) as u16;
         }
         Bus {
-            module,
+            module: Mutex::new(module),
+            code,
+            reopen: Mutex::new(Backoff::new(REOPEN_FIRST, REOPEN_MOST)),
+            reopened: AtomicBool::new(false),
             lock: SharedLock::new(BUS_MUTEX),
             info,
             port,
@@ -105,14 +111,32 @@ impl Bus {
             data.as_chunks::<8>().0.iter().map(|b| u64::from_le_bytes(*b)),
         );
         let out = self.lock.run(|| {
+            let module = guard(&self.module);
             if let Some(p) = self.port {
-                self.module.execute("ioctl_piix4_port_sel", &[p], 1)?;
+                module.execute("ioctl_piix4_port_sel", &[p], 1)?;
             }
-            self.module.execute("ioctl_smbus_xfer", &input, 5)
+            module.execute("ioctl_smbus_xfer", &input, 5)
         })??;
+        if self.reopened.swap(false, Ordering::Relaxed) {
+            guard(&self.reopen).reset();
+        }
         for (i, value) in out.iter().enumerate().take(5) {
             data[i * 8..i * 8 + 8].copy_from_slice(&value.to_le_bytes());
         }
+        Ok(())
+    }
+
+    /// Loads the module again on a fresh handle, no more often than the backoff allows.
+    pub fn reopen(&self) -> Result<(), String> {
+        let mut backoff = guard(&self.reopen);
+        let now = Instant::now();
+        if !backoff.ready(now) {
+            return Err("waiting to load the SMBus module again".into());
+        }
+        backoff.failed(now);
+        let module = load(self.code, self.port)?;
+        *guard(&self.module) = module;
+        self.reopened.store(true, Ordering::Relaxed);
         Ok(())
     }
 
@@ -145,6 +169,49 @@ impl Bus {
         data[1..1 + n].copy_from_slice(&bytes[..n]);
         self.xfer(addr, false, command, BLOCK_DATA, &mut data)
     }
+}
+
+fn guard<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Opens a module with its port chosen and busy-wait polling on.
+fn load(code: &[u8], port: Option<u64>) -> Result<Module, String> {
+    let module = Module::open(code)?;
+    if let Some(p) = port
+        && module.execute("ioctl_piix4_port_sel", &[p], 1).is_err()
+    {
+        return Err("no such port".into());
+    }
+    let _ = module.execute("ioctl_set_sleep_mode", &[BUSY_WAIT], 0);
+    Ok(module)
+}
+
+/// A transfer worth trying again: no answer, a lost or busy bus, or a handle that went bad.
+pub(crate) fn retryable(e: &str) -> bool {
+    // ERROR_INVALID_HANDLE, ERROR_BUSY, ERROR_RETRY
+    unplugged(e) || os_codes(e).iter().any(|c| matches!(c, 6 | 170 | 1237))
+}
+
+/// Tries again after a pause, then once more on a freshly loaded module.
+pub(crate) fn recover<T>(
+    mut attempt: impl FnMut() -> Result<T, String>,
+    pause: impl FnOnce(),
+    reopen: impl FnOnce() -> Result<(), String>,
+) -> Result<T, String> {
+    match attempt() {
+        Err(e) if retryable(&e) => {}
+        done => return done,
+    }
+    pause();
+    let e = match attempt() {
+        Err(e) if retryable(&e) => e,
+        done => return done,
+    };
+    if reopen().is_err() {
+        return Err(e);
+    }
+    attempt()
 }
 
 const BYTE: u64 = 1;
@@ -201,5 +268,61 @@ impl crate::i2c::SmBus for Bus {
         data[0] = n as u8;
         data[1..1 + n].copy_from_slice(&bytes[..n]);
         self.xfer(addr, false, command, I2C_BLOCK_DATA, &mut data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NACK: &str = "A device which does not exist was specified. (os error 433)";
+
+    fn run(results: &[Result<u8, &str>], reopen_ok: bool) -> (Result<u8, String>, usize, bool, bool) {
+        let mut left = results.iter();
+        let mut tries = 0;
+        let (mut paused, mut reopened) = (false, false);
+        let out = recover(
+            || {
+                tries += 1;
+                left.next().unwrap().map_err(String::from)
+            },
+            || paused = true,
+            || {
+                reopened = true;
+                if reopen_ok { Ok(()) } else { Err("not now".into()) }
+            },
+        );
+        (out, tries, paused, reopened)
+    }
+
+    #[test]
+    fn a_working_bus_is_tried_once() {
+        assert_eq!(run(&[Ok(1)], true), (Ok(1), 1, false, false));
+    }
+
+    #[test]
+    fn one_missed_answer_is_retried_after_a_pause() {
+        assert_eq!(run(&[Err(NACK), Ok(2)], true), (Ok(2), 2, true, false));
+    }
+
+    #[test]
+    fn a_stuck_bus_is_tried_on_a_fresh_module() {
+        assert_eq!(run(&[Err(NACK), Err(NACK), Ok(3)], true), (Ok(3), 3, true, true));
+        let (out, tries, ..) = run(&[Err(NACK), Err(NACK), Err(NACK)], true);
+        assert_eq!((out, tries), (Err(NACK.into()), 3));
+    }
+
+    #[test]
+    fn no_fresh_module_while_backing_off() {
+        let (out, tries, _, reopened) = run(&[Err(NACK), Err(NACK)], false);
+        assert_eq!((out, tries, reopened), (Err(NACK.into()), 2, true));
+    }
+
+    #[test]
+    fn other_errors_are_not_retried() {
+        let e = "the parameter is incorrect (os error 87)";
+        assert_eq!(run(&[Err(e)], true), (Err(e.into()), 1, false, false));
+        assert!(retryable("lost arbitration (os error 1237)"));
+        assert!(retryable("bad handle (os error 6)"));
     }
 }
