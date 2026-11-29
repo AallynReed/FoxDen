@@ -33,6 +33,29 @@ export struct AudChip {
     remove-label: string,
 }
 
+export struct AudApp {
+    exe: string,
+    name: string,
+    live: bool,
+    playing: bool,
+    channel: int,
+    label: string,
+}
+
+export struct AudLink {
+    id: string,
+    name: string,
+    on: bool,
+    value: string,
+    engine: bool,
+    slot: int,
+    last: bool,
+    opens: string,
+    open-label: string,
+    up-label: string,
+    down-label: string,
+}
+
 export struct AudPrio {
     name: string,
     num: int,
@@ -134,7 +157,8 @@ export global AudioPage {
 
     in property <[AudStrip]> strips;
     in property <[AudChip]> chips;
-    in property <[AudOpt]> free-apps;
+    in property <[AudApp]> tray;
+    in property <[AudOpt]> tray-options;
     in property <[float]> levels: [0, 0, 0, 0, 0];
 
     in property <float> master: 1;
@@ -152,6 +176,12 @@ export global AudioPage {
     in property <[AudOpt]> mics;
     in property <int> mic-index;
     in property <bool> mic-empty;
+    in property <bool> mic-none;
+    in property <[AudLink]> chain;
+    in property <[AudOpt]> engines;
+    in property <int> engine-index;
+    in-out property <bool> tune-ask;
+    in property <string> tune-ask-text;
     in property <[AudOpt]> mic-profiles;
     in property <bool> vmic;
     in property <string> vmic-note;
@@ -181,6 +211,7 @@ export global AudioPage {
     in property <string> eq-title;
     in property <string> eq-on-label;
     in property <bool> eq-on;
+    in property <bool> eq-mic;
     in property <int> preset: -1;
     in property <[AudOpt]> pf-options;
     in property <bool> pf-mine;
@@ -195,8 +226,6 @@ export global AudioPage {
 
     in property <bool> proc-open;
     in property <bool> proc-mic;
-    in property <[AudOpt]> order-options;
-    in property <int> order-index;
     in property <[AudOpt]> tune-targets;
     in property <int> tune-index;
     in property <bool> tune-busy;
@@ -210,7 +239,6 @@ export global AudioPage {
     in property <[AudPSlider]> psliders;
     in property <[AudGr]> gr;
 
-    in-out property <bool> more-open;
     in property <[AudOpt]> parks;
     in property <int> park-index;
     in property <string> parked;

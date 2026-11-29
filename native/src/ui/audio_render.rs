@@ -5,10 +5,10 @@ use slint::{ComponentHandle, Model, SharedString};
 use tauri::AppHandle;
 
 use super::super::{
-    AppWindow, AudBand, AudBlock, AudChip, AudGr, AudOpt, AudPSlider, AudPrio, AudSkip, AudSrc, AudStrip, AudVol,
-    AudioPage, fill, tr,
+    AppWindow, AudApp, AudBand, AudBlock, AudChip, AudGr, AudLink, AudOpt, AudPSlider, AudPrio, AudSkip, AudSrc, AudStrip,
+    AudVol, AudioPage, fill, tr,
 };
-use super::{CHANNELS, FREQS, PRESETS, SIDES, St, apps_of, chan_of, f, kind_of, label_of, short, tf, vol_key};
+use super::{CHANNELS, FREQS, PRESETS, SIDES, St, TUNE_SECONDS, apps_of, chan_of, f, kind_of, label_of, short, tf, vol_key};
 
 fn opt(value: &str, text: &str, off: bool) -> AudOpt {
     AudOpt { value: value.into(), text: text.into(), off }
@@ -134,35 +134,8 @@ fn own_output(app: &AppHandle, exe: &str, output: &str) -> String {
 
 fn strips(g: &AudioPage, app: &AppHandle, s: &St) {
     let cfg = s.cfg();
-    let assigned: HashSet<String> = cfg["channels"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(apps_of)
-        .map(|a| a.to_lowercase())
-        .collect();
     let auto: HashSet<String> = strs(&cfg["auto"]).into_iter().collect();
-    let free: Vec<&Value> = s.mix["apps"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|a| !assigned.contains(&a["exe"].as_str().unwrap_or_default().to_lowercase()))
-        .collect();
-    let mut add = vec![opt(
-        "",
-        &tr(app, if free.is_empty() { "No other apps playing sound" } else { "+ Add app" }),
-        false,
-    )];
-    for a in &free {
-        let exe = a["exe"].as_str().unwrap_or_default();
-        let name = if a["active"].as_bool().unwrap_or(false) {
-            tf(app, "{0} (playing)", &[&short(exe)])
-        } else {
-            short(exe)
-        };
-        add.push(opt(exe, &name, false));
-    }
-    fill(g.get_free_apps(), add, |m| g.set_free_apps(m));
+    tray(g, app, s);
 
     let mut rows = Vec::new();
     let mut chips = Vec::new();
@@ -236,6 +209,46 @@ fn strips(g: &AudioPage, app: &AppHandle, s: &St) {
     fill(g.get_chips(), chips, |m| g.set_chips(m));
 }
 
+/// Running apps with sound plus every app placed on a channel, which stays listed while silent.
+fn tray(g: &AudioPage, app: &AppHandle, s: &St) {
+    let cfg = s.cfg();
+    let mut list: Vec<(String, bool, bool, usize)> = Vec::new();
+    for (n, (id, _)) in CHANNELS[..4].iter().enumerate() {
+        for exe in chan_of(cfg, id).map(apps_of).unwrap_or_default() {
+            if !list.iter().any(|x| x.0.eq_ignore_ascii_case(&exe)) {
+                list.push((exe, false, false, n));
+            }
+        }
+    }
+    for a in s.mix["apps"].as_array().into_iter().flatten() {
+        let exe = a["exe"].as_str().unwrap_or_default();
+        let active = a["active"].as_bool().unwrap_or(false);
+        match list.iter_mut().find(|x| x.0.eq_ignore_ascii_case(exe)) {
+            Some(x) => (x.1, x.2) = (true, active),
+            None => list.push((exe.to_string(), true, active, 4)),
+        }
+    }
+    list.sort_by_key(|x| short(&x.0).to_lowercase());
+    let rows: Vec<AudApp> = list
+        .into_iter()
+        .map(|(exe, live, playing, n)| {
+            let name = short(&exe);
+            AudApp {
+                label: tf(app, "Channel for {0}", &[&name]).into(),
+                exe: exe.into(),
+                name: name.into(),
+                live,
+                playing,
+                channel: n as i32,
+            }
+        })
+        .collect();
+    fill(g.get_tray(), rows, |m| g.set_tray(m));
+    let mut options: Vec<AudOpt> = CHANNELS[..4].iter().map(|(id, l)| opt(id, &tr(app, l), false)).collect();
+    options.push(opt("", &tr(app, "Unassigned"), false));
+    fill(g.get_tray_options(), options, |m| g.set_tray_options(m));
+}
+
 fn chat(g: &AudioPage, app: &AppHandle, s: &St) {
     let cfg = s.cfg();
     let dial = s.dial.is_object();
@@ -286,7 +299,13 @@ fn mic(g: &AudioPage, app: &AppHandle, s: &St) {
         g.set_mic_index(i);
     }
     g.set_mic_empty(source.is_empty());
-    let mut profiles = vec![opt("", &tr(app, "Mic profile"), false)];
+    g.set_mic_none(strs(&s.mix["inputs"]).is_empty() && source.is_empty());
+    g.set_tune_ask_text(
+        tf(app, "Records {0} seconds from {1}, keeps them in memory only and deletes them, then sets the mic chain. Undo puts the old one back.", &[&TUNE_SECONDS.to_string(), source]).into(),
+    );
+    chain(g, app, s, c);
+    tune(g, app, s);
+    let mut profiles = vec![opt("", &tr(app, "Apply a profile"), false)];
     for p in s.profiles("mic") {
         let name = p["name"].as_str().unwrap_or_default();
         profiles.push(opt(name, name, false));
@@ -437,6 +456,7 @@ fn eq(g: &AudioPage, app: &AppHandle, s: &St) {
         return;
     };
     g.set_eq_open(true);
+    g.set_eq_mic(id == "chatCapture");
     let l = tr(app, label_of(id));
     g.set_eq_title(tf(app, "{0} EQ", &[&l]).into());
     g.set_eq_on_label(tf(app, "{0} EQ on", &[&l]).into());
@@ -528,7 +548,7 @@ struct BlockDef {
 const BLOCKS: [BlockDef; 6] = [
     BlockDef {
         id: "denoise",
-        name: "Noise suppression",
+        name: "Noise removal",
         mic: true,
         hint: "Adds 20 ms of delay.",
         meter: None,
@@ -551,7 +571,7 @@ const BLOCKS: [BlockDef; 6] = [
     },
     BlockDef {
         id: "agc",
-        name: "Level stabilizer",
+        name: "Auto gain",
         mic: true,
         hint: "",
         meter: Some("agc"),
@@ -646,9 +666,6 @@ fn processing(g: &AudioPage, app: &AppHandle, s: &St) {
     }
     fill(g.get_proc_presets(), presets, |m| g.set_proc_presets(m));
     g.set_proc_mic(mic);
-    if mic {
-        mic_rows(g, app, s, p);
-    }
     g.set_proc_note(
         if mic {
             tr(app, "Noise removal and the gate come first and the limiter last, then volume.")
@@ -668,12 +685,8 @@ fn processing(g: &AudioPage, app: &AppHandle, s: &St) {
             "attack_ms": p["gate"]["attack_ms"], "hold_ms": p["gate"]["hold_ms"], "release_ms": p["gate"]["release_ms"],
         });
         let v = if b.id == "gate" { &gate } else { &p[b.id] };
-        let engines = ["light", "strong", "strong_ll", "auto"];
         let (modes, mode, info) = if b.id == "denoise" {
-            let names = ["Light (RNNoise)", "Strong (DeepFilterNet)", "Strong, low latency", "Auto"];
-            let modes: Vec<AudOpt> = engines.iter().zip(names).map(|(id, n)| opt(id, &tr(app, n), false)).collect();
-            let now = engines.iter().position(|e| v["engine"] == *e).unwrap_or(0) as i32;
-            (modes, now, engine_info(app))
+            (engines(app), engine_now(v), engine_info(app))
         } else {
             (Vec::new(), 0, String::new())
         };
@@ -712,7 +725,7 @@ fn processing(g: &AudioPage, app: &AppHandle, s: &St) {
 }
 
 const STAGES: [(&str, &str); 4] =
-    [("agc", "Level stabilizer"), ("comp", "Compressor"), ("deesser", "De-esser"), ("eq", "EQ")];
+    [("agc", "Auto gain"), ("comp", "Compressor"), ("deesser", "De-esser"), ("eq", "EQ")];
 pub(super) const TARGETS: [(&str, &str); 6] = [
     ("discord", "Discord"),
     ("streaming", "Streaming"),
@@ -722,26 +735,72 @@ pub(super) const TARGETS: [(&str, &str); 6] = [
     ("music", "Music"),
 ];
 
-/// The block order choice, auto-tune and its summary, for the mic.
-fn mic_rows(g: &AudioPage, app: &AppHandle, s: &St, p: &Value) {
-    let now: Vec<String> = p["order"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
-    let label = |order: &[&str]| {
-        order.iter().map(|id| tr(app, STAGES.iter().find(|s| s.0 == *id).map_or(*id, |s| s.1))).collect::<Vec<_>>().join(" → ")
+const ENGINES: [(&str, &str); 4] =
+    [("light", "Light (RNNoise)"), ("strong", "Strong (DeepFilterNet)"), ("strong_ll", "Strong, low latency"), ("auto", "Auto")];
+
+fn engines(app: &AppHandle) -> Vec<AudOpt> {
+    ENGINES.iter().map(|(id, n)| opt(id, &tr(app, n), false)).collect()
+}
+
+fn engine_now(denoise: &Value) -> i32 {
+    ENGINES.iter().position(|e| denoise["engine"] == e.0).unwrap_or(0) as i32
+}
+
+/// The mic order as the mixer runs it: noise removal, gate, the four movable stages, limiter.
+pub(super) fn mic_order(p: &Value) -> Vec<String> {
+    let now = strs(&p["order"]);
+    let ok = now.len() == 4 && STAGES.iter().all(|s| now.iter().any(|x| x == s.0));
+    if ok { now } else { STAGES.iter().map(|s| s.0.to_string()).collect() }
+}
+
+fn chain(g: &AudioPage, app: &AppHandle, s: &St, c: &Value) {
+    let p = &c["processing"];
+    let cfg = s.cfg();
+    let db = |v: f64, unit: &str| format!("{}{} {unit}", if v < 0.0 { "−" } else { "" }, v.abs().round());
+    let link = |id: &str, name: &str, on: bool, value: String, slot: i32, opens: &str| {
+        let n = tr(app, name);
+        AudLink {
+            id: id.into(),
+            on,
+            value: value.into(),
+            engine: id == "denoise",
+            slot,
+            last: slot == 3,
+            opens: opens.into(),
+            open_label: tf(app, "Open {0} settings", &[&n]).into(),
+            up_label: tf(app, "Move {0} up", &[&n]).into(),
+            down_label: tf(app, "Move {0} down", &[&n]).into(),
+            name: n.into(),
+        }
     };
-    let mut orders: Vec<Vec<&str>> = (0..4)
-        .map(|at| {
-            let mut o = vec!["agc", "comp", "deesser"];
-            o.insert(at, "eq");
-            o
-        })
-        .collect();
-    if !now.is_empty() && !orders.iter().any(|o| o.iter().eq(now.iter())) {
-        orders.push(now.iter().map(String::as_str).collect());
+    let mut rows = vec![
+        link("denoise", "Noise removal", p["denoise"]["on"].as_bool().unwrap_or(false), String::new(), -1, "fx"),
+        link("gate", "Gate", cfg["gate_on"].as_bool().unwrap_or(false), db(cfg["gate_db"].as_f64().unwrap_or(-50.0), "dB"), -1, "fx"),
+    ];
+    for (n, id) in mic_order(p).iter().enumerate() {
+        let name = STAGES.iter().find(|x| x.0 == id.as_str()).map_or("", |x| x.1);
+        let (on, value) = match id.as_str() {
+            "agc" => (p["agc"]["on"].as_bool(), db(p["agc"]["target_db"].as_f64().unwrap_or(0.0), "dB")),
+            "comp" => (p["comp"]["on"].as_bool(), format!("{:.1}:1", p["comp"]["ratio"].as_f64().unwrap_or(1.0))),
+            "deesser" => (p["deesser"]["on"].as_bool(), tf(app, "{0} Hz", &[&hz(p["deesser"]["frequency"].as_f64().unwrap_or(6000.0))])),
+            _ => {
+                let bands = c["eq"].as_array().cloned().unwrap_or_default();
+                let names = ["Flat", "Bass boost", "Voice clarity", "Treble"];
+                let word = usize::try_from(preset_of(&bands)).ok().map_or("Custom", |i| names[i]);
+                (c["eq_on"].as_bool(), tr(app, word))
+            }
+        };
+        rows.push(link(id.as_str(), name, on.unwrap_or(false), value, n as i32, if id == "eq" { "eq" } else { "fx" }));
     }
-    let index = orders.iter().position(|o| o.iter().eq(now.iter())).unwrap_or(3) as i32;
-    let options: Vec<AudOpt> = orders.iter().map(|o| opt(&o.join(","), &label(o), false)).collect();
-    fill(g.get_order_options(), options, |m| g.set_order_options(m));
-    g.set_order_index(index);
+    let ceiling = p["limiter"]["ceiling_db"].as_f64().unwrap_or(-1.0);
+    rows.push(link("limiter", "Limiter", p["limiter"]["on"].as_bool().unwrap_or(false), format!("{} dBFS", signed(ceiling)), -1, "fx"));
+    fill(g.get_chain(), rows, |m| g.set_chain(m));
+    fill(g.get_engines(), engines(app), |m| g.set_engines(m));
+    g.set_engine_index(engine_now(&p["denoise"]));
+}
+
+/// Auto-tune's targets, state and summary, for the mic strip.
+fn tune(g: &AudioPage, app: &AppHandle, s: &St) {
     let targets: Vec<AudOpt> = TARGETS.iter().map(|(id, n)| opt(id, &tr(app, n), false)).collect();
     fill(g.get_tune_targets(), targets, |m| g.set_tune_targets(m));
     g.set_tune_index(s.tune_target as i32);

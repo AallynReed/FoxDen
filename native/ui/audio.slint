@@ -1,22 +1,28 @@
-import { Theme, I18n, Heading, Hint, Button, Toggle, Scroll } from "widgets.slint";
+import { Theme, I18n, Heading, Hint, Button, Toggle, Scroll, Cut } from "widgets.slint";
 import { AudOpt, AudBtn, IconBtn, Check, ASlider, Meter, Tag, Mark, Choice, Problem, Small, Num } from "audio-widgets.slint";
-import { AudioPage, AudStrip, AudChip, AudPrio } from "audio-page.slint";
-import { EqBox, ProcBox, VolPanels, MoreBox } from "audio-drawers.slint";
+import { AudioPage, AudStrip, AudChip, AudApp, AudLink } from "audio-page.slint";
+import { EqBox, ProcBox, AppsPanel, DevBox } from "audio-drawers.slint";
 
 export { AudioPage }
+
+component Caps inherits Text {
+    font-size: 11px;
+    font-weight: 600;
+    color: Theme.muted;
+    vertical-alignment: center;
+}
 
 component Chip inherits Rectangle {
     in property <AudChip> c;
     min-height: col.preferred-height;
     background: Theme.field;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: c.warn ? Theme.danger : Theme.line;
     accessible-role: list-item;
     accessible-label: c.name;
-    if c.warn: Rectangle { x: 0; width: 3px; background: Theme.danger; }
     col := VerticalLayout {
-        padding-left: c.warn ? 6px : 8px;
         padding: 1px;
+        padding-left: 8px;
         HorizontalLayout {
             spacing: 6px;
             min-height: 26px;
@@ -53,6 +59,17 @@ component Chip inherits Rectangle {
     }
 }
 
+component VolRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <float> value;
+    in property <bool> enabled: true;
+    callback changed(float);
+    spacing: 8px;
+    Small { text: I18n.t("Volume"); width: 52px; }
+    ASlider { label: root.label; value: root.value; enabled: root.enabled; changed(v) => { root.changed(v); } }
+    Num { text: round(root.value * 100) + "%"; width: 40px; }
+}
+
 component Foot inherits VerticalLayout {
     in property <int> idx;
     property <AudStrip> s: AudioPage.strips[idx];
@@ -60,16 +77,7 @@ component Foot inherits VerticalLayout {
     Rectangle { height: 1px; background: Theme.line; }
     Rectangle { height: 2px; }
     Meter { level: AudioPage.levels[root.idx]; }
-    HorizontalLayout {
-        spacing: 8px;
-        ASlider {
-            label: s.vol-label;
-            value: s.volume;
-            step: 0.01;
-            changed(v) => { AudioPage.slide("volume", s.id, v); }
-        }
-        Num { text: round(s.volume * 100) + "%"; width: 48px; }
-    }
+    VolRow { label: s.vol-label; value: s.volume; changed(v) => { AudioPage.slide("volume", s.id, v); } }
     HorizontalLayout {
         spacing: 6px;
         AudBtn {
@@ -118,51 +126,202 @@ component Head inherits HorizontalLayout {
     }
 }
 
-component VmicBlock inherits VerticalLayout {
-    spacing: 6px;
-    Rectangle { height: 1px; background: Theme.line; }
-    Rectangle { height: 2px; }
-    HorizontalLayout {
+component Strip inherits Rectangle {
+    in property <int> idx;
+    property <AudStrip> s: AudioPage.strips[idx];
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    accessible-role: groupbox;
+    accessible-label: s.title;
+    VerticalLayout {
+        padding: 10px;
+        padding-top: 8px;
         spacing: 8px;
-        Text { text: I18n.t("Virtual mic"); font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-        Toggle { label: I18n.t("Virtual mic"); on: AudioPage.vmic; toggled(v) => { AudioPage.flip("vmic", "", v); } }
-    }
-    if AudioPage.vmic-note != "": Text {
-        text: AudioPage.vmic-note;
-        font-size: 12px;
-        color: AudioPage.vmic-warn ? Theme.danger : Theme.muted;
-        wrap: word-wrap;
-        accessible-role: AccessibleRole.text;
-    }
-    HorizontalLayout {
-        spacing: 8px;
+        Head { title: s.title; off: s.off; turn-on-label: s.turn-on-label; cid: s.id; }
         VerticalLayout {
-            min-width: 112px;
-            alignment: center;
-            Check {
-                text: I18n.t("Gate");
-                label: I18n.t("Noise gate on");
-                checked: AudioPage.gate-on;
-                toggled(v) => { AudioPage.flip("gate", "", v); }
+            accessible-role: list;
+            accessible-label: s.chips-label;
+            for c in AudioPage.chips: VerticalLayout {
+                padding-bottom: c.strip == root.idx ? 4px : 0;
+                if c.strip == root.idx: Chip { c: c; }
             }
         }
-        ASlider {
-            label: I18n.t("Noise gate threshold in dB");
-            minimum: -90;
-            maximum: 0;
-            step: 1;
-            value: AudioPage.gate-db;
-            enabled: AudioPage.gate-on;
-            changed(v) => { AudioPage.slide("gate", "", v); }
+        if s.empty: Small { text: I18n.t("No apps yet. Pick this channel on an app above."); wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
+        Foot { idx: root.idx; }
+    }
+}
+
+// One block of the mic chain: switch, name (opens its drawer), value, and arrows for the movable four.
+component LinkRow inherits Rectangle {
+    in property <AudLink> l;
+    height: 30px;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: Theme.line;
+    accessible-role: list-item;
+    accessible-label: l.name;
+    HorizontalLayout {
+        padding: 1px;
+        padding-left: 6px;
+        padding-right: 2px;
+        spacing: 6px;
+        VerticalLayout { alignment: center; Toggle { label: l.name; on: l.on; toggled(v) => { AudioPage.flip("mic-block", l.id, v); } } }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 40px;
+            background: name-ta.has-hover ? Theme.hover : transparent;
+            accessible-role: button;
+            accessible-label: l.open-label;
+            accessible-action-default => { AudioPage.act(l.opens, "chatCapture", ""); }
+            Text {
+                x: 4px;
+                width: parent.width - 8px;
+                height: parent.height;
+                text: l.name;
+                font-size: 12px;
+                font-weight: 600;
+                color: l.on ? Theme.text : Theme.muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            name-ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { AudioPage.act(l.opens, "chatCapture", ""); }
+            }
         }
-        Num { text: round(AudioPage.gate-db) + " dB"; width: 48px; }
+        if l.engine: VerticalLayout {
+            alignment: center;
+            Choice {
+                h: 24px;
+                width: 132px;
+                horizontal-stretch: 0;
+                label: I18n.t("Engine");
+                options: AudioPage.engines;
+                index: AudioPage.engine-index;
+                picked(v) => { AudioPage.pick("mic-engine", "", v); }
+            }
+        }
+        if !l.engine: Num { text: l.value; width: 72px; color: l.on ? Theme.text : Theme.muted; }
+        if !l.engine && l.slot >= 0: VerticalLayout {
+            alignment: center;
+            IconBtn { size: 24px; plain: true; label: l.up-label; icon: "M8 13V3M4 7l4-4 4 4"; enabled: l.slot > 0; clicked => { AudioPage.act("mic-move", l.slot, l.slot - 1); } }
+        }
+        if !l.engine && l.slot >= 0: VerticalLayout {
+            alignment: center;
+            IconBtn { size: 24px; plain: true; label: l.down-label; icon: "M8 3v10M4 9l4 4 4-4"; enabled: !l.last; clicked => { AudioPage.act("mic-move", l.slot, l.slot + 1); } }
+        }
+        if !l.engine && l.slot < 0: Rectangle { width: 54px; }
+    }
+}
+
+component Chain inherits VerticalLayout {
+    spacing: 4px;
+    Caps { text: I18n.t("Processing").to-uppercase(); }
+    VerticalLayout {
+        spacing: 2px;
+        accessible-role: list;
+        accessible-label: I18n.t("Mic processing in order");
+        for l in AudioPage.chain: LinkRow { l: l; }
+    }
+    Small { text: I18n.t("Noise removal and the gate come first and the limiter last, then volume."); wrap: word-wrap; }
+    Small { text: I18n.t("The arrows change the order of the middle four."); wrap: word-wrap; }
+}
+
+component Tune inherits VerticalLayout {
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 6px;
+        Small { text: I18n.t("Auto-tune for"); width: 96px; }
+        Choice {
+            label: I18n.t("Auto-tune for");
+            options: AudioPage.tune-targets;
+            index: AudioPage.tune-index;
+            picked(v) => { AudioPage.pick("tune-target", "", v); }
+        }
     }
     HorizontalLayout {
-        spacing: 8px;
+        spacing: 6px;
+        alignment: start;
+        Rectangle { width: 96px; }
+        AudBtn {
+            text: AudioPage.tune-busy ? I18n.t("Listening…") : I18n.t("Auto-tune");
+            label: I18n.t("Record a few seconds of the mic and set the whole chain for this use");
+            primary: !AudioPage.tune-ask;
+            enabled: !AudioPage.tune-busy && !AudioPage.tune-ask && !AudioPage.mic-empty;
+            clicked => { AudioPage.tune-ask = true; }
+        }
+        if AudioPage.tune-undo: AudBtn {
+            text: I18n.t("Undo");
+            label: I18n.t("Put back the mic chain from before auto-tune");
+            enabled: !AudioPage.tune-busy;
+            clicked => { AudioPage.act("tune-undo", "", ""); }
+        }
+    }
+    Small { text: I18n.t("Asks before each recording."); }
+    if AudioPage.tune-ask: Rectangle {
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.stroke;
+        accessible-role: groupbox;
+        accessible-label: I18n.t("Record the microphone?");
         VerticalLayout {
-            min-width: 112px;
+            padding: 8px;
+            spacing: 6px;
+            Text { text: AudioPage.tune-ask-text; font-size: 12px; color: Theme.text; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                AudBtn {
+                    text: I18n.t("Record");
+                    label: I18n.t("Record the microphone now");
+                    primary: true;
+                    under: Theme.raised;
+                    clicked => {
+                        AudioPage.tune-ask = false;
+                        AudioPage.act("auto-tune", "", "");
+                    }
+                }
+                AudBtn { text: I18n.t("Cancel"); under: Theme.raised; init => { self.focus(); } clicked => { AudioPage.tune-ask = false; } }
+            }
+        }
+    }
+    if AudioPage.tune-summary != "": Small { text: AudioPage.tune-summary; wrap: word-wrap; accessible-role: AccessibleRole.text; }
+}
+
+component MicSide inherits VerticalLayout {
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 6px;
+        Small { text: I18n.t("Microphone"); width: 96px; }
+        Choice {
+            label: I18n.t("Microphone");
+            options: AudioPage.mics;
+            index: AudioPage.mic-index;
+            picked(v) => { AudioPage.pick("mic", "", v); }
+        }
+    }
+    if AudioPage.mic-none: Small { text: I18n.t("No microphone found. Plug one in, then press Rescan."); wrap: word-wrap; }
+    if !AudioPage.mic-none && AudioPage.mic-empty: Small { text: I18n.t("Pick a microphone."); }
+    Tune { }
+    HorizontalLayout {
+        spacing: 6px;
+        Small { text: I18n.t("Mic profile"); width: 96px; }
+        Choice {
+            label: I18n.t("Apply a mic profile");
+            options: AudioPage.mic-profiles;
+            index: 0;
+            picked(v) => { AudioPage.pick("profile", "chatCapture", v); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        VerticalLayout {
+            width: 96px;
             alignment: center;
             Check {
+                small: true;
                 text: I18n.t("Hear myself");
                 checked: AudioPage.monitor;
                 toggled(v) => { AudioPage.flip("monitor", "", v); }
@@ -174,14 +333,27 @@ component VmicBlock inherits VerticalLayout {
             enabled: AudioPage.monitor;
             changed(v) => { AudioPage.slide("monitor", "", v); }
         }
-        Num { text: round(AudioPage.monitor-volume * 100) + "%"; width: 48px; }
+        Num { text: round(AudioPage.monitor-volume * 100) + "%"; width: 40px; }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Small { text: I18n.t("Virtual mic"); width: 96px; color: Theme.text; }
+        Small { text: AudioPage.vmic-state; horizontal-stretch: 1; overflow: elide; }
+        VerticalLayout { alignment: center; Toggle { label: I18n.t("Virtual mic"); on: AudioPage.vmic; toggled(v) => { AudioPage.flip("vmic", "", v); } } }
+    }
+    if AudioPage.vmic-note != "": Text {
+        text: AudioPage.vmic-note;
+        font-size: 12px;
+        color: AudioPage.vmic-warn ? Theme.danger : Theme.muted;
+        wrap: word-wrap;
+        accessible-role: AccessibleRole.text;
     }
 }
 
-component Strip inherits Rectangle {
-    in property <int> idx;
-    property <AudStrip> s: AudioPage.strips[idx];
-    property <bool> mic: idx == 4;
+component MicStrip inherits Rectangle {
+    in property <bool> two;
+    in property <length> w;
+    property <AudStrip> s: AudioPage.strips[4];
     background: Theme.panel;
     border-width: 1px;
     border-color: Theme.line;
@@ -192,44 +364,18 @@ component Strip inherits Rectangle {
         padding-top: 8px;
         spacing: 8px;
         Head { title: s.title; off: s.off; turn-on-label: s.turn-on-label; cid: s.id; }
-        if !mic: VerticalLayout {
-            accessible-role: list;
-            accessible-label: s.chips-label;
-            for c in AudioPage.chips: VerticalLayout {
-                padding-bottom: c.strip == root.idx ? 4px : 0;
-                if c.strip == root.idx: Chip { c: c; }
-            }
+        if !root.two: VerticalLayout {
+            spacing: 12px;
+            MicSide { }
+            Chain { }
         }
-        if !mic && s.empty: Small { text: I18n.t("No apps yet. Add an app to hear it here."); wrap: word-wrap; }
-        if !mic: Choice {
-            dashed: true;
-            label: s.add-label;
-            options: AudioPage.free-apps;
-            index: 0;
-            picked(v) => { AudioPage.pick("add-app", s.id, v); }
-        }
-        if mic: VerticalLayout {
-            spacing: 8px;
-            Small { text: I18n.t("Microphone"); }
-            Choice {
-                h: 32px;
-                label: I18n.t("Microphone");
-                options: AudioPage.mics;
-                index: AudioPage.mic-index;
-                picked(v) => { AudioPage.pick("mic", "", v); }
-            }
-            if AudioPage.mic-empty: Small { text: I18n.t("Pick a microphone."); }
-            VmicBlock { }
-            Choice {
-                h: 32px;
-                label: I18n.t("Apply a mic profile");
-                options: AudioPage.mic-profiles;
-                index: 0;
-                picked(v) => { AudioPage.pick("profile", "chatCapture", v); }
-            }
+        if root.two: HorizontalLayout {
+            spacing: 20px;
+            VerticalLayout { alignment: start; width: (root.w - 40px) / 2; MicSide { } }
+            VerticalLayout { alignment: start; width: (root.w - 40px) / 2; Chain { } }
         }
         Rectangle { vertical-stretch: 1; }
-        Foot { idx: root.idx; }
+        Foot { idx: 4; }
     }
 }
 
@@ -253,15 +399,7 @@ component MasterStrip inherits Rectangle {
             spacing: 6px;
             Rectangle { height: 1px; background: Theme.line; }
             Rectangle { height: 8px; }
-            HorizontalLayout {
-                spacing: 8px;
-                ASlider {
-                    label: AudioPage.master-labels[0];
-                    value: AudioPage.master;
-                    changed(v) => { AudioPage.slide("master", "", v); }
-                }
-                Num { text: round(AudioPage.master * 100) + "%"; width: 48px; }
-            }
+            VolRow { label: AudioPage.master-labels[0]; value: AudioPage.master; changed(v) => { AudioPage.slide("master", "", v); } }
             HorizontalLayout {
                 spacing: 6px;
                 AudBtn {
@@ -290,16 +428,15 @@ component ChatBar inherits Rectangle {
     border-color: Theme.line;
     accessible-role: groupbox;
     accessible-label: I18n.t("Chat mix");
-    Rectangle { x: 0; width: 3px; background: AudioPage.dial ? Theme.stroke : Theme.accent; }
     VerticalLayout {
         padding: 6px;
-        padding-left: 12px;
+        padding-left: 10px;
         padding-right: 10px;
         spacing: 4px;
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            Text { text: I18n.t("Chat mix"); font-weight: 600; color: Theme.text; vertical-alignment: center; }
+            Text { text: I18n.t("Chat mix"); font-weight: 600; color: Theme.text; vertical-alignment: center; width: 92px; }
             Small { text: AudioPage.side-end; overflow: elide; width: 90px; horizontal-alignment: right; }
             ASlider {
                 width: 320px;
@@ -319,7 +456,7 @@ component ChatBar inherits Rectangle {
             alignment: start;
             accessible-role: groupbox;
             accessible-label: I18n.t("Channels mixed against Chat");
-            Small { text: I18n.t("Mix against"); }
+            Small { text: I18n.t("Mix against"); width: 92px; }
             Rectangle { width: 4px; }
             AudBtn { h: 24px; pad: 8px; mark: true; toggle: true; text: I18n.t("Game"); pressed: AudioPage.sides[0]; clicked => { AudioPage.act("side", "game", ""); } }
             AudBtn { h: 24px; pad: 8px; mark: true; toggle: true; text: I18n.t("Media"); pressed: AudioPage.sides[1]; clicked => { AudioPage.act("side", "media", ""); } }
@@ -330,101 +467,6 @@ component ChatBar inherits Rectangle {
             VerticalLayout { alignment: center; Rectangle { width: 8px; height: 8px; background: Theme.accent; } }
             Text { text: I18n.t("Set by the headset's ChatMix dial"); font-size: 12px; color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
         }
-    }
-}
-
-component PrioRow inherits Rectangle {
-    in property <AudPrio> r;
-    in property <int> count;
-    height: 30px;
-    background: Theme.field;
-    border-width: 1px;
-    border-color: r.chosen ? Theme.accent : Theme.line;
-    accessible-role: list-item;
-    accessible-label: r.name;
-    HorizontalLayout {
-        padding: 1px;
-        padding-left: 6px;
-        spacing: 6px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 8px;
-                height: 12px;
-                border-width: 0;
-                Rectangle { x: 0; width: 2px; background: Theme.stroke; }
-                Rectangle { x: 6px; width: 2px; background: Theme.stroke; }
-            }
-        }
-        Num { text: r.num; color: Theme.muted; min-width: 14px; }
-        Text {
-            text: r.name;
-            font-size: 12px;
-            font-weight: r.dim ? 400 : 600;
-            color: r.dim ? Theme.muted : Theme.text;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-        VerticalLayout { alignment: center; Tag { text: r.tag; tone: r.chosen ? 1 : 0; cut: r.chosen; } }
-        VerticalLayout {
-            alignment: center;
-            IconBtn { size: 24px; plain: true; label: r.up-label; icon: "M8 13V3M4 7l4-4 4 4"; enabled: r.num > 1; clicked => { AudioPage.act("prio-move", r.num - 1, r.num - 2); } }
-        }
-        VerticalLayout {
-            alignment: center;
-            IconBtn { size: 24px; plain: true; label: r.down-label; icon: "M8 3v10M4 9l4 4 4-4"; enabled: r.num < root.count; clicked => { AudioPage.act("prio-move", r.num - 1, r.num); } }
-        }
-        VerticalLayout {
-            alignment: center;
-            IconBtn { size: 24px; plain: true; label: r.remove-label; icon: "M4 4l8 8M12 4l-8 8"; clicked => { AudioPage.act("prio-remove", r.num - 1, ""); } }
-        }
-    }
-}
-
-component PrioBox inherits Rectangle {
-    background: Theme.panel;
-    border-width: 1px;
-    border-color: Theme.line;
-    accessible-role: groupbox;
-    accessible-label: I18n.t("Priority");
-    VerticalLayout {
-        padding: 8px;
-        padding-left: 10px;
-        padding-right: 10px;
-        spacing: 6px;
-        HorizontalLayout {
-            spacing: 8px;
-            Text { text: I18n.t("Follow priority"); font-size: 12px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
-            VerticalLayout { alignment: center; Toggle { label: I18n.t("Follow priority"); on: AudioPage.p-on; toggled(v) => { AudioPage.flip("prio-on", "", v); } } }
-            Rectangle { horizontal-stretch: 1; }
-            HorizontalLayout {
-                accessible-role: groupbox;
-                accessible-label: I18n.t("Device list");
-                AudBtn { text: I18n.t("Outputs"); toggle: true; pressed: !AudioPage.p-inputs; clicked => { AudioPage.flip("prio-list", "", false); } }
-                AudBtn { text: I18n.t("Inputs"); toggle: true; pressed: AudioPage.p-inputs; clicked => { AudioPage.flip("prio-list", "", true); } }
-            }
-        }
-        HorizontalLayout {
-            spacing: 12px;
-            alignment: start;
-            Check { small: true; text: I18n.t("Mixer output"); checked: AudioPage.p-mixer; enabled: AudioPage.p-on; toggled(v) => { AudioPage.flip("prio-mixer", "", v); } }
-            Check { small: true; text: I18n.t("Windows default"); checked: AudioPage.p-windows; enabled: AudioPage.p-on; toggled(v) => { AudioPage.flip("prio-windows", "", v); } }
-        }
-        VerticalLayout {
-            spacing: 2px;
-            accessible-role: list;
-            accessible-label: I18n.t("Devices in priority order");
-            for r in AudioPage.prio-rows: PrioRow { r: r; count: AudioPage.prio-rows.length; }
-        }
-        if AudioPage.prio-add.length > 1: Choice {
-            dashed: true;
-            label: I18n.t("Add a device");
-            options: AudioPage.prio-add;
-            index: 0;
-            picked(v) => { AudioPage.pick("prio-add", "", v); }
-        }
-        Hint { text: AudioPage.prio-note; }
     }
 }
 
@@ -482,17 +524,146 @@ export component VmicSettings inherits VerticalLayout {
     if AudioPage.sheet-open: VmicSheet { }
 }
 
-component RunBar inherits HorizontalLayout {
-    spacing: 12px;
-    AudBtn {
-        text: I18n.t("Priority");
-        expander: true;
-        pressed: false;
-        outline: AudioPage.prio-on;
-        accessible-expanded: AudioPage.prio-open;
-        clicked => { AudioPage.act("prio-open", "", ""); }
+component TrayChip inherits Rectangle {
+    in property <AudApp> a;
+    height: 30px;
+    background: Theme.field;
+    border-width: 1px;
+    border-color: Theme.line;
+    accessible-role: list-item;
+    accessible-label: a.name;
+    HorizontalLayout {
+        padding: 1px;
+        padding-left: 8px;
+        spacing: 6px;
+        VerticalLayout { alignment: center; Mark { kind: a.playing ? "on" : a.live ? "" : "none"; } }
+        Text {
+            text: a.name;
+            font-size: 12px;
+            font-weight: 600;
+            color: a.live ? Theme.text : Theme.muted;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        VerticalLayout {
+            alignment: center;
+            Choice {
+                h: 26px;
+                width: 108px;
+                horizontal-stretch: 0;
+                label: a.label;
+                options: AudioPage.tray-options;
+                index: a.channel;
+                picked(v) => { AudioPage.pick("assign", a.exe, v); }
+            }
+        }
     }
-    Rectangle { horizontal-stretch: 1; }
+}
+
+// Every running or assigned app, each with the channel it goes to.
+component Tray inherits VerticalLayout {
+    in property <length> cw;
+    property <int> cols: max(1, floor((cw + 6px) / 246px));
+    property <length> chipw: (cw - (cols - 1) * 6px) / cols;
+    spacing: 6px;
+    accessible-role: groupbox;
+    accessible-label: I18n.t("Apps");
+    HorizontalLayout {
+        spacing: 8px;
+        min-height: 28px;
+        Caps { text: I18n.t("Apps").to-uppercase(); }
+        Rectangle { horizontal-stretch: 1; }
+        Small { text: I18n.t("Auto-assign apps"); color: Theme.text; }
+        VerticalLayout { alignment: center; Toggle { label: I18n.t("Auto-assign apps"); on: AudioPage.auto-assign; toggled(v) => { AudioPage.flip("auto", "", v); } } }
+        AudBtn {
+            text: I18n.t("Windows volumes…");
+            label: I18n.t("Windows' own volume for each app");
+            expander: true;
+            pressed: AudioPage.apps-open;
+            clicked => { AudioPage.flip("apps-open", "", !AudioPage.apps-open); }
+        }
+    }
+    if AudioPage.tray.length == 0: Small { text: I18n.t("No apps are playing sound. Start one and it shows up here."); wrap: word-wrap; }
+    if AudioPage.tray.length > 0: Rectangle {
+        height: ceil(AudioPage.tray.length / root.cols) * 36px - 6px;
+        accessible-role: list;
+        accessible-label: I18n.t("Apps");
+        for a[i] in AudioPage.tray: TrayChip {
+            x: Math.mod(i, root.cols) * (root.chipw + 6px);
+            y: floor(i / root.cols) * 36px;
+            width: root.chipw;
+            a: a;
+        }
+    }
+    for k in AudioPage.skipped: HorizontalLayout {
+        spacing: 6px;
+        accessible-role: list-item;
+        accessible-label: k.name;
+        VerticalLayout { alignment: center; Tag { text: I18n.t("Skipped"); under: Theme.panel; } }
+        Small { text: k.name; color: Theme.text; overflow: elide; }
+        AudBtn { h: 24px; text: I18n.t("Allow"); label: k.label; clicked => { AudioPage.act("allow", k.exe, ""); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+// Channel strips in one row when there is room; the mic strip is wider for its chain.
+component Strips inherits VerticalLayout {
+    in property <length> cw;
+    property <length> inner: cw - 24px;
+    property <int> mode: w6 >= 220px ? 3 : w5 >= 220px ? 2 : w3 >= 220px ? 1 : 0;
+    property <length> micw: clamp(inner * 0.26, 300px, 400px);
+    property <length> w6: (inner - 5 * 8px - micw) / 5;
+    property <length> w5: (inner - 4 * 8px) / 5;
+    property <length> w3: (inner - 2 * 8px) / 3;
+    spacing: 8px;
+    if mode == 0: VerticalLayout {
+        spacing: 8px;
+        Strip { idx: 0; }
+        Strip { idx: 1; }
+        ChatBar { }
+        Strip { idx: 2; }
+        Strip { idx: 3; }
+        MasterStrip { }
+        MicStrip { }
+    }
+    if mode == 1: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout { spacing: 8px; Strip { idx: 0; width: root.w3; } Strip { idx: 1; width: root.w3; } Strip { idx: 2; width: root.w3; } }
+        HorizontalLayout { spacing: 8px; alignment: start; Strip { idx: 3; width: root.w3; } MasterStrip { width: root.w3; } }
+        ChatBar { }
+        MicStrip { two: root.inner >= 640px; w: root.inner; }
+    }
+    if mode == 2: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Strip { idx: 0; width: root.w5; }
+            Strip { idx: 1; width: root.w5; }
+            Strip { idx: 2; width: root.w5; }
+            Strip { idx: 3; width: root.w5; }
+            MasterStrip { width: root.w5; }
+        }
+        ChatBar { }
+        MicStrip { two: true; w: root.inner; }
+    }
+    if mode == 3: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Strip { idx: 0; width: root.w6; }
+            Strip { idx: 1; width: root.w6; }
+            Strip { idx: 2; width: root.w6; }
+            Strip { idx: 3; width: root.w6; }
+            MasterStrip { width: root.w6; }
+            MicStrip { width: root.micw; }
+        }
+        ChatBar { }
+    }
+}
+
+component RunState inherits HorizontalLayout {
+    spacing: 8px;
     HorizontalLayout {
         spacing: 6px;
         accessible-role: AccessibleRole.text;
@@ -510,55 +681,35 @@ component RunBar inherits HorizontalLayout {
     }
 }
 
-// Strips: six across (each at least 240 px), three, two or one. Strips in a row share one height, so the volume rows line up.
-component Strips inherits VerticalLayout {
-    in property <length> cw;
-    property <int> cols: cw >= 1464px ? 6 : cw >= 760px ? 3 : cw >= 560px ? 2 : 1;
-    property <length> colw: (cw - 24px - (cols - 1) * 8px) / cols;
-    property <length> mw: min(root.colw, 200px);
-    property <length> wide-w: (cw - 24px - 5 * 8px - root.mw) / 5;
+component DevicesBtn inherits AudBtn {
+    text: I18n.t("Devices & recording");
+    label: I18n.t("Devices & recording");
+    expander: true;
+    pressed: AudioPage.prio-open;
+    outline: AudioPage.prio-on && !AudioPage.prio-open;
+    clicked => { AudioPage.act("prio-open", "", ""); }
+}
+
+component OutputPick inherits HorizontalLayout {
     spacing: 8px;
-    if cols == 1: VerticalLayout {
-        spacing: 8px;
-        Strip { idx: 0; }
-        Strip { idx: 1; }
-        ChatBar { }
-        Strip { idx: 2; }
-        Strip { idx: 3; }
-        Strip { idx: 4; }
-        MasterStrip { }
+    Small { text: I18n.t("Output"); }
+    Choice {
+        label: I18n.t("Output");
+        options: AudioPage.outputs;
+        index: AudioPage.output-index;
+        enabled: !AudioPage.following;
+        picked(v) => { AudioPage.pick("output", "", v); }
     }
-    if cols == 2: VerticalLayout {
-        spacing: 8px;
-        HorizontalLayout { spacing: 8px; Strip { idx: 0; width: root.colw; } Strip { idx: 1; width: root.colw; } }
-        HorizontalLayout { spacing: 8px; Strip { idx: 2; width: root.colw; } Strip { idx: 3; width: root.colw; } }
-        HorizontalLayout { spacing: 8px; Strip { idx: 4; width: root.colw; } MasterStrip { width: root.colw; } }
-        ChatBar { }
-    }
-    if cols == 3: VerticalLayout {
-        spacing: 8px;
-        HorizontalLayout { spacing: 8px; Strip { idx: 0; width: root.colw; } Strip { idx: 1; width: root.colw; } Strip { idx: 2; width: root.colw; } }
-        HorizontalLayout { spacing: 8px; Strip { idx: 3; width: root.colw; } Strip { idx: 4; width: root.colw; } MasterStrip { width: root.colw; } }
-        ChatBar { }
-    }
-    if cols == 6: VerticalLayout {
-        spacing: 8px;
-        HorizontalLayout {
-            spacing: 8px;
-            Strip { idx: 0; width: root.wide-w; }
-            Strip { idx: 1; width: root.wide-w; }
-            Strip { idx: 2; width: root.wide-w; }
-            Strip { idx: 3; width: root.wide-w; }
-            Strip { idx: 4; width: root.wide-w; }
-            MasterStrip { width: root.mw; }
-        }
-        ChatBar { }
+    IconBtn {
+        label: I18n.t("Rescan devices and apps");
+        icon: "M13 3v4H9M3 13V9h4M12.6 7A5 5 0 0 0 3.6 5.5M3.4 9a5 5 0 0 0 9 1.5";
+        clicked => { AudioPage.act("rescan", "", ""); }
     }
 }
 
 component Mixer inherits Rectangle {
     in property <length> cw;
-    property <bool> wide: cw >= 700px;
+    property <bool> wide: cw >= 760px;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: groupbox;
@@ -575,36 +726,30 @@ component Mixer inherits Rectangle {
             padding: 11px;
             padding-top: 8px;
             spacing: 8px;
-            HorizontalLayout {
-                spacing: 10px;
-                Small { text: I18n.t("Output"); }
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    Choice {
-                        h: 32px;
-                        label: I18n.t("Output");
-                        options: AudioPage.outputs;
-                        index: AudioPage.output-index;
-                        enabled: !AudioPage.following;
-                        picked(v) => { AudioPage.pick("output", "", v); }
-                    }
-                }
-                VerticalLayout {
-                    alignment: start;
-                    IconBtn {
-                        size: 32px;
-                        label: I18n.t("Rescan devices and apps");
-                        icon: "M13 3v4H9M3 13V9h4M12.6 7A5 5 0 0 0 3.6 5.5M3.4 9a5 5 0 0 0 9 1.5";
-                        clicked => { AudioPage.act("rescan", "", ""); }
-                    }
-                }
-                if root.wide: VerticalLayout { alignment: start; horizontal-stretch: 1; RunBar { } }
+            if root.wide: HorizontalLayout {
+                spacing: 12px;
+                OutputPick { max-width: 520px; }
+                Rectangle { horizontal-stretch: 1; }
+                DevicesBtn { }
+                RunState { }
+            }
+            if !root.wide: OutputPick { }
+            if !root.wide: HorizontalLayout {
+                spacing: 12px;
+                DevicesBtn { }
+                Rectangle { horizontal-stretch: 1; }
+                RunState { }
             }
             if AudioPage.following: Small { text: AudioPage.following-note; }
-            if !root.wide: RunBar { }
-            if AudioPage.prio-open: PrioBox { }
             if AudioPage.problem != "": Problem { text: AudioPage.problem; }
-            Strips { cw: root.cw; }
+            Rectangle { height: 1px; background: Theme.line; }
+            Tray { cw: root.cw - 24px; }
+            Rectangle { height: 1px; background: Theme.line; }
+            if AudioPage.loaded && !AudioPage.running: Small { text: I18n.t("The mixer is stopped. Press Start to hear the channels."); wrap: word-wrap; }
+            Rectangle {
+                opacity: AudioPage.running || !AudioPage.loaded ? 1 : 0.6;
+                Strips { cw: root.cw; }
+            }
         }
     }
 }
@@ -612,7 +757,10 @@ component Mixer inherits Rectangle {
 export component AudioPanel inherits Rectangle {
     property <bool> drawer: AudioPage.eq-open || AudioPage.proc-open;
     property <length> cw: scroll.view-width - 32px;
-    init => { AudioPage.opened(); }
+    init => {
+        AudioPage.tune-ask = false;
+        AudioPage.opened();
+    }
     changed drawer => {
         if drawer {
             scroll.content-y = -max(0px, min(16px + mixer.height + 12px, scroll.content-height - scroll.height));
@@ -631,8 +779,8 @@ export component AudioPanel inherits Rectangle {
             mixer := Mixer { cw: root.cw; }
             if AudioPage.eq-open: EqBox { cw: root.cw; }
             if AudioPage.proc-open: ProcBox { cw: root.cw; }
-            VolPanels { cw: root.cw; }
-            MoreBox { cw: root.cw; }
+            if AudioPage.apps-open: AppsPanel { wide: root.cw > 560px; }
+            if AudioPage.prio-open: DevBox { cw: root.cw; }
         }
     }
     if AudioPage.sheet-open: Rectangle {

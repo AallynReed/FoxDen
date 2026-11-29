@@ -467,7 +467,7 @@ fn tick(w: &AppWindow, app: &AppHandle) {
     if n % 5 == 0 || n % 5 == 2 {
         poll_vols(app);
     }
-    if n % 20 == 0 && st(|s| s.running()) {
+    if n % 20 == 0 {
         load_mixer(app, false);
     }
 }
@@ -808,6 +808,22 @@ fn act(app: &AppHandle, what: &str, x: &str, y: &str) {
             vol_call(app, "", move |a| crate::volumes::make_default_device(mixer(a), id));
         }
         "allow" => send_mix(app, "", json!({"kind": "allow_auto", "exe": x})),
+        "mic-move" => {
+            let (i, to) = (x.parse::<usize>().unwrap_or(9), y.parse::<usize>().unwrap_or(9));
+            let ok = st(|s| {
+                let p = s.proc_mut("chatCapture")?;
+                let mut order = render::mic_order(p);
+                if i >= order.len() || to >= order.len() {
+                    return None;
+                }
+                order.swap(i, to);
+                p["order"] = json!(order);
+                Some(())
+            });
+            if ok.is_some() {
+                send_proc(app, "chatCapture");
+            }
+        }
         "auto-tune" => auto_tune(app),
         "tune-undo" => {
             aside(app, |a| {
@@ -826,7 +842,7 @@ fn act(app: &AppHandle, what: &str, x: &str, y: &str) {
     }
 }
 
-const TUNE_SECONDS: f64 = 6.0;
+pub(super) const TUNE_SECONDS: f64 = 6.0;
 
 /// Records a sample the person asked for with the button, then sets the whole mic chain.
 fn auto_tune(app: &AppHandle) {
@@ -1005,6 +1021,19 @@ fn flip(app: &AppHandle, what: &str, x: &str, on: bool) {
             redraw_now(app);
         }
         "block" if x == "gate" => flip(app, "gate", "", on),
+        "mic-block" => match x {
+            "gate" => flip(app, "gate", "", on),
+            "eq" => send_eq(app, "chatCapture", Some(on)),
+            _ => {
+                let ok = st(|s| {
+                    s.proc_mut("chatCapture")?.get_mut(x)?["on"] = json!(on);
+                    Some(())
+                });
+                if ok.is_some() {
+                    send_proc(app, "chatCapture");
+                }
+            }
+        },
         "block" | "block-check" => {
             let Some(target) = st(|s| s.proc.clone()) else { return };
             let field = if what == "block" { "on" } else { "auto_makeup" };
@@ -1061,6 +1090,31 @@ fn pick(app: &AppHandle, what: &str, x: &str, v: &str) {
                     switch_on(a, &id);
                 }
             });
+        }
+        "assign" => {
+            let from = st(|s| {
+                CHANNELS[..4].iter().map(|c| c.0).find(|id| s.chan(id).is_some_and(|c| apps_of(c).iter().any(|a| a.eq_ignore_ascii_case(x))))
+            });
+            match (from, v.is_empty()) {
+                (Some(f), _) if f == v => {}
+                (Some(f), true) => {
+                    let apps = st(|s| s.chan(f).map(|c| apps_of(c).into_iter().filter(|a| !a.eq_ignore_ascii_case(x)).collect::<Vec<_>>()));
+                    if let Some(apps) = apps {
+                        send_mix(app, "", json!({"kind": "apps", "channel": f, "apps": apps}));
+                    }
+                }
+                (_, false) => pick(app, "add-app", v, x),
+                (None, true) => {}
+            }
+        }
+        "mic-engine" => {
+            let ok = st(|s| {
+                s.proc_mut("chatCapture")?.get_mut("denoise")?["engine"] = json!(v);
+                Some(())
+            });
+            if ok.is_some() {
+                send_proc(app, "chatCapture");
+            }
         }
         "mic" | "source" => {
             let id = if what == "mic" { "chatCapture" } else { x };
