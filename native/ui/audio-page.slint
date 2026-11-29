@@ -144,6 +144,11 @@ export struct AudSkip {
 }
 
 export global AudioPage {
+    in-out property <string> drag-exe;
+    in-out property <string> drag-name;
+    in-out property <length> drag-x;
+    in-out property <length> drag-y;
+    in-out property <string> drop-target;
     in property <bool> loaded;
     in property <[AudOpt]> outputs;
     in property <int> output-index;

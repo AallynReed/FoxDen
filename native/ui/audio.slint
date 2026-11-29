@@ -1,4 +1,4 @@
-import { Theme, I18n, Heading, Hint, Button, Toggle, Scroll, Cut } from "widgets.slint";
+import { Theme, I18n, Heading, Hint, Button, Toggle, Scroll, Cut, Drop } from "widgets.slint";
 import { AudOpt, AudBtn, IconBtn, Check, ASlider, Meter, Tag, Mark, Choice, Problem, Small, Num } from "audio-widgets.slint";
 import { AudioPage, AudStrip, AudChip, AudApp, AudLink } from "audio-page.slint";
 import { EqBox, ProcBox, AppsPanel, DevBox } from "audio-drawers.slint";
@@ -10,6 +10,109 @@ component Caps inherits Text {
     font-weight: 600;
     color: Theme.muted;
     vertical-alignment: center;
+}
+
+// An app as a chip that can be dragged onto a channel; the small menu does the same from the keyboard.
+component Pill inherits Rectangle {
+    in property <string> exe;
+    in property <string> name;
+    in property <string> mark;
+    in property <string> from;
+    in property <bool> auto;
+    in property <bool> remove;
+    in property <string> remove-label;
+    callback removed;
+    property <length> px;
+    property <length> py;
+    property <bool> moving;
+    height: 28px;
+    background: ta.has-hover || moving ? Theme.hover : Theme.raised;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    opacity: moving ? 0.4 : 1;
+    accessible-role: list-item;
+    accessible-label: name;
+    ta := TouchArea {
+        mouse-cursor: root.moving ? MouseCursor.grabbing : MouseCursor.grab;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.px = self.mouse-x;
+                root.py = self.mouse-y;
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left && root.moving {
+                root.moving = false;
+                if AudioPage.drop-target != "" && AudioPage.drop-target != root.from {
+                    AudioPage.pick("assign", root.exe, AudioPage.drop-target == "-" ? "" : AudioPage.drop-target);
+                }
+                AudioPage.drag-exe = "";
+                AudioPage.drop-target = "";
+            }
+        }
+        moved => {
+            if self.pressed && !root.moving && (abs(self.mouse-x - root.px) > 4px || abs(self.mouse-y - root.py) > 4px) {
+                root.moving = true;
+                AudioPage.drag-exe = root.exe;
+                AudioPage.drag-name = root.name;
+            }
+            if root.moving {
+                AudioPage.drag-x = self.absolute-position.x + self.mouse-x;
+                AudioPage.drag-y = self.absolute-position.y + self.mouse-y;
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 2px;
+        spacing: 6px;
+        Path {
+            y: (parent.height - 12px) / 2;
+            width: 6px;
+            height: 12px;
+            viewbox-width: 6;
+            viewbox-height: 12;
+            commands: "M1 1h1v1H1zM4 1h1v1H4zM1 5h1v1H1zM4 5h1v1H4zM1 9h1v1H1zM4 9h1v1H4z";
+            fill: Theme.muted;
+            stroke-width: 0;
+        }
+        VerticalLayout { alignment: center; Mark { kind: root.mark; } }
+        Text {
+            text: root.name;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.auto: VerticalLayout { alignment: center; Tag { text: I18n.t("Auto"); tone: 1; } }
+        VerticalLayout {
+            alignment: center;
+            Drop {
+                width: 24px;
+                h: 22px;
+                font: 12px;
+                steps: false;
+                dashed: true;
+                label: I18n.t("Channel") + ": " + root.name;
+                value: "";
+                count: AudioPage.tray-options.length;
+                index: -1;
+                text-of(i) => { AudioPage.tray-options[i].text }
+                off-of(i) => { AudioPage.tray-options[i].value == root.from }
+                pick(i) => { AudioPage.pick("assign", root.exe, AudioPage.tray-options[i].value); }
+            }
+        }
+        if root.remove: VerticalLayout {
+            alignment: center;
+            IconBtn {
+                size: 22px;
+                plain: true;
+                label: root.remove-label;
+                icon: "M4 4l8 8M12 4l-8 8";
+                clicked => { root.removed(); }
+            }
+        }
+    }
 }
 
 component Chip inherits Rectangle {
@@ -129,9 +232,16 @@ component Head inherits HorizontalLayout {
 component Strip inherits Rectangle {
     in property <int> idx;
     property <AudStrip> s: AudioPage.strips[idx];
-    background: Theme.panel;
+    property <bool> takes: s.id == "game" || s.id == "chatRender" || s.id == "media" || s.id == "aux";
+    property <bool> over: takes && AudioPage.drag-exe != ""
+        && AudioPage.drag-x >= self.absolute-position.x && AudioPage.drag-x < self.absolute-position.x + self.width
+        && AudioPage.drag-y >= self.absolute-position.y && AudioPage.drag-y < self.absolute-position.y + self.height;
+    changed over => {
+        if over { AudioPage.drop-target = s.id; } else if AudioPage.drop-target == s.id { AudioPage.drop-target = ""; }
+    }
+    background: over ? Theme.raised : Theme.panel;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: over ? Theme.accent : AudioPage.drag-exe != "" && takes ? Theme.stroke : Theme.line;
     accessible-role: groupbox;
     accessible-label: s.title;
     VerticalLayout {
@@ -144,10 +254,20 @@ component Strip inherits Rectangle {
             accessible-label: s.chips-label;
             for c in AudioPage.chips: VerticalLayout {
                 padding-bottom: c.strip == root.idx ? 4px : 0;
-                if c.strip == root.idx: Chip { c: c; }
+                if c.strip == root.idx && !c.device: Pill {
+                    exe: c.exe;
+                    name: c.name;
+                    mark: c.mark;
+                    from: AudioPage.strips[c.strip].id;
+                    auto: c.auto;
+                    remove: true;
+                    remove-label: c.remove-label;
+                    removed => { AudioPage.act("remove-app", AudioPage.strips[c.strip].id, c.exe); }
+                }
+                if c.strip == root.idx && c.device: Chip { c: c; }
             }
         }
-        if s.empty: Small { text: I18n.t("No apps yet. Pick this channel on an app above."); wrap: word-wrap; }
+        if s.empty: Small { text: I18n.t("No apps yet. Drag one here from New apps."); wrap: word-wrap; }
         Rectangle { vertical-stretch: 1; }
         Foot { idx: root.idx; }
     }
@@ -524,56 +644,48 @@ export component VmicSettings inherits VerticalLayout {
     if AudioPage.sheet-open: VmicSheet { }
 }
 
-component TrayChip inherits Rectangle {
-    in property <AudApp> a;
-    height: 30px;
-    background: Theme.field;
-    border-width: 1px;
-    border-color: Theme.line;
-    accessible-role: list-item;
-    accessible-label: a.name;
-    HorizontalLayout {
-        padding: 1px;
-        padding-left: 8px;
-        spacing: 6px;
-        VerticalLayout { alignment: center; Mark { kind: a.playing ? "on" : a.live ? "" : "none"; } }
-        Text {
-            text: a.name;
-            font-size: 12px;
-            font-weight: 600;
-            color: a.live ? Theme.text : Theme.muted;
-            vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
-        }
-        VerticalLayout {
-            alignment: center;
-            Choice {
-                h: 26px;
-                width: 108px;
-                horizontal-stretch: 0;
-                label: a.label;
-                options: AudioPage.tray-options;
-                index: a.channel;
-                picked(v) => { AudioPage.pick("assign", a.exe, v); }
-            }
-        }
-    }
-}
-
-// Every running or assigned app, each with the channel it goes to.
+// Apps playing sound that are on no channel yet, in one line; assigned apps sit in their strips.
 component Tray inherits VerticalLayout {
     in property <length> cw;
-    property <int> cols: max(1, floor((cw + 6px) / 246px));
-    property <length> chipw: (cw - (cols - 1) * 6px) / cols;
+    property <bool> more;
+    property <length> chipw: 180px;
+    property <bool> over: AudioPage.drag-exe != ""
+        && AudioPage.drag-x >= self.absolute-position.x && AudioPage.drag-x < self.absolute-position.x + self.width
+        && AudioPage.drag-y >= self.absolute-position.y && AudioPage.drag-y < self.absolute-position.y + self.height;
+    changed over => {
+        if over { AudioPage.drop-target = "-"; } else if AudioPage.drop-target == "-" { AudioPage.drop-target = ""; }
+    }
+    property <int> fit: max(1, floor((cw - 470px) / (chipw + 6px)));
+    property <int> extra: max(0, AudioPage.tray.length - fit);
     spacing: 6px;
     accessible-role: groupbox;
-    accessible-label: I18n.t("Apps");
+    accessible-label: I18n.t("Apps on no channel");
     HorizontalLayout {
         spacing: 8px;
-        min-height: 28px;
-        Caps { text: I18n.t("Apps").to-uppercase(); }
-        Rectangle { horizontal-stretch: 1; }
+        min-height: 30px;
+        Caps { text: I18n.t("New apps").to-uppercase(); }
+        if AudioPage.tray.length == 0: Small { text: AudioPage.drag-exe != "" ? I18n.t("Drop here to take it off its channel.") : I18n.t("Every app playing sound is on a channel. Drag an app to move it."); overflow: elide; horizontal-stretch: 1; }
+        if AudioPage.tray.length > 0: Rectangle {
+            horizontal-stretch: 1;
+            height: 30px;
+            accessible-role: list;
+            accessible-label: I18n.t("Apps on no channel");
+            for a[i] in AudioPage.tray: Pill {
+                x: i * (root.chipw + 6px);
+                y: 1px;
+                width: root.chipw;
+                visible: i < root.fit;
+                exe: a.exe;
+                name: a.name;
+                mark: a.playing ? "on" : a.live ? "" : "none";
+                from: "";
+            }
+        }
+        if root.extra > 0: AudBtn {
+            text: root.more ? I18n.t("Show fewer") : "+" + root.extra;
+            label: root.more ? I18n.t("Show fewer") : I18n.t("Show all apps on no channel");
+            clicked => { root.more = !root.more; }
+        }
         Small { text: I18n.t("Auto-assign apps"); color: Theme.text; }
         VerticalLayout { alignment: center; Toggle { label: I18n.t("Auto-assign apps"); on: AudioPage.auto-assign; toggled(v) => { AudioPage.flip("auto", "", v); } } }
         AudBtn {
@@ -584,16 +696,18 @@ component Tray inherits VerticalLayout {
             clicked => { AudioPage.flip("apps-open", "", !AudioPage.apps-open); }
         }
     }
-    if AudioPage.tray.length == 0: Small { text: I18n.t("No apps are playing sound. Start one and it shows up here."); wrap: word-wrap; }
-    if AudioPage.tray.length > 0: Rectangle {
-        height: ceil(AudioPage.tray.length / root.cols) * 36px - 6px;
-        accessible-role: list;
-        accessible-label: I18n.t("Apps");
-        for a[i] in AudioPage.tray: TrayChip {
-            x: Math.mod(i, root.cols) * (root.chipw + 6px);
-            y: floor(i / root.cols) * 36px;
+    if root.more && root.extra > 0: Rectangle {
+        property <int> cols: max(1, floor((root.cw + 6px) / (root.chipw + 6px)));
+        height: ceil(root.extra / self.cols) * 36px - 6px;
+        for a[i] in AudioPage.tray: Pill {
+            x: Math.mod(i - root.fit, parent.cols) * (root.chipw + 6px);
+            y: floor((i - root.fit) / parent.cols) * 36px;
             width: root.chipw;
-            a: a;
+            visible: i >= root.fit;
+            exe: a.exe;
+            name: a.name;
+            mark: a.playing ? "on" : a.live ? "" : "none";
+            from: "";
         }
     }
     for k in AudioPage.skipped: HorizontalLayout {
@@ -755,7 +869,7 @@ component Mixer inherits Rectangle {
 }
 
 export component AudioPanel inherits Rectangle {
-    property <bool> drawer: AudioPage.eq-open || AudioPage.proc-open;
+    property <bool> drawer: AudioPage.eq-open || AudioPage.proc-open || AudioPage.apps-open || AudioPage.prio-open;
     property <length> cw: scroll.view-width - 32px;
     init => {
         AudioPage.tune-ask = false;
@@ -792,6 +906,24 @@ export component AudioPanel inherits Rectangle {
             width: parent.width - 32px;
             height: self.preferred-height;
             init => { self.focus(); }
+        }
+    }
+    if AudioPage.drag-exe != "": Rectangle {
+        x: AudioPage.drag-x - root.absolute-position.x + 10px;
+        y: AudioPage.drag-y - root.absolute-position.y + 10px;
+        width: ghost.preferred-width + 20px;
+        height: 26px;
+        background: Theme.raised;
+        border-width: 1px;
+        border-color: Theme.accent;
+        ghost := Text {
+            x: 10px;
+            height: parent.height;
+            text: AudioPage.drag-name;
+            font-size: 12px;
+            font-weight: 600;
+            color: Theme.text;
+            vertical-alignment: center;
         }
     }
 }

@@ -209,7 +209,7 @@ fn strips(g: &AudioPage, app: &AppHandle, s: &St) {
     fill(g.get_chips(), chips, |m| g.set_chips(m));
 }
 
-/// Running apps with sound plus every app placed on a channel, which stays listed while silent.
+/// Apps with sound that are on no channel yet.
 fn tray(g: &AudioPage, app: &AppHandle, s: &St) {
     let cfg = s.cfg();
     let mut list: Vec<(String, bool, bool, usize)> = Vec::new();
@@ -231,6 +231,7 @@ fn tray(g: &AudioPage, app: &AppHandle, s: &St) {
     list.sort_by_key(|x| short(&x.0).to_lowercase());
     let rows: Vec<AudApp> = list
         .into_iter()
+        .filter(|x| x.3 == 4)
         .map(|(exe, live, playing, n)| {
             let name = short(&exe);
             AudApp {
