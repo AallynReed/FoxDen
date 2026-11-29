@@ -1077,8 +1077,8 @@ export component SettingsPanel inherits Rectangle {
             height: root.height;
             content-height: body.preferred-height;
             body := VerticalLayout {
-                x: 0;
-                width: min(800px, sc.view-width);
+                width: min(880px, sc.view-width);
+                x: (sc.view-width - self.width) / 2;
                 padding-left: 20px;
                 padding-right: 20px;
                 padding-top: 16px;
@@ -1163,10 +1163,10 @@ export component SettingsSheets inherits Rectangle {
                 x: (root.width - self.width) / 2;
                 y: max(16px, (root.height - self.preferred-height) / 2);
                 title: SettingsPage.update-title;
-                Scroll {
+                upd := Scroll {
                     height: min(360px, notes.preferred-height);
                     content-height: notes.preferred-height;
-                    notes := ChangeView { x: 0; width: parent.width; rows: SettingsPage.update-log; }
+                    notes := ChangeView { x: 0; width: upd.view-width; rows: SettingsPage.update-log; }
                 }
                 if SettingsPage.update-progress != "": Hint { text: SettingsPage.update-progress; accessible-role: AccessibleRole.text; }
                 HorizontalLayout {
@@ -1189,10 +1189,10 @@ export component SettingsSheets inherits Rectangle {
                 x: (root.width - self.width) / 2;
                 y: max(16px, (root.height - self.preferred-height) / 2);
                 title: SettingsPage.changelog-title;
-                Scroll {
+                logs := Scroll {
                     height: min(root.height - 150px, log.preferred-height);
                     content-height: log.preferred-height;
-                    log := ChangeView { x: 0; width: parent.width; rows: SettingsPage.changelog; }
+                    log := ChangeView { x: 0; width: logs.view-width; rows: SettingsPage.changelog; }
                 }
                 HorizontalLayout {
                     alignment: start;

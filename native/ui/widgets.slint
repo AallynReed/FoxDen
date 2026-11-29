@@ -432,7 +432,7 @@ export component Drop inherits VerticalLayout {
             height: 8px;
             viewbox-width: 10;
             viewbox-height: 8;
-            commands: root.open != root.above ? "M 1 6 L 5 2 L 9 6" : "M 1 2 L 5 6 L 9 2";
+            commands: root.open ? "M 1 6 L 5 2 L 9 6" : "M 1 2 L 5 6 L 9 2";
             stroke: Theme.muted;
             stroke-width: 1.5px;
         }

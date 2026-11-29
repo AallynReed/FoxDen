@@ -282,7 +282,7 @@ export component Stage inherits Rectangle {
                 visible: l.strong || (StagePage.show-labels && self.preferred-width <= l.width);
             }
             area := TouchArea {
-                mouse-cursor: !StagePage.arrange ? (StagePage.cursor > 0 ? MouseCursor.pointer : MouseCursor.default) : StagePage.cursor == 2 ? MouseCursor.nwse-resize : StagePage.cursor == 1 ? MouseCursor.move : MouseCursor.default;
+                mouse-cursor: StagePage.cursor == 2 ? MouseCursor.nwse-resize : StagePage.cursor == 1 ? MouseCursor.move : MouseCursor.default;
                 changed has-hover => { if !self.has-hover && !self.pressed { StagePage.canvas-leave(); } }
                 moved => { StagePage.canvas-drag(self.mouse-x, self.mouse-y, root.alt); }
                 pointer-event(e) => {

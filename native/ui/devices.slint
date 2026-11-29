@@ -909,14 +909,8 @@ component Found inherits VerticalLayout {
     Rectangle { height: 1px; background: Theme.line; }
 }
 
-export component DevicesPanel inherits Scroll {
-    init => { DevicesPage.opened(); }
-    content-height: devices-body.preferred-height;
-    devices-body := VerticalLayout {
-        x: 0;
-        width: min(root.view-width, 792px);
-        padding: 16px;
-        spacing: 8px;
+component DevList inherits VerticalLayout {
+    spacing: 8px;
         Heading { text: I18n.t("Devices"); }
         for d in DevicesPage.devices: Device { d: d; }
         if DevicesPage.devices.length == 0: Hint { text: I18n.t("No devices found. Check the backends under Settings, then rescan."); }
@@ -943,7 +937,10 @@ export component DevicesPanel inherits Scroll {
             }
         }
 
-        Rectangle { height: 4px; }
+}
+
+component DetectedList inherits VerticalLayout {
+    spacing: 8px;
         Heading { text: I18n.t("Detected hardware"); }
         HorizontalLayout {
             min-height: 32px;
@@ -968,6 +965,26 @@ export component DevicesPanel inherits Scroll {
         }
         for f in DevicesPage.detected: Found { f: f; }
         if DevicesPage.detected.length == 0: Hint { text: I18n.t("No lighting hardware detected yet."); }
+}
+
+export component DevicesPanel inherits Scroll {
+    init => { DevicesPage.opened(); }
+    property <bool> wide: root.view-width >= 1240px;
+    content-height: devices-body.preferred-height;
+    devices-body := HorizontalLayout {
+        width: root.wide ? min(root.view-width, 1280px) : min(root.view-width, 792px);
+        x: (root.view-width - self.width) / 2;
+        padding: 16px;
+        spacing: 32px;
+        alignment: stretch;
+        if !root.wide: VerticalLayout {
+            spacing: 8px;
+            DevList { }
+            Rectangle { height: 4px; }
+            DetectedList { }
+        }
+        if root.wide: DevList { horizontal-stretch: 1; alignment: start; }
+        if root.wide: DetectedList { horizontal-stretch: 1; alignment: start; }
     }
 }
 

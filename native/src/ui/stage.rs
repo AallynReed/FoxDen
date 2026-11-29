@@ -170,9 +170,6 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
         });
     });
     g.on_canvas_drag(move |x, y, alt| {
-        if !with_win_get(|w| w.global::<StagePage>().get_arrange()) {
-            return;
-        }
         with_view(|v| {
             if v.canvas.moved(x, y, true, alt) {
                 with_win(|w| redraw(w, v));
@@ -234,8 +231,7 @@ pub fn stop() {
 }
 
 fn canvas_key(app: &AppHandle, key: &str, ctrl: bool, shift: bool) -> bool {
-    let arrange = with_win_get(|w| w.global::<StagePage>().get_arrange());
-    if let Some((d, rect)) = with_view(|v| if arrange { v.canvas.key(key, ctrl, shift) } else { None }) {
+    if let Some((d, rect)) = with_view(|v| v.canvas.key(key, ctrl, shift)) {
         send_device(app, &d, d.enabled, d.brightness, rect);
         return true;
     }
@@ -480,8 +476,3 @@ pub fn redraw(w: &AppWindow, view: &mut View) {
     );
 }
 
-fn with_win_get(f: impl FnOnce(&AppWindow) -> bool) -> bool {
-    let mut out = false;
-    with_win(|w| out = f(w));
-    out
-}
