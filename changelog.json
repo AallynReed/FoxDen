@@ -1,5 +1,217 @@
 [
  {
+  "version": "0.23.1",
+  "date": "2026-11-29",
+  "added": [
+   "Patch notes in your language"
+  ],
+  "changed": [
+   "Devices and Settings make use of wide windows",
+   "Drag devices on the canvas without switching to Arrange"
+  ],
+  "fixed": [
+   "Closed dropdowns showed an upward arrow",
+   "Long lines in the patch notes were cut off"
+  ],
+  "i18n": {
+   "cs": {
+    "added": [
+     "Poznámky k vydání ve vašem jazyce"
+    ],
+    "changed": [
+     "Zařízení a Nastavení využijí široká okna",
+     "Zařízení na plátně přetáhnete bez přepnutí na Uspořádat"
+    ],
+    "fixed": [
+     "Zavřené rozbalovací seznamy ukazovaly šipku nahoru",
+     "Dlouhé řádky v poznámkách k vydání byly oříznuté"
+    ]
+   },
+   "de": {
+    "added": [
+     "Versionshinweise in deiner Sprache"
+    ],
+    "changed": [
+     "Geräte und Einstellungen nutzen breite Fenster",
+     "Geräte auf der Leinwand ziehen, ohne zu Anordnen zu wechseln"
+    ],
+    "fixed": [
+     "Geschlossene Auswahllisten zeigten einen Pfeil nach oben",
+     "Lange Zeilen in den Versionshinweisen wurden abgeschnitten"
+    ]
+   },
+   "es": {
+    "added": [
+     "Notas de la versión en tu idioma"
+    ],
+    "changed": [
+     "Dispositivos y Ajustes aprovechan las ventanas anchas",
+     "Arrastra dispositivos en el lienzo sin cambiar a Organizar"
+    ],
+    "fixed": [
+     "Las listas desplegables cerradas mostraban una flecha hacia arriba",
+     "Las líneas largas de las notas de la versión se cortaban"
+    ]
+   },
+   "fr": {
+    "added": [
+     "Notes de version dans votre langue"
+    ],
+    "changed": [
+     "Appareils et Paramètres profitent des fenêtres larges",
+     "Faites glisser les appareils sur le canevas sans passer en mode Disposer"
+    ],
+    "fixed": [
+     "Les listes déroulantes fermées affichaient une flèche vers le haut",
+     "Les longues lignes des notes de version étaient coupées"
+    ]
+   },
+   "it": {
+    "added": [
+     "Note di rilascio nella tua lingua"
+    ],
+    "changed": [
+     "Dispositivi e Impostazioni sfruttano le finestre larghe",
+     "Trascina i dispositivi sulla tela senza passare a Disponi"
+    ],
+    "fixed": [
+     "I menu a discesa chiusi mostravano una freccia verso l'alto",
+     "Le righe lunghe nelle note di rilascio venivano tagliate"
+    ]
+   },
+   "ja": {
+    "added": [
+     "リリースノートがあなたの言語で表示"
+    ],
+    "changed": [
+     "デバイスと設定が広いウィンドウを活用",
+     "配置モードに切り替えずにキャンバス上のデバイスをドラッグ"
+    ],
+    "fixed": [
+     "閉じたドロップダウンに上向きの矢印が表示されていた",
+     "リリースノートの長い行が途中で切れていた"
+    ]
+   },
+   "ko": {
+    "added": [
+     "사용자 언어로 된 패치 노트"
+    ],
+    "changed": [
+     "장치와 설정이 넓은 창을 활용",
+     "배치 모드로 바꾸지 않고 캔버스에서 장치를 드래그"
+    ],
+    "fixed": [
+     "닫힌 드롭다운에 위쪽 화살표가 표시됨",
+     "패치 노트의 긴 줄이 잘림"
+    ]
+   },
+   "nl": {
+    "added": [
+     "Releaseopmerkingen in je eigen taal"
+    ],
+    "changed": [
+     "Apparaten en Instellingen benutten brede vensters",
+     "Sleep apparaten op het canvas zonder naar Schikken te wisselen"
+    ],
+    "fixed": [
+     "Gesloten keuzelijsten toonden een pijl omhoog",
+     "Lange regels in de releaseopmerkingen werden afgekapt"
+    ]
+   },
+   "pl": {
+    "added": [
+     "Informacje o wydaniu w Twoim języku"
+    ],
+    "changed": [
+     "Urządzenia i Ustawienia wykorzystują szerokie okna",
+     "Przeciągaj urządzenia na płótnie bez przełączania na Rozmieść"
+    ],
+    "fixed": [
+     "Zamknięte listy rozwijane pokazywały strzałkę w górę",
+     "Długie wiersze w informacjach o wydaniu były ucinane"
+    ]
+   },
+   "pt-PT": {
+    "added": [
+     "Notas da versão no seu idioma"
+    ],
+    "changed": [
+     "Dispositivos e Definições aproveitam janelas largas",
+     "Arraste dispositivos na tela sem mudar para Organizar"
+    ],
+    "fixed": [
+     "As listas pendentes fechadas mostravam uma seta para cima",
+     "As linhas longas das notas da versão ficavam cortadas"
+    ]
+   },
+   "ru": {
+    "added": [
+     "Список изменений на вашем языке"
+    ],
+    "changed": [
+     "Устройства и Настройки используют широкие окна",
+     "Перетаскивайте устройства на холсте без переключения в режим Расстановка"
+    ],
+    "fixed": [
+     "Закрытые выпадающие списки показывали стрелку вверх",
+     "Длинные строки в списке изменений обрезались"
+    ]
+   },
+   "tr": {
+    "added": [
+     "Sürüm notları kendi dilinizde"
+    ],
+    "changed": [
+     "Cihazlar ve Ayarlar geniş pencereleri kullanır",
+     "Yerleştir moduna geçmeden tuvaldeki cihazları sürükleyin"
+    ],
+    "fixed": [
+     "Kapalı açılır listeler yukarı ok gösteriyordu",
+     "Sürüm notlarındaki uzun satırlar kesiliyordu"
+    ]
+   },
+   "uk": {
+    "added": [
+     "Список змін вашою мовою"
+    ],
+    "changed": [
+     "Пристрої та Налаштування використовують широкі вікна",
+     "Перетягуйте пристрої на полотні без перемикання в режим Розстановка"
+    ],
+    "fixed": [
+     "Закриті випадні списки показували стрілку вгору",
+     "Довгі рядки у списку змін обрізалися"
+    ]
+   },
+   "zh-Hans": {
+    "added": [
+     "以你的语言显示更新说明"
+    ],
+    "changed": [
+     "设备和设置页面充分利用宽窗口",
+     "无需切换到排列模式即可在画布上拖动设备"
+    ],
+    "fixed": [
+     "关闭的下拉列表显示向上箭头",
+     "更新说明中的长行被截断"
+    ]
+   },
+   "zh-Hant": {
+    "added": [
+     "以你的語言顯示更新說明"
+    ],
+    "changed": [
+     "裝置和設定頁面善用寬視窗",
+     "無需切換到排列模式即可在畫布上拖曳裝置"
+    ],
+    "fixed": [
+     "關閉的下拉選單顯示向上箭頭",
+     "更新說明中的長行被截斷"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.23.0",
   "date": "2026-11-29",
   "added": [

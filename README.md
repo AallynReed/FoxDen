@@ -112,7 +112,7 @@ OpenRGB can optionally drive anything else through its server.
 - Closes conflicting software such as SignalRGB, G HUB and iCUE, unless you keep it running
 - Send device info from any device, and anonymous feedback with a picture or video, both from
   inside the app
-- In 16 languages, following the Windows display language: English, Portuguese (Portugal), Spanish,
+- In 16 languages, patch notes included, following the Windows display language: English, Portuguese (Portugal), Spanish,
   German, French, Russian, Simplified and Traditional Chinese, Polish, Turkish, Japanese, Korean,
   Italian, Ukrainian, Dutch and Czech
 - Starts with Windows and updates itself
