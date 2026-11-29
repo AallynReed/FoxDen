@@ -55,6 +55,8 @@ pub struct Inputs {
     /// Temperatures in °C by sensor id.
     pub temperatures: BTreeMap<String, f32>,
     pub batteries: Batteries,
+    /// Local wall-clock hour, 0..24.
+    pub hour: f32,
 }
 
 /// One connected device's battery.

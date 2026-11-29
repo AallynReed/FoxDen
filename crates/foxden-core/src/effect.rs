@@ -111,10 +111,79 @@ pub enum Effect {
     Fireflies(Particles),
     Meteors(Particles),
     Bubbles(Particles),
+    Clouds {
+        first: Color,
+        second: Color,
+        rainbow: bool,
+        scale: f32,
+        speed: f32,
+    },
+    Aurora {
+        first: Color,
+        second: Color,
+        speed: f32,
+        scale: f32,
+    },
+    LavaLamp {
+        first: Color,
+        second: Color,
+        speed: f32,
+        size: f32,
+    },
+    Starfield {
+        color: Color,
+        background: Color,
+        density: f32,
+        speed: f32,
+    },
+    Matrix {
+        color: Color,
+        background: Color,
+        speed: f32,
+        length: f32,
+    },
+    Marquee {
+        text: String,
+        color: Color,
+        background: Color,
+        speed: f32,
+    },
+    Checker {
+        first: Color,
+        second: Color,
+        mode: Pattern,
+        size: f32,
+        angle: f32,
+        speed: f32,
+    },
+    Spiral {
+        first: Color,
+        second: Color,
+        rainbow: bool,
+        arms: f32,
+        twist: f32,
+        speed: f32,
+    },
+    Heartbeat {
+        color: Color,
+        background: Color,
+        bpm: f32,
+    },
+    Strobe {
+        mode: Flash,
+        first: Color,
+        second: Color,
+        rate: f32,
+    },
+    Daylight {
+        /// Run through a day every `cycle_minutes` instead of following the clock.
+        demo: bool,
+        cycle_minutes: f32,
+    },
     /// An effect written in the effect language, by its saved name.
     Custom {
         name: String,
-        #[serde(default)]
+        #[serde(flatten)]
         params: serde_json::Map<String, serde_json::Value>,
     },
 }
@@ -139,6 +208,27 @@ pub struct Particles {
     #[serde(default)]
     pub settle: bool,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pattern {
+    #[default]
+    Checker,
+    Stripes,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Flash {
+    /// The halves take turns in their own colour.
+    #[default]
+    Police,
+    /// The whole canvas flashes white.
+    Strobe,
+}
+
+/// The longest marquee text.
+pub const MARQUEE_MAX: usize = 32;
 
 /// A colour shown at a point: °C for Temperature, percent for Battery.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -192,6 +282,10 @@ pub enum Control {
         unit: &'static str,
         max: f32,
     },
+    /// A line of text up to `max` characters.
+    Text {
+        max: usize,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -219,6 +313,9 @@ const GREEN: Color = Color(0, 200, 80);
 const RED: Color = Color(255, 0, 0);
 const YELLOW: Color = Color(255, 210, 0);
 const BLUE: Color = Color(0, 120, 255);
+const TEAL: Color = Color(0, 200, 170);
+const AURORA: Color = Color(40, 255, 120);
+const NIGHT: Color = Color(0, 4, 14);
 
 pub(crate) fn range(
     name: &'static str,
@@ -247,6 +344,16 @@ pub(crate) fn toggle(name: &'static str, label: &'static str) -> ParamInfo {
         name: name.into(),
         label: label.into(),
         control: Control::Toggle,
+    }
+}
+
+pub(crate) fn choice(name: &'static str, label: &'static str, options: &[&'static str]) -> ParamInfo {
+    ParamInfo {
+        name: name.into(),
+        label: label.into(),
+        control: Control::Choice {
+            options: options.iter().map(|&o| Text::from(o)).collect(),
+        },
     }
 }
 
@@ -292,6 +399,105 @@ fn noise(x: f32, y: f32) -> f32 {
     mix(row(yi), row(yi.wrapping_add(1)), fy)
 }
 
+/// Three octaves of value noise, about 0..1.
+fn fbm(x: f32, y: f32) -> f32 {
+    0.5 * noise(x, y) + 0.3 * noise(x * 2.1 + 5.2, y * 2.1 + 1.3) + 0.2 * noise(x * 4.3 + 9.1, y * 4.3 + 3.7)
+}
+
+/// A 3x5 glyph, rows top to bottom, three bits each with the left column highest.
+fn glyph(c: char) -> u16 {
+    let g = |r: [u16; 5]| r[0] << 12 | r[1] << 9 | r[2] << 6 | r[3] << 3 | r[4];
+    match c.to_ascii_uppercase() {
+        'A' => g([0b010, 0b101, 0b111, 0b101, 0b101]),
+        'B' => g([0b110, 0b101, 0b110, 0b101, 0b110]),
+        'C' => g([0b011, 0b100, 0b100, 0b100, 0b011]),
+        'D' => g([0b110, 0b101, 0b101, 0b101, 0b110]),
+        'E' => g([0b111, 0b100, 0b110, 0b100, 0b111]),
+        'F' => g([0b111, 0b100, 0b110, 0b100, 0b100]),
+        'G' => g([0b011, 0b100, 0b101, 0b101, 0b011]),
+        'H' => g([0b101, 0b101, 0b111, 0b101, 0b101]),
+        'I' => g([0b111, 0b010, 0b010, 0b010, 0b111]),
+        'J' => g([0b001, 0b001, 0b001, 0b101, 0b010]),
+        'K' => g([0b101, 0b101, 0b110, 0b101, 0b101]),
+        'L' => g([0b100, 0b100, 0b100, 0b100, 0b111]),
+        'M' => g([0b101, 0b111, 0b111, 0b101, 0b101]),
+        'N' => g([0b110, 0b101, 0b101, 0b101, 0b101]),
+        'O' => g([0b010, 0b101, 0b101, 0b101, 0b010]),
+        'P' => g([0b110, 0b101, 0b110, 0b100, 0b100]),
+        'Q' => g([0b010, 0b101, 0b101, 0b110, 0b011]),
+        'R' => g([0b110, 0b101, 0b110, 0b101, 0b101]),
+        'S' => g([0b011, 0b100, 0b010, 0b001, 0b110]),
+        'T' => g([0b111, 0b010, 0b010, 0b010, 0b010]),
+        'U' => g([0b101, 0b101, 0b101, 0b101, 0b111]),
+        'V' => g([0b101, 0b101, 0b101, 0b101, 0b010]),
+        'W' => g([0b101, 0b101, 0b111, 0b111, 0b101]),
+        'X' => g([0b101, 0b101, 0b010, 0b101, 0b101]),
+        'Y' => g([0b101, 0b101, 0b010, 0b010, 0b010]),
+        'Z' => g([0b111, 0b001, 0b010, 0b100, 0b111]),
+        '0' => g([0b111, 0b101, 0b101, 0b101, 0b111]),
+        '1' => g([0b010, 0b110, 0b010, 0b010, 0b111]),
+        '2' => g([0b110, 0b001, 0b010, 0b100, 0b111]),
+        '3' => g([0b110, 0b001, 0b010, 0b001, 0b110]),
+        '4' => g([0b101, 0b101, 0b111, 0b001, 0b001]),
+        '5' => g([0b111, 0b100, 0b110, 0b001, 0b110]),
+        '6' => g([0b011, 0b100, 0b111, 0b101, 0b111]),
+        '7' => g([0b111, 0b001, 0b010, 0b010, 0b010]),
+        '8' => g([0b111, 0b101, 0b111, 0b101, 0b111]),
+        '9' => g([0b111, 0b101, 0b111, 0b001, 0b110]),
+        '.' => g([0b000, 0b000, 0b000, 0b000, 0b010]),
+        ',' => g([0b000, 0b000, 0b000, 0b010, 0b100]),
+        '!' => g([0b010, 0b010, 0b010, 0b000, 0b010]),
+        '?' => g([0b110, 0b001, 0b010, 0b000, 0b010]),
+        '-' => g([0b000, 0b000, 0b111, 0b000, 0b000]),
+        '_' => g([0b000, 0b000, 0b000, 0b000, 0b111]),
+        ':' => g([0b000, 0b010, 0b000, 0b010, 0b000]),
+        '\'' => g([0b010, 0b010, 0b000, 0b000, 0b000]),
+        '"' => g([0b101, 0b101, 0b000, 0b000, 0b000]),
+        '/' => g([0b001, 0b001, 0b010, 0b100, 0b100]),
+        '+' => g([0b000, 0b010, 0b111, 0b010, 0b000]),
+        '=' => g([0b000, 0b111, 0b000, 0b111, 0b000]),
+        '(' => g([0b001, 0b010, 0b010, 0b010, 0b001]),
+        ')' => g([0b100, 0b010, 0b010, 0b010, 0b100]),
+        '<' => g([0b001, 0b010, 0b100, 0b010, 0b001]),
+        '>' => g([0b100, 0b010, 0b001, 0b010, 0b100]),
+        '#' => g([0b101, 0b111, 0b101, 0b111, 0b101]),
+        '%' => g([0b101, 0b001, 0b010, 0b100, 0b101]),
+        '*' => g([0b101, 0b010, 0b101, 0b000, 0b000]),
+        _ => 0,
+    }
+}
+
+/// Sky colours through the day: hour, top of the canvas, horizon.
+const SKY: [(f32, Color, Color); 11] = [
+    (0.0, Color(2, 4, 22), Color(6, 10, 40)),
+    (4.5, Color(4, 6, 30), Color(14, 12, 46)),
+    (5.5, Color(30, 20, 80), Color(120, 50, 70)),
+    (6.5, Color(90, 90, 170), Color(255, 110, 40)),
+    (8.0, Color(110, 170, 255), Color(255, 200, 140)),
+    (12.0, Color(90, 170, 255), Color(200, 230, 255)),
+    (16.5, Color(100, 170, 255), Color(255, 220, 170)),
+    (18.5, Color(90, 80, 170), Color(255, 110, 30)),
+    (19.5, Color(40, 20, 80), Color(150, 40, 70)),
+    (21.0, Color(4, 6, 30), Color(12, 12, 44)),
+    (24.0, Color(2, 4, 22), Color(6, 10, 40)),
+];
+
+/// The sky at `hour` and height `y`.
+fn sky(hour: f32, y: f32) -> Color {
+    let h = if hour.is_finite() { hour.rem_euclid(24.0) } else { 0.0 };
+    let i = SKY.iter().rposition(|s| s.0 <= h).unwrap_or(0).min(SKY.len() - 2);
+    let (a, b) = (SKY[i], SKY[i + 1]);
+    let k = smooth(((h - a.0) / (b.0 - a.0)).clamp(0.0, 1.0));
+    let y = if y.is_finite() { y.clamp(0.0, 1.0) } else { 0.5 };
+    a.1.lerp(b.1, k).lerp(a.2.lerp(b.2, k), y)
+}
+
+/// Lub-dub: a strong beat then a softer one, at phase 0..1 of a beat.
+fn heartbeat(p: f32) -> f32 {
+    let bump = |at: f32, w: f32| (-((p - at) / w).powi(2)).exp();
+    (bump(0.06, 0.04) + 0.7 * bump(0.28, 0.045)).min(1.0)
+}
+
 /// Black through red and yellow to white.
 fn heat_color(heat: f32) -> Color {
     let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0) as u8;
@@ -317,6 +523,25 @@ impl Effect {
         let sensitivity = || range("sensitivity", "Sensitivity", 0.2, 5.0, 0.05);
         let main = || color("color", "Colour");
         let background = || color("background", "Background");
+        let background_named = |name: &'static str| color(name, "Background");
+        let first = || color("first", "First colour");
+        let second = || color("second", "Second colour");
+        let particles = || {
+            vec![
+                choice("colors", "Colours", &["single", "random", "fade_to_second"]),
+                main(),
+                second(),
+                background(),
+                range("density", "Density", 0.0, 1.0, 0.05),
+                range("min_speed", "Minimum speed", 0.0, 3.0, 0.01),
+                range("max_speed", "Maximum speed", 0.0, 3.0, 0.01),
+                range("size", "Size", 0.005, 0.2, 0.005),
+                range("drift", "Wind", -1.0, 1.0, 0.05),
+                range("wobble", "Wobble", 0.0, 1.0, 0.05),
+                toggle("settle", "Settle at the bottom"),
+            ]
+        };
+        use crate::Colors::{FadeToSecond, Single};
         vec![
             EffectInfo {
                 label: "None".into(),
@@ -551,6 +776,275 @@ impl Effect {
                     color("charging_color", "Charging colour"),
                 ],
             },
+            EffectInfo {
+                label: "Snowfall".into(),
+                default: Effect::Snowfall(Particles {
+                    colors: Single,
+                    color: Color(240, 245, 255),
+                    second: CYAN,
+                    background: Color(0, 6, 24),
+                    density: 0.6,
+                    min_speed: 0.06,
+                    max_speed: 0.16,
+                    size: 0.02,
+                    drift: 0.05,
+                    wobble: 0.5,
+                    settle: true,
+                }),
+                params: particles(),
+            },
+            EffectInfo {
+                label: "Rain".into(),
+                default: Effect::Rain(Particles {
+                    colors: Single,
+                    color: Color(120, 170, 255),
+                    second: BLUE,
+                    background: Color(0, 2, 10),
+                    density: 0.7,
+                    min_speed: 0.9,
+                    max_speed: 1.5,
+                    size: 0.012,
+                    drift: 0.1,
+                    wobble: 0.0,
+                    settle: true,
+                }),
+                params: particles(),
+            },
+            EffectInfo {
+                label: "Embers".into(),
+                default: Effect::Embers(Particles {
+                    colors: FadeToSecond,
+                    color: Color(255, 150, 30),
+                    second: Color(200, 20, 0),
+                    background: Color::BLACK,
+                    density: 0.6,
+                    min_speed: 0.08,
+                    max_speed: 0.25,
+                    size: 0.02,
+                    drift: 0.0,
+                    wobble: 0.5,
+                    settle: false,
+                }),
+                params: particles(),
+            },
+            EffectInfo {
+                label: "Fireflies".into(),
+                default: Effect::Fireflies(Particles {
+                    colors: Single,
+                    color: Color(190, 255, 60),
+                    second: YELLOW,
+                    background: Color(0, 6, 2),
+                    density: 0.5,
+                    min_speed: 0.03,
+                    max_speed: 0.08,
+                    size: 0.03,
+                    drift: 0.0,
+                    wobble: 0.3,
+                    settle: false,
+                }),
+                params: particles(),
+            },
+            EffectInfo {
+                label: "Meteors".into(),
+                default: Effect::Meteors(Particles {
+                    colors: Single,
+                    color: Color(200, 220, 255),
+                    second: VIOLET,
+                    background: Color(0, 0, 8),
+                    density: 0.5,
+                    min_speed: 0.8,
+                    max_speed: 1.4,
+                    size: 0.012,
+                    drift: 0.5,
+                    wobble: 0.0,
+                    settle: false,
+                }),
+                params: particles(),
+            },
+            EffectInfo {
+                label: "Bubbles".into(),
+                default: Effect::Bubbles(Particles {
+                    colors: Single,
+                    color: CYAN,
+                    second: VIOLET,
+                    background: Color(0, 10, 30),
+                    density: 0.5,
+                    min_speed: 0.08,
+                    max_speed: 0.2,
+                    size: 0.05,
+                    drift: 0.0,
+                    wobble: 0.6,
+                    settle: false,
+                }),
+                params: particles(),
+            },
+            EffectInfo {
+                label: "Clouds".into(),
+                default: Effect::Clouds {
+                    first: Color(10, 30, 90),
+                    second: Color(200, 220, 255),
+                    rainbow: false,
+                    scale: 1.0,
+                    speed: 1.0,
+                },
+                params: vec![first(), second(), toggle("rainbow", "Rainbow"), scale(), speed()],
+            },
+            EffectInfo {
+                label: "Aurora".into(),
+                default: Effect::Aurora {
+                    first: AURORA,
+                    second: VIOLET,
+                    speed: 1.0,
+                    scale: 1.0,
+                },
+                params: vec![
+                    color("first", "Lower colour"),
+                    color("second", "Upper colour"),
+                    speed(),
+                    scale(),
+                ],
+            },
+            EffectInfo {
+                label: "Lava lamp".into(),
+                default: Effect::LavaLamp {
+                    first: ORANGE,
+                    second: Color(60, 0, 40),
+                    speed: 1.0,
+                    size: 0.18,
+                },
+                params: vec![
+                    color("first", "Blob colour"),
+                    background_named("second"),
+                    speed(),
+                    range("size", "Blob size", 0.05, 0.5, 0.01),
+                ],
+            },
+            EffectInfo {
+                label: "Starfield".into(),
+                default: Effect::Starfield {
+                    color: WHITE,
+                    background: Color(0, 2, 12),
+                    density: 0.25,
+                    speed: 1.0,
+                },
+                params: vec![
+                    main(),
+                    background(),
+                    range("density", "Density", 0.0, 1.0, 0.05),
+                    speed(),
+                ],
+            },
+            EffectInfo {
+                label: "Matrix rain".into(),
+                default: Effect::Matrix {
+                    color: Color(0, 255, 70),
+                    background: Color::BLACK,
+                    speed: 1.0,
+                    length: 0.4,
+                },
+                params: vec![
+                    main(),
+                    background(),
+                    speed(),
+                    range("length", "Tail length", 0.05, 1.0, 0.05),
+                ],
+            },
+            EffectInfo {
+                label: "Marquee".into(),
+                default: Effect::Marquee {
+                    text: "FOXDEN".into(),
+                    color: ORANGE,
+                    background: Color::BLACK,
+                    speed: 1.0,
+                },
+                params: vec![
+                    ParamInfo {
+                        name: "text".into(),
+                        label: "Text".into(),
+                        control: Control::Text { max: MARQUEE_MAX },
+                    },
+                    main(),
+                    background(),
+                    speed(),
+                ],
+            },
+            EffectInfo {
+                label: "Checker".into(),
+                default: Effect::Checker {
+                    first: ORANGE,
+                    second: Color::BLACK,
+                    mode: Pattern::Checker,
+                    size: 0.1,
+                    angle: 0.0,
+                    speed: 0.0,
+                },
+                params: vec![
+                    first(),
+                    second(),
+                    choice("mode", "Pattern", &["checker", "stripes"]),
+                    range("size", "Size", 0.02, 0.5, 0.01),
+                    angle(),
+                    speed(),
+                ],
+            },
+            EffectInfo {
+                label: "Spiral".into(),
+                default: Effect::Spiral {
+                    first: CYAN,
+                    second: VIOLET,
+                    rainbow: true,
+                    arms: 3.0,
+                    twist: 2.0,
+                    speed: 1.0,
+                },
+                params: vec![
+                    first(),
+                    second(),
+                    toggle("rainbow", "Rainbow"),
+                    range("arms", "Arms", 1.0, 8.0, 1.0),
+                    range("twist", "Twist", -8.0, 8.0, 0.1),
+                    speed(),
+                ],
+            },
+            EffectInfo {
+                label: "Heartbeat".into(),
+                default: Effect::Heartbeat {
+                    color: RED,
+                    background: Color(20, 0, 0),
+                    bpm: 70.0,
+                },
+                params: vec![
+                    main(),
+                    background(),
+                    range("bpm", "Beats per minute", 30.0, 200.0, 1.0),
+                ],
+            },
+            EffectInfo {
+                label: "Strobe".into(),
+                default: Effect::Strobe {
+                    mode: Flash::Police,
+                    first: RED,
+                    second: BLUE,
+                    rate: 1.5,
+                },
+                params: vec![
+                    choice("mode", "Mode", &["police", "strobe"]),
+                    first(),
+                    second(),
+                    range("rate", "Flashes per second", 0.2, 10.0, 0.1),
+                ],
+            },
+            EffectInfo {
+                label: "Daylight".into(),
+                default: Effect::Daylight {
+                    demo: false,
+                    cycle_minutes: 2.0,
+                },
+                params: vec![
+                    toggle("demo", "Run through a day"),
+                    range("cycle_minutes", "Minutes per day", 0.5, 60.0, 0.5),
+                ],
+            },
         ]
     }
 
@@ -634,6 +1128,208 @@ impl Effect {
                 None => stop_color(stops, f32::NAN),
             },
             Effect::None => Color::BLACK,
+            Effect::Clouds {
+                first,
+                second,
+                rainbow,
+                scale,
+                speed,
+            } => {
+                let tt = t * speed * 0.05;
+                let n = fbm(x * scale * 3.0 + tt, y * scale * 1.5 - tt * 0.6);
+                if rainbow {
+                    Color::hsv(n * 1.2 + t * speed * 0.02, 0.9, 1.0)
+                } else {
+                    first.lerp(second, smooth(((n - 0.5) * 2.2 + 0.5).clamp(0.0, 1.0)))
+                }
+            }
+            Effect::Aurora {
+                first,
+                second,
+                speed,
+                scale,
+            } => {
+                let tt = t * speed;
+                let sway = 0.08 * (y * 4.0 + tt * 0.3).sin() + 0.1 * (noise(y * 2.0 + tt * 0.1, x * 1.5) - 0.5);
+                let xs = (x + sway) * scale;
+                let curtain = smooth(((noise(xs * 7.0, tt * 0.12) - 0.35) / 0.5).clamp(0.0, 1.0));
+                let edge = 0.55 + 0.2 * noise(xs * 2.5, tt * 0.07 + 3.0);
+                let fall = if y > edge {
+                    1.0 - (y - edge) / 0.08
+                } else {
+                    1.0 - (edge - y) / 0.6
+                };
+                let rays = 0.6 + 0.4 * noise(xs * 25.0, tt * 0.4);
+                let up = ((edge - y) / 0.6).clamp(0.0, 1.0);
+                let c = if up < 0.5 {
+                    first.lerp(TEAL, up * 2.0)
+                } else {
+                    TEAL.lerp(second, up * 2.0 - 1.0)
+                };
+                NIGHT.lerp(c, curtain * fall.clamp(0.0, 1.0) * rays)
+            }
+            Effect::LavaLamp {
+                first,
+                second,
+                speed,
+                size,
+            } => {
+                const BLOBS: [(f32, f32, f32, f32); 6] = [
+                    (0.31, 0.0, 0.53, 1.7),
+                    (0.23, 2.1, 0.41, 0.4),
+                    (0.37, 4.2, 0.61, 3.1),
+                    (0.19, 1.3, 0.47, 5.0),
+                    (0.29, 3.6, 0.35, 2.4),
+                    (0.43, 5.5, 0.57, 4.4),
+                ];
+                let tt = t * speed * 0.2;
+                let mut field = 0.0;
+                for (i, &(fx, px, fy, py)) in BLOBS.iter().enumerate() {
+                    let bx = 0.5 + 0.4 * (tt * fx + px).sin();
+                    let by = 0.5 + 0.45 * (tt * fy + py).sin();
+                    let r = size * (0.7 + 0.3 * (tt * 0.5 + i as f32).sin());
+                    let (dx, dy) = ((x - bx) * 2.0, y - by);
+                    field += r * r / (dx * dx + dy * dy + 1e-4);
+                }
+                second.lerp(first, smooth(((field - 0.8) / 0.4).clamp(0.0, 1.0)))
+            }
+            Effect::Starfield {
+                color,
+                background,
+                density,
+                speed,
+            } => {
+                let (cx, cy) = ((x * 256.0).floor() as i32, (y * 256.0).floor() as i32);
+                if hash(cx, cy, 11) >= density {
+                    return background;
+                }
+                let rate = 0.3 + 1.7 * hash(cx, cy, 12);
+                let twinkle = 0.5 + 0.5 * (t * speed * rate * 2.0 + hash(cx, cy, 13) * TAU).sin();
+                background.lerp(color, (0.4 + 0.6 * hash(cx, cy, 14)) * twinkle.powi(3))
+            }
+            Effect::Matrix {
+                color,
+                background,
+                speed,
+                length,
+            } => {
+                let cx = (x * 64.0).floor() as i32;
+                let len = length.max(0.02) * (0.6 + 0.8 * hash(cx, 0, 23));
+                let period = 1.4 + len;
+                let phase = t * speed * (0.6 + 0.8 * hash(cx, 0, 21)) * 0.5 + hash(cx, 0, 22) * 8.0;
+                if hash(cx, (phase / period).floor() as i32, 24) < 0.3 {
+                    return background;
+                }
+                let d = phase.rem_euclid(period) - 0.2 - y;
+                if !(0.0..=len).contains(&d) {
+                    return background;
+                }
+                if d < 0.03 {
+                    return color.lerp(WHITE, 0.6);
+                }
+                let flicker = 0.75 + 0.25 * hash(cx, (y * 40.0).floor() as i32, (t * 6.0).floor() as i32);
+                background.lerp(color, (1.0 - d / len).powi(2) * flicker)
+            }
+            Effect::Marquee {
+                ref text,
+                color,
+                background,
+                speed,
+            } => {
+                let (top, height, px_w) = match inputs.keyboards.first() {
+                    Some(&([_, ky, kw, kh], full)) => (ky, kh, kw / if full { 22.0 } else { 18.0 }),
+                    None => (0.0, 1.0, 0.1),
+                };
+                let (px_w, px_h) = (px_w.max(1e-3), (height / 5.0).max(1e-3));
+                let row = ((y - top) / px_h).floor();
+                let n = text.chars().take(MARQUEE_MAX).count();
+                if !(0.0..5.0).contains(&row) || n == 0 {
+                    return background;
+                }
+                let view = (1.0 / px_w).ceil();
+                let col = (x / px_w + t * speed * 8.0).rem_euclid(n as f32 * 4.0 + view) - view;
+                if col.is_nan() || col < 0.0 {
+                    return background;
+                }
+                let col = col as usize;
+                let g = text.chars().nth(col / 4).map_or(0, glyph);
+                let lit = col % 4 < 3 && g >> ((4 - row as usize) * 3 + 2 - col % 4) & 1 == 1;
+                if lit { color } else { background }
+            }
+            Effect::Checker {
+                first,
+                second,
+                mode,
+                size,
+                angle,
+                speed,
+            } => {
+                let a = angle.to_radians();
+                let s = size.max(0.005);
+                let u = ((x * a.cos() + y * a.sin() - t * speed * 0.1) / s).floor();
+                let v = ((y * a.cos() - x * a.sin()) / s).floor();
+                let odd = match mode {
+                    Pattern::Checker => (u + v).rem_euclid(2.0) >= 1.0,
+                    Pattern::Stripes => u.rem_euclid(2.0) >= 1.0,
+                };
+                if odd { second } else { first }
+            }
+            Effect::Spiral {
+                first,
+                second,
+                rainbow,
+                arms,
+                twist,
+                speed,
+            } => {
+                let (dx, dy) = (x - 0.5, y - 0.5);
+                let (turn, r) = (dy.atan2(dx) / TAU, dx.hypot(dy));
+                let phase = turn * arms.round().max(1.0) + r * twist - t * speed * 0.2;
+                let k = smooth(0.5 + 0.5 * (phase * TAU).cos());
+                if rainbow {
+                    Color::hsv(r * 1.5 + turn - t * speed * 0.1, 1.0, 1.0).scale(k)
+                } else {
+                    second.lerp(first, k)
+                }
+            }
+            Effect::Heartbeat {
+                color,
+                background,
+                bpm,
+            } => {
+                let r = (x - 0.5).hypot(y - 0.5);
+                let p = (t * bpm.max(1.0) / 60.0 - r * 0.15).rem_euclid(1.0);
+                background.lerp(color, heartbeat(p))
+            }
+            Effect::Strobe {
+                mode,
+                first,
+                second,
+                rate,
+            } => {
+                let p = (t * rate).rem_euclid(1.0);
+                match mode {
+                    Flash::Strobe if p < 0.12 => WHITE,
+                    Flash::Strobe => Color::BLACK,
+                    Flash::Police => {
+                        let sub = (p * 2.0).fract();
+                        let on = sub < 0.18 || (0.3..0.48).contains(&sub);
+                        match (on, p < 0.5, x < 0.5) {
+                            (true, true, true) => first,
+                            (true, false, false) => second,
+                            _ => Color::BLACK,
+                        }
+                    }
+                }
+            }
+            Effect::Daylight { demo, cycle_minutes } => {
+                let hour = if demo {
+                    t / (cycle_minutes.max(0.1) * 60.0) * 24.0
+                } else {
+                    inputs.hour
+                };
+                sky(hour, y)
+            }
             Effect::Static { color } => color,
             Effect::Breathing { color, speed } => color.scale(0.5 - 0.5 * (t * speed * 2.0).cos()),
             Effect::Cycle { speed } => Color::hsv(t * speed * 0.1, 1.0, 1.0),
@@ -826,6 +1522,7 @@ mod tests {
                 },
             )]
             .into(),
+            hour: 0.0,
         }
     }
 
@@ -894,11 +1591,21 @@ mod tests {
                     }
                     Control::Color => assert_eq!(value.as_array().unwrap().len(), 3),
                     Control::Toggle => assert!(value.is_boolean()),
-                    Control::Choice { .. } => assert!(value.is_string()),
+                    Control::Choice { ref options } => {
+                        assert!(options.iter().any(|o| o == value.as_str().unwrap()), "{} {}", info.label, p.name);
+                        for o in options {
+                            let mut v = json.clone();
+                            v[p.name.as_ref()] = serde_json::json!(o);
+                            serde_json::from_value::<Effect>(v).unwrap();
+                        }
+                    }
                     Control::Keys | Control::KeyColours | Control::Stops { .. } => {
                         assert!(value.is_array())
                     }
                     Control::Sensor | Control::Battery => assert!(value.is_string()),
+                    Control::Text { max } => {
+                        assert!(value.as_str().unwrap().chars().count() <= max)
+                    }
                 }
             }
         }
@@ -907,7 +1614,7 @@ mod tests {
     #[test]
     fn catalog_labels_and_kinds_are_unique() {
         let catalog = Effect::catalog();
-        assert_eq!(catalog.len(), 19);
+        assert_eq!(catalog.len(), 36);
         for (i, a) in catalog.iter().enumerate() {
             for b in &catalog[i + 1..] {
                 assert_ne!(a.label, b.label);
@@ -959,6 +1666,23 @@ mod tests {
             "screen_ambience",
             "temperature",
             "battery",
+            "snowfall",
+            "rain",
+            "embers",
+            "fireflies",
+            "meteors",
+            "bubbles",
+            "clouds",
+            "aurora",
+            "lava_lamp",
+            "starfield",
+            "matrix",
+            "marquee",
+            "checker",
+            "spiral",
+            "heartbeat",
+            "strobe",
+            "daylight",
         ];
         assert_eq!(kinds, expected);
     }
@@ -1510,5 +2234,209 @@ mod tests {
             }
         );
         assert_eq!(serde_json::to_string(&e).unwrap(), json);
+    }
+
+    fn kind(e: &Effect) -> String {
+        serde_json::to_value(e).unwrap()["kind"].as_str().unwrap().to_string()
+    }
+
+    #[test]
+    fn new_effects_light_up_and_vary() {
+        let new = [
+            "clouds", "aurora", "lava_lamp", "starfield", "matrix", "marquee", "checker", "spiral",
+            "heartbeat", "strobe", "daylight",
+        ];
+        for info in Effect::catalog().iter().filter(|i| new.contains(&kind(&i.default).as_str())) {
+            let mut seen = Vec::new();
+            for ti in 0..12 {
+                for xi in 0..=16 {
+                    for yi in 0..=8 {
+                        let c = at(&info.default, xi as f32 / 16.0, yi as f32 / 8.0, ti as f32 * 0.43);
+                        if !seen.contains(&c) {
+                            seen.push(c);
+                        }
+                    }
+                }
+            }
+            assert!(seen.iter().any(|&c| light(c) > 40.0), "{} is dark", info.label);
+            assert!(seen.len() > 1, "{} never changes", info.label);
+        }
+    }
+
+    #[test]
+    fn particle_effects_fill_the_background_unless_a_layer() {
+        let d = crate::Device::grid("a", "A", crate::DeviceKind::Strip, [0.0, 0.0, 1.0, 1.0], 20, 10);
+        let leds = crate::Leds::build([(&d, &[][..])].into_iter());
+        let covered: Vec<usize> = (0..leds.len()).collect();
+        let inputs = Inputs::default();
+        for info in Effect::catalog().iter().filter(|i| i.default.particles().is_some()) {
+            let bg = info.default.particles().unwrap().1.background;
+            let mut scratch = crate::Scratch::default();
+            let mut out = Vec::new();
+            for layer in [false, true] {
+                let pass = crate::Pass { leds: &leds, covered: &covered, t: 0.0, dt: 0.0, inputs: &inputs };
+                info.default.draw(&mut scratch, &pass, layer, &mut out);
+                assert_eq!(out.len(), leds.len());
+                if !layer {
+                    assert!(out.iter().all(|o| o.1 == 1.0), "{}", info.label);
+                    assert!(out.iter().any(|o| o.0 != bg), "{}", info.label);
+                } else {
+                    assert!(out.iter().any(|o| o.1 < 1.0), "{}", info.label);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn particle_colours_load_from_every_mode() {
+        for mode in ["single", "random", "fade_to_second", "rainbow", "by_position"] {
+            let mut v = serde_json::to_value(&Effect::catalog()[19].default).unwrap();
+            v["colors"] = serde_json::json!(mode);
+            assert!(serde_json::from_value::<Effect>(v).unwrap().particles().is_some());
+        }
+    }
+
+    fn marquee(text: &str) -> Effect {
+        Effect::Marquee {
+            text: text.into(),
+            color: WHITE,
+            background: Color::BLACK,
+            speed: 1.0,
+        }
+    }
+
+    #[test]
+    fn marquee_draws_its_letters_and_scrolls() {
+        // Without a keyboard a font pixel is 0.1 wide and 0.2 tall; at t = 1.25 the text starts at x = 0.
+        let e = marquee("i");
+        assert_eq!(at(&e, 0.05, 0.1, 1.25), WHITE);
+        assert_eq!(at(&e, 0.25, 0.1, 1.25), WHITE);
+        assert_eq!(at(&e, 0.35, 0.1, 1.25), Color::BLACK);
+        assert_eq!(at(&e, 0.05, 0.3, 1.25), Color::BLACK);
+        assert_eq!(at(&e, 0.15, 0.3, 1.25), WHITE);
+        assert_eq!(at(&e, 0.15, 0.3, 0.0), Color::BLACK);
+        assert_eq!(at(&marquee("I"), 0.15, 0.3, 1.25), WHITE);
+        for text in ["", "\u{1F98A}\u{1F98A}", &"W".repeat(400)] {
+            for t in [0.0, 1.25, 1.0e7, f32::NAN] {
+                at(&marquee(text), 0.5, 0.5, t);
+            }
+        }
+        let board = Inputs {
+            keyboards: vec![([0.2, 0.5, 0.6, 0.3], false)],
+            ..Inputs::default()
+        };
+        let e = marquee("8888888888");
+        for i in 0..40 {
+            assert_eq!(e.sample(i as f32 / 40.0, 0.3, 2.0, &board), Color::BLACK);
+        }
+        assert!((0..40).any(|i| e.sample(i as f32 / 40.0, 0.55, 2.0, &board) == WHITE));
+    }
+
+    #[test]
+    fn daylight_follows_the_hour() {
+        let e = Effect::Daylight {
+            demo: false,
+            cycle_minutes: 2.0,
+        };
+        let sky = |hour: f32, y: f32| {
+            e.sample(0.5, y, 0.0, &Inputs {
+                hour,
+                ..Inputs::default()
+            })
+        };
+        assert!(light(sky(12.0, 0.2)) > light(sky(0.0, 0.2)) + 200.0);
+        assert!(light(sky(0.0, 0.5)) > 0.0);
+        assert!(sky(6.5, 0.95).0 > sky(6.5, 0.95).2);
+        assert_eq!(sky(24.0, 0.3), sky(0.0, 0.3));
+        sky(f32::NAN, f32::NAN);
+        let demo = Effect::Daylight {
+            demo: true,
+            cycle_minutes: 1.0,
+        };
+        // A minute is a day, so 30 s is noon.
+        assert!(light(at(&demo, 0.5, 0.2, 30.0)) > light(at(&demo, 0.5, 0.2, 0.0)) + 200.0);
+    }
+
+    #[test]
+    fn heartbeat_beats_twice_then_rests() {
+        let e = Effect::Heartbeat {
+            color: RED,
+            background: Color::BLACK,
+            bpm: 60.0,
+        };
+        let r = |t: f32| at(&e, 0.5, 0.5, t).0;
+        assert!(r(0.06) > 240 && r(0.28) > 160 && r(0.28) < r(0.06));
+        assert!(r(0.17) < 60 && r(0.7) < 5);
+        assert_eq!(r(1.06), r(0.06));
+    }
+
+    #[test]
+    fn police_lights_take_turns() {
+        let e = Effect::Strobe {
+            mode: Flash::Police,
+            first: RED,
+            second: BLUE,
+            rate: 1.0,
+        };
+        assert_eq!(at(&e, 0.2, 0.5, 0.05), RED);
+        assert_eq!(at(&e, 0.8, 0.5, 0.05), Color::BLACK);
+        assert_eq!(at(&e, 0.8, 0.5, 0.55), BLUE);
+        assert_eq!(at(&e, 0.2, 0.5, 0.55), Color::BLACK);
+        let strobe = Effect::Strobe {
+            mode: Flash::Strobe,
+            first: RED,
+            second: BLUE,
+            rate: 2.0,
+        };
+        assert_eq!(at(&strobe, 0.7, 0.2, 0.02), WHITE);
+        assert_eq!(at(&strobe, 0.7, 0.2, 0.3), Color::BLACK);
+    }
+
+    #[test]
+    fn checker_alternates_and_stripes_run_one_way() {
+        let (a, b) = (WHITE, Color::BLACK);
+        let checker = Effect::Checker {
+            first: a,
+            second: b,
+            mode: Pattern::Checker,
+            size: 0.1,
+            angle: 0.0,
+            speed: 0.0,
+        };
+        assert_eq!(at(&checker, 0.05, 0.05, 0.0), a);
+        assert_eq!(at(&checker, 0.15, 0.05, 0.0), b);
+        assert_eq!(at(&checker, 0.15, 0.15, 0.0), a);
+        let stripes = Effect::Checker {
+            first: a,
+            second: b,
+            mode: Pattern::Stripes,
+            size: 0.1,
+            angle: 0.0,
+            speed: 0.0,
+        };
+        assert_eq!(at(&stripes, 0.15, 0.05, 0.0), b);
+        assert_eq!(at(&stripes, 0.15, 0.95, 0.0), b);
+        assert_eq!(at(&stripes, 0.25, 0.5, 0.0), a);
+    }
+
+    #[test]
+    fn matrix_heads_lead_fading_green_tails() {
+        let e = Effect::Matrix {
+            color: Color(0, 255, 70),
+            background: Color::BLACK,
+            speed: 1.0,
+            length: 0.4,
+        };
+        let mut lit = 0;
+        for xi in 0..64 {
+            for yi in 0..40 {
+                let c = at(&e, (xi as f32 + 0.5) / 64.0, yi as f32 / 40.0, 3.0);
+                if c != Color::BLACK {
+                    lit += 1;
+                    assert!(c.1 >= c.0 && c.1 >= c.2, "{c:?}");
+                }
+            }
+        }
+        assert!((100..1800).contains(&lit), "{lit}");
     }
 }
