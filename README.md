@@ -70,8 +70,11 @@ OpenRGB can optionally drive anything else through its server.
 
 ## Features
 
-- Effects, including audio, screen and key-press reactive ones
-- Layers over the background with blend modes and opacity, dragged into order
+- Effects, including audio, screen and key-press reactive ones, and particles: snowfall, rain,
+  embers, fireflies, meteors and bubbles
+- Layers over the background with blend modes, opacity, masks and filters such as glow, trails and
+  hue shift, and settings driven by audio, sensors or other layers
+- Custom effects written in a small, sandboxed effect language, by you or an AI assistant
 - Key colours: paint any key or whole groups (WASD, arrows, F-keys, number pad) in your own colours,
   saved as key maps you can share with a short code
 - Layers that show only while a game or app is open or in front, for keybinds
@@ -119,7 +122,7 @@ lit per game, devices), profiles, key maps, macros, settings, fans and the whole
 including mic processing, and read temperatures, fan speeds, batteries and the log. An assistant
 can also measure your mic and tune it, but every recording asks you first, every time. It is off until you turn on "Let AI assistants control FoxDen" in
 Settings; "Copy setup" then copies the entry to paste into the app's MCP config. An assistant can
-Fan curves, macros and other risky changes wait until you press Apply in FoxDen's window.
+also write its own lighting effects. Fan curves, macros and other risky changes wait until you press Apply in FoxDen's window.
 
 ## Lightweight
 

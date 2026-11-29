@@ -1,5 +1,27 @@
 [
  {
+  "version": "0.22.0",
+  "date": "2026-11-29",
+  "added": [
+   "Particle effects: snowfall, rain, embers, fireflies, meteors and bubbles",
+   "Aurora, clouds, lava lamp, starfield, matrix, marquee, spiral, heartbeat, strobe, daylight and more",
+   "Layer filters such as glow, trails, hue shift and posterise, five new blend modes, masks, and settings driven by audio, sensors or other layers",
+   "Custom effects in a small effect language, which AI assistants can write and test",
+   "VB-CABLE comes with FoxDen, so the virtual microphone works without a separate download"
+  ],
+  "changed": [
+   "Dropdowns open over the page instead of pushing it down",
+   "Settings regrouped into fewer, tidier panels",
+   "Controls line up across Audio, Devices, Fans and Macros"
+  ],
+  "fixed": [
+   "Scrollbars sit beside the content and follow it",
+   "Memory lighting comes back by itself when the RAM stops answering",
+   "A device that is unplugged or switches between cable and wireless is no longer reported as failing",
+   "The G502's stored macros are read reliably"
+  ]
+ },
+ {
   "version": "0.21.2",
   "date": "2026-11-27",
   "added": [
