@@ -1,5 +1,31 @@
 [
  {
+  "version": "0.23.0",
+  "date": "2026-11-29",
+  "added": [
+   "A device list in Lighting that shows whether each device follows the background, has its own effect, runs its hardware effect or is off, with an inspector to change it",
+   "Untick a layer on one device without changing it anywhere else",
+   "Hovering a layer outlines the devices it draws on, and clicking devices adds them to a layer on chosen devices",
+   "Drag apps onto mixer channels; the apps row lists only apps on no channel",
+   "Settings search and an index of sections",
+   "Ctrl+1 to Ctrl+6 switch tabs, and every tab, switch and button can be reached with the keyboard"
+  ],
+  "changed": [
+   "Labelled tabs; lighting profiles moved into the Lighting tab bar and the Profiles tab is gone",
+   "Lighting has three columns: layers and devices, the canvas with Select and Arrange modes, and the inspector",
+   "Effects are grouped into Simple, Moving, Particles, Live and Custom",
+   "Settings is one aligned column, and the hardware sources share one section",
+   "The mic chain sits on the mic strip with a switch per block, and Auto-tune asks before every recording",
+   "Fans and Macros show a list beside the editor; fan curves keep their Apply bar on the editor",
+   "Devices keeps the hardware settings; brightness, position and own effects are in Lighting",
+   "Larger switches and a visible keyboard focus ring; orange now marks only selection, the main action and live state"
+  ],
+  "fixed": [
+   "Number fields no longer show values like 0.1000 cut off",
+   "Deleting a profile or macro asks Yes or No in place instead of relabelling the button"
+  ]
+ },
+ {
   "version": "0.22.0",
   "date": "2026-11-29",
   "added": [

@@ -75,6 +75,8 @@ OpenRGB can optionally drive anything else through its server.
 - Layers over the background with blend modes, opacity, masks and filters such as glow, trails and
   hue shift, and settings driven by audio, sensors or other layers
 - Custom effects written in a small, sandboxed effect language, by you or an AI assistant
+- Each device follows the shared background, runs its own effect or its hardware effect, or is off,
+  and any layer can be turned off on a single device
 - Key colours: paint any key or whole groups (WASD, arrows, F-keys, number pad) in your own colours,
   saved as key maps you can share with a short code
 - Layers that show only while a game or app is open or in front, for keybinds
