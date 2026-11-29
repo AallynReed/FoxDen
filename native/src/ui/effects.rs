@@ -1218,8 +1218,9 @@ fn render_base(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
         .cloned()
         .collect();
     let mut options = vec![GroupOption { label: tr(app, "All devices").into(), header: false }];
-    for d in &devices {
-        let name = d["name"].as_str().unwrap_or_default();
+    let names: Vec<&str> = devices.iter().map(|d| d["name"].as_str().unwrap_or_default()).collect();
+    for (i, d) in devices.iter().enumerate() {
+        let name = numbered(&names, i);
         let label = if has_own(d["id"].as_str().unwrap_or("")) { tr(app, &format!("{name} (own)")) } else { name.to_string() };
         options.push(GroupOption { label: label.into(), header: false });
     }
@@ -2251,4 +2252,26 @@ fn step(app: &AppHandle, by: i32) {
             redraw(&a);
         }
     });
+}
+
+/// The name at `i`, with " 1", " 2" and so on when other entries share it.
+fn numbered(names: &[&str], i: usize) -> String {
+    let same: Vec<usize> = (0..names.len()).filter(|&j| names[j] == names[i]).collect();
+    if same.len() < 2 {
+        return names[i].to_string();
+    }
+    format!("{} {}", names[i], same.iter().position(|&j| j == i).unwrap_or(0) + 1)
+}
+
+#[cfg(test)]
+mod numbered_tests {
+    use super::numbered;
+
+    #[test]
+    fn numbers_only_repeats() {
+        let names = ["RAM", "Mouse", "RAM"];
+        assert_eq!(numbered(&names, 0), "RAM 1");
+        assert_eq!(numbered(&names, 1), "Mouse");
+        assert_eq!(numbered(&names, 2), "RAM 2");
+    }
 }

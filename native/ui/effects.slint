@@ -1,4 +1,4 @@
-import { Theme, I18n, Cut, Heading, Hint, Button, Slider, Toggle, Scroll } from "widgets.slint";
+import { Theme, I18n, Cut, Heading, Hint, Button, Slider, Toggle, Scroll, Drop } from "widgets.slint";
 
 export struct LayerRow {
     name: string,
@@ -360,118 +360,15 @@ component Box inherits Rectangle {
 }
 
 // A drop-down list whose options may include group headings.
-component GroupSelect inherits VerticalLayout {
+component GroupSelect inherits Drop {
     in property <[GroupOption]> options;
-    in property <int> index;
-    in property <string> label;
-    in property <bool> steps: true;
     callback selected(int);
-    property <bool> open;
-    property <int> hi;
     min-width: 144px;
-    accessible-role: combobox;
-    accessible-label: label;
-    accessible-value: options[index].label;
-    accessible-expandable: true;
-    accessible-expanded: open;
-    accessible-action-expand => { open = !open; hi = index; }
-    forward-focus: fs;
-    function next(from: int, by: int) -> int {
-        if from + by < 0 || from + by >= options.length { return from; }
-        if !options[from + by].header { return from + by; }
-        if from + 2 * by < 0 || from + 2 * by >= options.length { return from; }
-        from + 2 * by
-    }
-    Rectangle {
-        height: 32px;
-        background: ta.has-hover ? Theme.hover : Theme.raised;
-        border-width: 1px;
-        border-color: fs.has-focus || root.open ? Theme.accent : Theme.stroke;
-        Text {
-            x: 8px;
-            width: parent.width - 28px;
-            height: parent.height;
-            text: root.options[root.index].label;
-            color: Theme.text;
-            vertical-alignment: center;
-            overflow: elide;
-        }
-        Path {
-            x: parent.width - 20px;
-            y: (parent.height - 8px) / 2;
-            width: 10px;
-            height: 8px;
-            viewbox-width: 10;
-            viewbox-height: 8;
-            commands: root.open ? "M 1 6 L 5 2 L 9 6" : "M 1 2 L 5 6 L 9 2";
-            stroke: Theme.muted;
-            stroke-width: 1.5px;
-        }
-        fs := FocusScope {
-            key-pressed(e) => {
-                if root.open {
-                    if e.text == Key.DownArrow { root.hi = root.next(root.hi, 1); return accept; }
-                    if e.text == Key.UpArrow { root.hi = root.next(root.hi, -1); return accept; }
-                    if e.text == " " || e.text == Key.Return {
-                        root.open = false;
-                        if !root.options[root.hi].header { root.selected(root.hi); }
-                        return accept;
-                    }
-                    if e.text == Key.Escape { root.open = false; return accept; }
-                    return reject;
-                }
-                if e.text == Key.DownArrow && root.steps && root.next(root.index, 1) != root.index { root.selected(root.next(root.index, 1)); return accept; }
-                if e.text == Key.UpArrow && root.steps && root.next(root.index, -1) != root.index { root.selected(root.next(root.index, -1)); return accept; }
-                if e.text == " " || e.text == Key.Return || (!root.steps && e.text == Key.DownArrow) {
-                    root.open = true;
-                    root.hi = root.next(root.index, root.options[root.index].header || !root.steps ? 1 : 0);
-                    return accept;
-                }
-                reject
-            }
-        }
-        ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { fs.focus(); root.open = !root.open; root.hi = root.index; }
-        }
-    }
-    if root.open: Rectangle {
-        background: Theme.raised;
-        border-width: 1px;
-        border-color: Theme.stroke;
-        VerticalLayout {
-            padding: 1px;
-            for option[i] in root.options: Rectangle {
-                height: option.header ? 24px : 28px;
-                background: !option.header && (item.has-hover || i == root.hi) ? Theme.hover : transparent;
-                accessible-role: list-item;
-                accessible-label: option.label;
-                accessible-item-selectable: !option.header;
-                accessible-item-selected: i == root.index;
-                Rectangle {
-                    x: 0;
-                    width: 3px;
-                    background: i == root.index && !option.header ? Theme.accent : transparent;
-                }
-                Text {
-                    x: option.header ? 8px : 17px;
-                    width: parent.width - 20px;
-                    height: parent.height;
-                    text: option.label;
-                    color: option.header ? Theme.muted : i == root.index ? Theme.text : Theme.muted;
-                    font-size: option.header ? 12px : 14px;
-                    font-weight: option.header ? 600 : 400;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-                item := TouchArea {
-                    enabled: !option.header;
-                    mouse-cursor: pointer;
-                    clicked => { root.open = false; root.selected(i); }
-                }
-            }
-        }
-    }
+    count: self.options.length;
+    value: self.options[self.index].label;
+    text-of(i) => { root.options[i].label }
+    header-of(i) => { root.options[i].header }
+    pick(i) => { root.selected(i); }
 }
 
 // A labelled row: the label takes the room, the control sits on the right.

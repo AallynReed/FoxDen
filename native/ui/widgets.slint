@@ -235,34 +235,131 @@ export component Toggle inherits Rectangle {
     }
 }
 
-export component Select inherits VerticalLayout {
-    in property <[string]> options;
+export component Scroll inherits Rectangle {
+    in-out property <length> content-height <=> f.content-height;
+    in-out property <length> content-y <=> f.content-y;
+    out property <length> view-width: f.width;
+    private property <length> span: max(0px, root.content-height - root.height);
+    private property <length> thumb-h: root.span > 0 ? max(24px, root.height * root.height / max(1px, root.content-height)) : root.height;
+    private property <length> thumb-y: root.span > 0 ? -root.content-y / root.span * (root.height - root.thumb-h) : 0;
+    function to(y: length) { f.content-y = clamp(y, -root.span, 0px); }
+    changed span => { root.to(f.content-y); }
+    f := Flickable {
+        x: 0;
+        y: 0;
+        width: max(0px, root.width - 8px);
+        height: root.height;
+        interactive: false;
+        @children
+    }
+    if root.span > 0: Rectangle {
+        x: root.width - 6px;
+        width: 4px;
+        height: root.height;
+        background: Theme.line;
+        Rectangle {
+            y: root.thumb-y;
+            height: root.thumb-h;
+            background: grab.pressed || grab.has-hover ? Theme.muted : Theme.stroke;
+        }
+    }
+    grab := TouchArea {
+        x: root.width - 8px;
+        width: 8px;
+        enabled: root.span > 0;
+        property <length> start;
+        property <bool> drag;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                if self.mouse-y >= root.thumb-y && self.mouse-y <= root.thumb-y + root.thumb-h {
+                    self.drag = true;
+                    self.start = f.content-y;
+                } else {
+                    self.drag = false;
+                    root.to(f.content-y + (self.mouse-y < root.thumb-y ? root.height : -root.height));
+                }
+            }
+        }
+        moved => {
+            if self.pressed && self.drag {
+                root.to(self.start - (self.mouse-y - self.pressed-y) * root.span / max(1px, root.height - root.thumb-h));
+            }
+        }
+        scroll-event(e) => {
+            root.to(f.content-y + e.delta-y);
+            accept
+        }
+    }
+}
+
+export global Screen {
+    in-out property <length> width: 1180px;
+    in-out property <length> height: 720px;
+}
+
+// A drop-down field whose list opens as an overlay. Callers feed the rows through the pure callbacks.
+export component Drop inherits VerticalLayout {
+    in property <int> count;
     in property <int> index;
+    in property <string> value;
     in property <string> label;
     in property <bool> enabled: true;
-    accessible-enabled: enabled;
-    callback selected(int);
-    property <bool> open;
-    min-width: 144px;
+    in property <bool> steps: true;
+    in property <bool> dashed;
+    in property <length> h: 32px;
+    in property <length> font: 14px;
+    pure callback text-of(int) -> string;
+    pure callback header-of(int) -> bool;
+    pure callback off-of(int) -> bool;
+    callback pick(int);
+    property <bool> open: popup.is-open;
+    property <bool> just-closed;
+    property <length> rh: root.h - 4px;
+    property <length> want: min(8, max(1, root.count)) * root.rh + 2px;
+    property <length> below: Screen.height - field.absolute-position.y - root.h - 8px;
+    property <length> above-room: field.absolute-position.y - 8px;
+    property <bool> above: root.below < root.want && root.above-room > root.below;
+    property <length> ph: min(root.want, max(root.rh + 2px, root.above ? root.above-room : root.below));
+    changed open => { if !open { just-closed = true; } }
+    min-width: 60px;
     accessible-role: combobox;
     accessible-label: label;
-    accessible-value: options[index];
+    accessible-value: value;
+    accessible-enabled: enabled;
     accessible-expandable: true;
     accessible-expanded: open;
-    accessible-action-expand => { open = !open; }
+    accessible-action-expand => { show(); }
     forward-focus: fs;
-    Rectangle {
+    pure function ok(i: int) -> bool {
+        i >= 0 && i < count && !header-of(i) && !off-of(i)
+    }
+    pure function next(from: int, by: int) -> int {
+        if ok(from + by) { return from + by; }
+        if ok(from + 2 * by) { return from + 2 * by; }
+        if ok(from + 3 * by) { return from + 3 * by; }
+        from
+    }
+    function show() {
+        if enabled && count > 0 { popup.show(); }
+    }
+    Timer {
+        interval: 200ms;
+        running: root.just-closed;
+        triggered => { root.just-closed = false; }
+    }
+    field := Rectangle {
+        height: root.h;
         opacity: root.enabled ? 1 : 0.5;
-        height: 32px;
-        background: ta.has-hover ? Theme.hover : Theme.raised;
+        background: ta.has-hover && root.enabled ? Theme.hover : Theme.raised;
         border-width: 1px;
-        border-color: fs.has-focus || root.open ? Theme.accent : Theme.stroke;
+        border-color: fs.has-focus || root.open ? Theme.accent : root.dashed ? Theme.line : Theme.stroke;
         Text {
             x: 8px;
             width: parent.width - 28px;
             height: parent.height;
-            text: root.options[root.index];
-            color: Theme.text;
+            text: root.value;
+            color: root.dashed && !ta.has-hover && !fs.has-focus ? Theme.muted : Theme.text;
+            font-size: root.font;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -273,60 +370,159 @@ export component Select inherits VerticalLayout {
             height: 8px;
             viewbox-width: 10;
             viewbox-height: 8;
-            commands: root.open ? "M 1 6 L 5 2 L 9 6" : "M 1 2 L 5 6 L 9 2";
+            commands: root.open != root.above ? "M 1 6 L 5 2 L 9 6" : "M 1 2 L 5 6 L 9 2";
             stroke: Theme.muted;
             stroke-width: 1.5px;
         }
         fs := FocusScope {
             enabled: root.enabled;
             key-pressed(e) => {
-                if e.text == Key.DownArrow && root.index < root.options.length - 1 { root.selected(root.index + 1); return accept; }
-                if e.text == Key.UpArrow && root.index > 0 { root.selected(root.index - 1); return accept; }
-                if e.text == " " || e.text == Key.Return { root.open = !root.open; return accept; }
-                if e.text == Key.Escape && root.open { root.open = false; return accept; }
+                if root.steps && !root.dashed && e.text == Key.DownArrow && !e.modifiers.alt && root.next(root.index, 1) != root.index { root.pick(root.next(root.index, 1)); return accept; }
+                if root.steps && !root.dashed && e.text == Key.UpArrow && root.next(root.index, -1) != root.index { root.pick(root.next(root.index, -1)); return accept; }
+                if e.text == " " || e.text == Key.Return || (e.text == Key.DownArrow && (e.modifiers.alt || !root.steps)) { root.show(); return accept; }
                 reject
             }
         }
         ta := TouchArea {
             enabled: root.enabled;
             mouse-cursor: pointer;
-            clicked => { fs.focus(); root.open = !root.open; }
+            clicked => {
+                if !root.just-closed { root.show(); }
+                root.just-closed = false;
+            }
         }
-    }
-    if root.open && root.enabled: Rectangle {
-        background: Theme.raised;
-        border-width: 1px;
-        border-color: Theme.stroke;
-        VerticalLayout {
-            padding: 1px;
-            for option[i] in root.options: Rectangle {
-                height: 28px;
-                background: item.has-hover ? Theme.hover : transparent;
-                accessible-role: list-item;
-                accessible-label: option;
-                accessible-item-selectable: true;
-                accessible-item-selected: i == root.index;
-                Rectangle {
-                    x: 0;
-                    width: 3px;
-                    background: i == root.index ? Theme.accent : transparent;
+        popup := PopupWindow {
+            close-policy: close-on-click-outside;
+            x: 0;
+            y: root.above ? -root.ph : root.h;
+            width: clamp(rows.preferred-width + 10px, field.width, max(field.width, min(520px, Screen.width - 16px)));
+            height: root.ph;
+            property <int> hi;
+            property <int> serial;
+            property <string> key;
+            property <int> start;
+            property <int> best;
+            property <int> first;
+            function reveal() {
+                if hi * root.rh < -list.content-y { list.content-y = -hi * root.rh; }
+                if (hi + 1) * root.rh > list.height - list.content-y { list.content-y = list.height - (hi + 1) * root.rh; }
+            }
+            changed hi => { reveal(); }
+            Rectangle {
+                background: Theme.raised;
+                border-width: 1px;
+                border-color: Theme.stroke;
+            }
+            kfs := FocusScope {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                init => {
+                    popup.hi = root.ok(root.index) ? root.index : root.next(root.index, 1);
+                    list.content-y = -max(0px, min(popup.hi * root.rh - (list.height - root.rh) / 2, root.count * root.rh - list.height));
                 }
-                Text {
-                    x: 9px;
-                    width: parent.width - 12px;
-                    height: parent.height;
-                    text: option;
-                    color: i == root.index ? Theme.text : Theme.muted;
-                    vertical-alignment: center;
-                    overflow: elide;
+                focus-lost(r) => {
+                    if r == FocusReason.window-activation { popup.close(); }
                 }
-                item := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.open = false; root.selected(i); }
+                key-pressed(e) => {
+                    if e.text == Key.DownArrow { popup.hi = root.next(popup.hi, 1); return accept; }
+                    if e.text == Key.UpArrow { popup.hi = root.next(popup.hi, -1); return accept; }
+                    if e.text == Key.Home { popup.hi = root.next(-1, 1); return accept; }
+                    if e.text == Key.End { popup.hi = root.next(root.count, -1); return accept; }
+                    if e.text == " " || e.text == Key.Return {
+                        if root.ok(popup.hi) { root.pick(popup.hi); }
+                        popup.close();
+                        return accept;
+                    }
+                    if e.text == Key.Tab || e.text == Key.Backtab { popup.close(); return reject; }
+                    if e.text != Key.Escape && e.text.character-count == 1 && !e.modifiers.control && !e.modifiers.alt {
+                        popup.key = e.text.to-lowercase();
+                        popup.start = popup.hi;
+                        popup.best = root.count;
+                        popup.first = root.count;
+                        popup.serial += 1;
+                        tick.running = true;
+                        return accept;
+                    }
+                    reject
+                }
+                list := Scroll {
+                    content-height: rows.preferred-height;
+                    rows := VerticalLayout {
+                        for i in root.count: Rectangle {
+                            property <string> t: root.text-of(i);
+                            property <bool> head: root.header-of(i);
+                            property <bool> off: root.off-of(i);
+                            property <int> seen: popup.serial;
+                            changed seen => {
+                                if !head && !off && t.to-lowercase().starts-with(popup.key) {
+                                    if i > popup.start && i < popup.best { popup.best = i; }
+                                    if i < popup.first { popup.first = i; }
+                                }
+                            }
+                            height: root.rh;
+                            background: !head && !off && (item.has-hover || i == popup.hi) ? Theme.hover : transparent;
+                            accessible-role: list-item;
+                            accessible-label: t;
+                            accessible-enabled: !off;
+                            accessible-item-selectable: !head && !off;
+                            accessible-item-selected: i == root.index;
+                            accessible-action-default => { if !head && !off { root.pick(i); popup.close(); } }
+                            HorizontalLayout {
+                                padding-left: head ? 8px : 12px;
+                                padding-right: 12px;
+                                Text {
+                                    text: t;
+                                    color: head ? Theme.muted : off ? Theme.muted.with-alpha(0.5) : i == root.index ? Theme.text : Theme.muted;
+                                    font-size: head ? 12px : root.font;
+                                    font-weight: head ? 600 : 400;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                            Rectangle {
+                                x: 0;
+                                width: 3px;
+                                background: i == root.index && !head ? Theme.accent : transparent;
+                            }
+                            item := TouchArea {
+                                enabled: !head && !off;
+                                mouse-cursor: pointer;
+                                clicked => { root.pick(i); popup.close(); }
+                            }
+                        }
+                    }
+                }
+            }
+            Timer {
+                interval: 1ms;
+                running: true;
+                triggered => {
+                    self.running = false;
+                    kfs.focus();
+                }
+            }
+            tick := Timer {
+                interval: 1ms;
+                running: false;
+                triggered => {
+                    self.running = false;
+                    if popup.best < root.count { popup.hi = popup.best; } else if popup.first < root.count { popup.hi = popup.first; }
                 }
             }
         }
     }
+}
+
+export component Select inherits Drop {
+    in property <[string]> options;
+    callback selected(int);
+    min-width: 144px;
+    count: self.options.length;
+    value: options[self.index];
+    text-of(i) => { root.options[i] }
+    pick(i) => { root.selected(i); }
 }
 
 export component Field inherits Rectangle {
@@ -427,34 +623,3 @@ export component Pick inherits Rectangle {
         clicked => { root.clicked(); }
     }
 }
-
-export component Scroll inherits Flickable {
-    interactive: false;
-    thumb := Rectangle {
-        x: root.width - 4px;
-        y: -root.content-y * root.height / max(1px, root.content-height);
-        width: 3px;
-        height: min(root.height, root.height * root.height / max(1px, root.content-height));
-        background: grab.pressed || grab.has-hover ? Theme.muted : Theme.stroke;
-        visible: root.content-height > root.height;
-        grab := TouchArea {
-            x: -8px;
-            width: 14px;
-            property <length> start-content;
-            property <length> start-thumb;
-            pointer-event(e) => {
-                if e.kind == PointerEventKind.down {
-                    self.start-content = root.content-y;
-                    self.start-thumb = thumb.y;
-                }
-            }
-            moved => {
-                if self.pressed {
-                    root.content-y = max(root.height - root.content-height, min(0px,
-                        self.start-content - (self.mouse-y - self.pressed-y + thumb.y - self.start-thumb) * root.content-height / root.height));
-                }
-            }
-        }
-    }
-}
-

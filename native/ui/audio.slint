@@ -602,7 +602,7 @@ component Mixer inherits Rectangle {
 
 export component AudioPanel inherits Rectangle {
     property <bool> drawer: AudioPage.eq-open || AudioPage.proc-open;
-    property <length> cw: root.width - 32px;
+    property <length> cw: scroll.view-width - 32px;
     init => { AudioPage.opened(); }
     changed drawer => {
         if drawer {

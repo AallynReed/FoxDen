@@ -84,7 +84,7 @@ export component ApprovalSheet inherits Rectangle {
                     height: min(root.height - 280px, list.preferred-height);
                     content-height: list.preferred-height;
                     list := VerticalLayout {
-                        width: parent.width - 12px;
+                        width: parent.width;
                         spacing: 10px;
                         padding-top: 6px;
                         for f in FanApproval.fans: FanChange { item: f; }

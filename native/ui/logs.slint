@@ -1,4 +1,4 @@
-import { Theme, I18n, Button } from "widgets.slint";
+import { Theme, I18n, Button, Scroll } from "widgets.slint";
 import { Seg, Entry } from "settings.slint";
 
 export struct LogRow {
@@ -86,8 +86,7 @@ export component LogsWindow inherits Window {
                     if e.text == Key.End { self.scroll-to(list.height - list.content-height); return accept; }
                     reject
                 }
-                list := Flickable {
-                    interactive: false;
+                list := Scroll {
                     content-height: column.preferred-height;
                     accessible-role: AccessibleRole.list;
                     accessible-label: I18n.t("Log entries");
@@ -132,14 +131,6 @@ export component LogsWindow inherits Window {
                         }
                     }
                 }
-            }
-            Rectangle {
-                x: parent.width - 4px;
-                y: -list.content-y * list.height / max(1px, list.content-height);
-                width: 3px;
-                height: min(list.height, list.height * list.height / max(1px, list.content-height));
-                background: Theme.stroke;
-                visible: list.content-height > list.height;
             }
         }
     }
