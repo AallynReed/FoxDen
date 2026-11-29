@@ -1,6 +1,6 @@
 {
   "name": "snowdrift",
-  "label": "Snowfall",
+  "label": "Snowdrift",
   "description": "Snowflakes drift down with the wind, wobble as they fall and pile up along the bottom edge.",
   "params": [
     {"name": "density", "label": "Density", "type": "range", "min": 0, "max": 3, "step": 0.05, "default": 1},

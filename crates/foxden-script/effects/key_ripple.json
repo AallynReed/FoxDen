@@ -1,6 +1,6 @@
 {
   "name": "key_ripple",
-  "label": "Key ripple",
+  "label": "Ripple on keys",
   "description": "Pressed keys light up and fade, and a ring spreads out from each press.",
   "params": [
     {"name": "base", "label": "Background", "type": "color", "default": "#100020"},

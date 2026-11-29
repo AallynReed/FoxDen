@@ -1,6 +1,6 @@
 {
   "name": "northern_lights",
-  "label": "Aurora",
+  "label": "Northern lights",
   "description": "Slow curtains of light that wave across the canvas.",
   "params": [
     {"name": "speed", "label": "Speed", "type": "range", "min": 0, "max": 3, "step": 0.05, "default": 1},

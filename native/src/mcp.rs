@@ -623,6 +623,7 @@ fn effects(catalog: Vec<EffectInfo>) -> Value {
             if matches!(info.default, Effect::Custom { .. }) {
                 v["custom"] = json!(true);
             }
+            tidy(&mut v);
             v
         })
         .collect();
@@ -823,7 +824,9 @@ fn effect_source(args: &Value) -> Result<Value, String> {
 
 fn program_view(p: &foxden_script::Program) -> Value {
     let info = crate::custom::info(p);
-    json!({"name": p.name(), "label": p.label(), "params": params_view(&info.params), "uses": p.uses(), "particles": p.has_particles()})
+    let mut v = json!({"name": p.name(), "label": p.label(), "params": params_view(&info.params), "uses": p.uses(), "particles": p.has_particles()});
+    tidy(&mut v);
+    v
 }
 
 fn validate_effect(args: &Value) -> Value {

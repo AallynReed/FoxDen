@@ -1,6 +1,6 @@
 {
   "name": "campfire",
-  "label": "Fire",
+  "label": "Campfire",
   "description": "Flickering flames rising from the bottom of the canvas.",
   "params": [
     {"name": "speed", "label": "Speed", "type": "range", "min": 0.1, "max": 4, "step": 0.05, "default": 1},

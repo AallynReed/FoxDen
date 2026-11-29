@@ -371,7 +371,7 @@ The complete files are in `effects/`.
 ```json
 {
   "name": "key_ripple",
-  "label": "Key ripple",
+  "label": "Ripple on keys",
   "description": "Pressed keys light up and fade, and a ring spreads out from each press.",
   "params": [
     {"name": "base", "label": "Background", "type": "color", "default": "#100020"},
@@ -434,7 +434,7 @@ The complete files are in `effects/`.
 ```json
 {
   "name": "snowdrift",
-  "label": "Snowfall",
+  "label": "Snowdrift",
   "description": "Snowflakes drift down with the wind, wobble as they fall and pile up along the bottom edge.",
   "params": [
     {"name": "density", "label": "Density", "type": "range", "min": 0, "max": 3, "step": 0.05, "default": 1},
@@ -487,7 +487,7 @@ The complete files are in `effects/`.
 ```json
 {
   "name": "campfire",
-  "label": "Fire",
+  "label": "Campfire",
   "description": "Flickering flames rising from the bottom of the canvas.",
   "params": [
     {"name": "speed", "label": "Speed", "type": "range", "min": 0.1, "max": 4, "step": 0.05, "default": 1},
