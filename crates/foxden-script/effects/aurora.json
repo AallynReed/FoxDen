@@ -1,0 +1,19 @@
+{
+  "name": "northern_lights",
+  "label": "Northern lights",
+  "description": "Slow curtains of light that wave across the canvas.",
+  "params": [
+    {"name": "speed", "label": "Speed", "type": "range", "min": 0, "max": 3, "step": 0.05, "default": 1},
+    {"name": "hue", "label": "Hue", "type": "range", "min": 0, "max": 1, "step": 0.01, "default": 0.35},
+    {"name": "spread", "label": "Hue spread", "type": "range", "min": 0, "max": 0.5, "step": 0.01, "default": 0.15}
+  ],
+  "let": {
+    "drift": "t * speed * 0.2"
+  },
+  "vars": {
+    "n": "fbm(x * 2.5 + drift, y * 1.5, drift * 0.5)",
+    "centre": "0.4 + 0.25 * sin(x * 4 + drift * 3)",
+    "glow": "smoothstep(0.35, 0, abs(y - centre)) * n"
+  },
+  "color": "hsv(hue + spread * (n - 0.5) * 2, 0.9, clamp(glow * 1.6, 0, 1))"
+}

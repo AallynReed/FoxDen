@@ -1,5 +1,6 @@
 mod backend;
 mod color;
+mod compose;
 pub mod conflicts;
 mod device;
 mod effect;
@@ -8,13 +9,19 @@ mod hardware;
 pub mod hid_turn;
 mod input;
 mod keys;
+mod particles;
 mod post;
 pub mod recover;
+mod scene;
+mod scripts;
 
 pub use backend::{Backend, VirtualBackend};
 pub use color::{Color, from_hex, to_hex};
 pub use device::{Device, DeviceKind};
-pub use effect::{Control, Effect, EffectInfo, ParamInfo, Stop, stop_color};
+pub use effect::{Control, Effect, EffectInfo, ParamInfo, Particles, Stop, Text, stop_color};
+pub use compose::{masked, with_param};
+pub use scene::{Leds, Pass, Scratch};
+pub use scripts::{Scripts, kind_code};
 pub use engine::{Engine, Frame};
 pub use hardware::{Fitted, Hardware, HardwareMode, HardwareSetting};
 pub use input::{
@@ -26,6 +33,6 @@ pub use keys::{
     paint, presses_on, spots, zoned,
 };
 pub use post::{
-    Apps, Blend, Colors, Curve, Layer, LayerEffect, Lines, Post, PostInfo, Scope, When, app_name,
-    mix,
+    Apps, Blend, Colors, Curve, Layer, LayerEffect, Lines, Mask, Modulation, Post, PostInfo, Scope,
+    Extent, FlickerPer, FlipAxis, MirrorMode, RemapBy, Source, When, app_name, mix, moved,
 };

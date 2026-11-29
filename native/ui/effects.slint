@@ -11,6 +11,13 @@ export struct EffectPick {
     kind: string,
     label: string,
     tag: bool,
+    custom: bool,
+}
+
+export struct CustomRow {
+    name: string,
+    label: string,
+    error: string,
 }
 
 export struct GroupOption {
@@ -103,14 +110,37 @@ export global EffectsPage {
     in property <string> params-problem;
     callback reset-effect();
     callback randomise-effect();
+    in property <[CustomRow]> customs;
+    callback delete-custom(string);
 
-    // Parameters, for "effect" or "layer".
+    // Parameters, for "effect", "layer", "mask" or "mod".
     in property <string> bad;
     callback set-range(string, string, float);
     callback range-text(string, string, string);
     callback set-toggle(string, string, bool);
     callback set-choice(string, string, int);
+    callback set-text(string, string, string);
     callback clear-bad();
+
+    // Layer mask and modulation.
+    in property <int> mask-index;
+    in property <bool> mask-invert;
+    in property <string> mask-leds;
+    in property <[EParam]> mask-params;
+    in property <[CheckRow]> mask-checks;
+    in property <[KeyCap]> mask-keys;
+    in property <string> mask-key-count;
+    in property <string> mask-problem;
+    callback set-mask(int);
+    callback set-mask-check(string, bool);
+    callback mask-key(int);
+    callback mask-hit(float, int);
+    callback mask-board-key(string, bool) -> bool;
+    callback clear-mask-keys();
+    in property <int> mod-index;
+    in property <[EParam]> mod-params;
+    in property <string> mod-problem;
+    callback set-mod(int);
 
     // Layer editor.
     in property <string> layer-title;
@@ -912,6 +942,8 @@ component Stops inherits VerticalLayout {
 // The full-size keyboard, drawn from the snapshot's key layout.
 component Board inherits Rectangle {
     in property <bool> paint;
+    in property <bool> mask;
+    in property <[KeyCap]> caps: EffectsPage.keys;
     in property <string> label;
     property <float> units: EffectsPage.show-pad ? 22.75 : 18.25;
     property <length> unit: self.width / units;
@@ -923,7 +955,7 @@ component Board inherits Rectangle {
     forward-focus: fs;
     border-width: fs.has-focus ? 1px : 0;
     border-color: Theme.accent;
-    for k in EffectsPage.keys: Rectangle {
+    for k in root.caps: Rectangle {
         visible: EffectsPage.show-pad || !k.pad;
         x: (k.x - k.w / 2) * root.unit + 1px;
         y: k.row * root.pitch + 1px;
@@ -936,7 +968,9 @@ component Board inherits Rectangle {
         accessible-label: k.title;
         accessible-checkable: !root.paint;
         accessible-checked: k.on;
-        accessible-action-default => { if root.paint { EffectsPage.board-hit(k.x, k.row, false, true); } else { EffectsPage.key-toggle(k.vk); } }
+        accessible-action-default => {
+            if root.paint { EffectsPage.board-hit(k.x, k.row, false, true); } else if root.mask { EffectsPage.mask-key(k.vk); } else { EffectsPage.key-toggle(k.vk); }
+        }
         Text {
             width: parent.width;
             height: parent.height;
@@ -957,6 +991,10 @@ component Board inherits Rectangle {
                 return reject;
             }
             if e.text == Key.Escape { self.clear-focus(); return accept; }
+            if root.mask {
+                if EffectsPage.mask-board-key(e.text, e.repeat) { return accept; }
+                return reject;
+            }
             if EffectsPage.board-key(e.text, e.repeat) { return accept; }
             reject
         }
@@ -969,6 +1007,8 @@ component Board inherits Rectangle {
                 if root.paint {
                     root.erase-stroke = e.button == PointerEventButton.right || EffectsPage.erasing;
                     EffectsPage.board-hit(self.mouse-x / root.unit, floor(self.mouse-y / root.pitch), root.erase-stroke, true);
+                } else if e.button == PointerEventButton.left && root.mask {
+                    EffectsPage.mask-hit(self.mouse-x / root.unit, floor(self.mouse-y / root.pitch));
                 } else if e.button == PointerEventButton.left {
                     EffectsPage.board-hit(self.mouse-x / root.unit, floor(self.mouse-y / root.pitch), false, true);
                 }
@@ -991,9 +1031,10 @@ component SmallButton inherits Button {
 
 component KeysField inherits VerticalLayout {
     in property <string> label;
+    in property <bool> mask;
     spacing: 8px;
     Label { text: root.label; }
-    Board { label: root.label; }
+    Board { label: root.label; mask: root.mask; caps: root.mask ? EffectsPage.mask-keys : EffectsPage.keys; }
     Hint { text: I18n.t("Click keys, or click the board and press them. Tab moves on."); }
     FieldRow {
         label: I18n.t("Show number pad");
@@ -1001,8 +1042,84 @@ component KeysField inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        Meta { text: EffectsPage.key-count; horizontal-stretch: 1; wrap: word-wrap; }
-        Button { text: I18n.t("Clear keys"); clicked => { EffectsPage.clear-keys(); } }
+        Meta { text: root.mask ? EffectsPage.mask-key-count : EffectsPage.key-count; horizontal-stretch: 1; wrap: word-wrap; }
+        Button {
+            text: I18n.t("Clear keys");
+            clicked => { if root.mask { EffectsPage.clear-mask-keys(); } else { EffectsPage.clear-keys(); } }
+        }
+    }
+}
+
+// Devices to tick, in a box that scrolls when long.
+component CheckList inherits Rectangle {
+    in property <[CheckRow]> rows;
+    callback toggled(string, bool);
+    border-width: 1px;
+    border-color: Theme.line;
+    height: min(180px, list.preferred-height + 2px);
+    Scroll {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            padding: 6px;
+            padding-left: 8px;
+            spacing: 4px;
+            for c in root.rows: Box {
+                text: c.name;
+                checked: c.on;
+                toggled(v) => { root.toggled(c.id, v); }
+            }
+        }
+    }
+}
+
+// A saved custom effect, deleted on a second click.
+component CustomLine inherits Rectangle {
+    in property <CustomRow> c;
+    property <bool> armed;
+    height: 32px;
+    border-width: 1px;
+    border-color: Theme.line;
+    Text {
+        x: 10px;
+        width: parent.width - del.width - 18px - (root.c.error != "" ? mark.width + 8px : 0);
+        height: parent.height;
+        text: root.c.label;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    mark := Text {
+        x: del.x - self.width - 8px;
+        height: parent.height;
+        visible: root.c.error != "";
+        text: I18n.t("Error");
+        color: Theme.danger;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    del := Button {
+        x: parent.width - self.width - 1px;
+        y: 1px;
+        height: 30px;
+        text: root.armed ? I18n.t("Confirm") : I18n.t("Delete");
+        accessible-label: root.armed ? I18n.t("Confirm deleting " + root.c.label) : I18n.t("Delete " + root.c.label);
+        clicked => {
+            if root.armed {
+                root.armed = false;
+                EffectsPage.delete-custom(root.c.name);
+            } else {
+                root.armed = true;
+            }
+        }
+    }
+    Timer {
+        interval: 4s;
+        running: root.armed;
+        triggered => { root.armed = false; }
     }
 }
 
@@ -1245,6 +1362,19 @@ component ParamRow inherits VerticalLayout {
         }
     }
     if (p.control == "sensor" || p.control == "battery") && p.status != "": Hint { text: root.p.status; accessible-role: text; }
+    if p.control == "text": HorizontalLayout {
+        spacing: 8px;
+        min-height: 32px;
+        Label { width: 96px; text: root.p.label; }
+        Entry {
+            horizontal-stretch: 1;
+            value: root.p.text;
+            label: root.p.label;
+            invalid: EffectsPage.bad == root.pid;
+            edited(t) => { EffectsPage.set-text(root.target, root.p.name, t); }
+            escape => { EffectsPage.clear-bad(); }
+        }
+    }
     if p.control == "stops": Stops { target: root.target; label: root.p.label; }
     if p.control == "keys": KeysField { label: root.p.label; }
     if p.control == "key_colours": PaintField { label: root.p.label; }
@@ -1350,7 +1480,7 @@ export component EffectsPanel inherits Scroll {
                                 if e.kind == EffectsPage.effect-kind: Cut { x: parent.width - self.size; under: Theme.panel; }
                                 Text {
                                     x: 12px;
-                                    width: parent.width - 24px - (e.tag ? tag.preferred-width + 8px : 0);
+                                    width: parent.width - 24px - (e.tag || e.custom ? tag.preferred-width + 8px : 0);
                                     height: parent.height;
                                     text: e.label;
                                     color: e.kind == EffectsPage.effect-kind ? Theme.text : Theme.muted;
@@ -1361,8 +1491,8 @@ export component EffectsPanel inherits Scroll {
                                 tag := Text {
                                     x: parent.width - self.width - 12px;
                                     height: parent.height;
-                                    visible: e.tag;
-                                    text: I18n.t("In use");
+                                    visible: e.tag || e.custom;
+                                    text: e.tag ? I18n.t("In use") : I18n.t("Custom");
                                     color: Theme.muted;
                                     font-size: 12px;
                                     vertical-alignment: center;
@@ -1388,6 +1518,20 @@ export component EffectsPanel inherits Scroll {
                     }
                 }
                 if EffectsPage.effects.length == 0 || EffectsPage.no-match: Hint { text: I18n.t("No effects match. Clear the search to see them all."); }
+                if EffectsPage.customs.length > 0: VerticalLayout {
+                    spacing: 4px;
+                    accessible-role: groupbox;
+                    accessible-label: I18n.t("Custom effects");
+                    Text {
+                        text: I18n.t("Custom effects");
+                        color: Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                    VerticalLayout {
+                        for c in EffectsPage.customs: CustomLine { c: c; }
+                    }
+                }
                 Heading { text: I18n.t("Parameters"); }
                 for p in EffectsPage.params: ParamRow {
                     p: p;
@@ -1422,7 +1566,9 @@ export component EffectsPanel inherits Scroll {
                         label: I18n.t("Blend");
                         options: [
                             { label: I18n.t("Normal") }, { label: I18n.t("Add") }, { label: I18n.t("Screen") },
-                            { label: I18n.t("Multiply") }, { label: I18n.t("Tint") }
+                            { label: I18n.t("Multiply") }, { label: I18n.t("Tint") }, { label: I18n.t("Overlay") },
+                            { label: I18n.t("Lighten") }, { label: I18n.t("Darken") }, { label: I18n.t("Difference") },
+                            { label: I18n.t("Soft light") }
                         ];
                         index: EffectsPage.blend-index;
                         selected(i) => { EffectsPage.set-blend(i); }
@@ -1460,28 +1606,43 @@ export component EffectsPanel inherits Scroll {
                         selected(i) => { EffectsPage.set-scope(i); }
                     }
                 }
-                if EffectsPage.scope-index == 2: Rectangle {
-                    border-width: 1px;
-                    border-color: Theme.line;
-                    height: min(180px, checks.preferred-height + 2px);
-                    Scroll {
-                        x: 1px;
-                        y: 1px;
-                        width: parent.width - 2px;
-                        height: parent.height - 2px;
-                        content-height: checks.preferred-height;
-                        checks := VerticalLayout {
-                            padding: 6px;
-                            padding-left: 8px;
-                            spacing: 4px;
-                            for c in EffectsPage.checks: Box {
-                                text: c.name;
-                                checked: c.on;
-                                toggled(v) => { EffectsPage.set-check(c.id, v); }
-                            }
-                        }
+                if EffectsPage.scope-index == 2: CheckList {
+                    rows: EffectsPage.checks;
+                    toggled(id, on) => { EffectsPage.set-check(id, on); }
+                }
+                FieldRow {
+                    label: I18n.t("Mask");
+                    if EffectsPage.mask-leds == "": Choice {
+                        label: I18n.t("Mask");
+                        options: [
+                            { label: I18n.t("None") }, { label: I18n.t("Region") }, { label: I18n.t("Gradient") },
+                            { label: I18n.t("Keys") }, { label: I18n.t("Devices") }
+                        ];
+                        index: EffectsPage.mask-index;
+                        selected(i) => { EffectsPage.set-mask(i); }
+                    }
+                    if EffectsPage.mask-leds != "": Button { text: I18n.t("Clear mask"); clicked => { EffectsPage.set-mask(0); } }
+                }
+                if EffectsPage.mask-leds != "": Hint { text: EffectsPage.mask-leds; accessible-role: text; }
+                for p in EffectsPage.mask-params: ParamRow {
+                    p: p;
+                    target: "mask";
+                }
+                if EffectsPage.mask-index == 3: KeysField { label: I18n.t("Keys to show"); mask: true; }
+                if EffectsPage.mask-index == 4: CheckList {
+                    rows: EffectsPage.mask-checks;
+                    toggled(id, on) => { EffectsPage.set-mask-check(id, on); }
+                }
+                if EffectsPage.mask-index > 0 || EffectsPage.mask-leds != "": FieldRow {
+                    label: I18n.t("Invert mask");
+                    Toggle {
+                        y: 6px;
+                        on: EffectsPage.mask-invert;
+                        label: I18n.t("Invert mask");
+                        toggled(v) => { EffectsPage.set-toggle("mask", "invert", v); }
                     }
                 }
+                if EffectsPage.mask-problem != "": Problem { text: EffectsPage.mask-problem; }
                 FieldRow {
                     label: I18n.t("Active");
                     Choice {
@@ -1605,6 +1766,24 @@ export component EffectsPanel inherits Scroll {
                     }
                     Hint { text: EffectsPage.app-hint; }
                 }
+                FieldRow {
+                    label: I18n.t("Driven by");
+                    Choice {
+                        label: I18n.t("Driven by");
+                        options: [
+                            { label: I18n.t("Nothing") }, { label: I18n.t("Sound level") }, { label: I18n.t("Sound band") },
+                            { label: I18n.t("Beat") }, { label: I18n.t("Temperature") }, { label: I18n.t("Another layer") },
+                            { label: I18n.t("Battery") }
+                        ];
+                        index: EffectsPage.mod-index;
+                        selected(i) => { EffectsPage.set-mod(i); }
+                    }
+                }
+                for p in EffectsPage.mod-params: ParamRow {
+                    p: p;
+                    target: "mod";
+                }
+                if EffectsPage.mod-problem != "": Problem { text: EffectsPage.mod-problem; }
                 Heading { text: I18n.t("Settings"); }
                 for p in EffectsPage.layer-params: ParamRow {
                     p: p;

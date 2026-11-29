@@ -5,9 +5,10 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::compose::{Memory, Scene};
 use crate::{
     Apps, Backend, Batteries, Color, Device, Effect, Hardware, HardwareSetting, Inputs, Layer,
-    Spot, paint, spots,
+    Leds, Scripts, Spot, spots,
 };
 use serde::Serialize;
 
@@ -258,6 +259,10 @@ pub struct Engine {
     pub brightness: f32,
     /// Every LED is black while set.
     pub paused: bool,
+    /// Effects written in the effect language.
+    pub scripts: Scripts,
+    leds: Leds,
+    memory: Memory,
 }
 
 impl Engine {
@@ -275,6 +280,9 @@ impl Engine {
             batteries: Batteries::new(),
             brightness: 1.0,
             paused: false,
+            scripts: Scripts::default(),
+            leds: Leds::default(),
+            memory: Memory::default(),
         };
         for backend in backends {
             let label = backend.name().to_string();
@@ -546,60 +554,72 @@ impl Engine {
                 .iter()
                 .filter(|l| l.live(&self.apps, &self.batteries))
         };
+        let filled = || {
+            layers().filter_map(|l| match &l.effect {
+                crate::LayerEffect::Fill(e) => Some(e),
+                crate::LayerEffect::Post(_) => None,
+            })
+        };
+        let custom = |audio: bool| {
+            effects().chain(filled()).any(|e| match e {
+                Effect::Custom { name, .. } => self.scripts.get(name).is_some_and(|p| {
+                    let uses = p.uses();
+                    if audio { uses.audio } else { uses.keys }
+                }),
+                _ => false,
+            })
+        };
         (
-            effects().any(Effect::uses_audio) || layers().any(Layer::uses_audio),
+            effects().any(Effect::uses_audio) || layers().any(Layer::uses_audio) || custom(true),
             effects().any(Effect::uses_screen) || layers().any(Layer::uses_screen),
-            layers().any(Layer::uses_keys),
+            layers().any(Layer::uses_keys) || custom(false),
         )
     }
 
     /// Renders the effect at time `t`, hands it to every backend and returns what was rendered.
     pub fn render(&mut self, t: f32, inputs: &Inputs) -> Vec<Frame> {
-        let mut frames = Vec::new();
-        let tables: Vec<_> = self.layers.iter().map(Layer::key_table).collect();
-        for slot in &self.slots {
-            let mut batch = Batch::with_capacity(slot.devices.len());
-            for p in &slot.devices {
-                let device = &p.device;
-                let tuning = self.tuning.get(&device.id).copied().unwrap_or_default();
-                let lit = tuning.enabled && !self.paused;
-                let k = if lit {
+        let placed: Vec<&Placed> = self.slots.iter().flat_map(|s| &s.devices).collect();
+        let devices: Vec<&Device> = placed.iter().map(|p| &p.device).collect();
+        let gains: Vec<f32> = devices
+            .iter()
+            .map(|d| {
+                let tuning = self.tuning.get(&d.id).copied().unwrap_or_default();
+                if tuning.enabled && !self.paused {
                     self.brightness * tuning.brightness
                 } else {
                     0.0
-                };
-                let colors: Vec<Color> = if k > 0.0 {
-                    let effect = self.overrides.get(&device.id).unwrap_or(&self.effect);
-                    let layers: Vec<_> = self
-                        .layers
-                        .iter()
-                        .zip(&tables)
-                        .filter(|(l, _)| l.covers(device) && l.live(&self.apps, &self.batteries))
-                        .collect();
-                    device
-                        .canvas_positions()
-                        .enumerate()
-                        .map(|(i, (x, y))| {
-                            let base = effect.sample(x, y, t, inputs);
-                            layers
-                                .iter()
-                                .fold(base, |below, (l, table)| match table {
-                                    Some(table) => {
-                                        l.over(below, p.spots.get(i).and_then(|s| paint(s, table)))
-                                    }
-                                    None => l.apply(below, x, y, t, inputs),
-                                })
-                                .scale(k)
-                        })
-                        .collect()
+                }
+            })
+            .collect();
+        let scene = Scene {
+            leds: &self.leds,
+            devices: &devices,
+            gains: &gains,
+            effect: &self.effect,
+            overrides: &self.overrides,
+            layers: &self.layers,
+            apps: &self.apps,
+            batteries: &self.batteries,
+            scripts: &self.scripts,
+        };
+        let buf = self.memory.compose(&scene, t, inputs);
+        let mut frames = Vec::with_capacity(placed.len());
+        let mut d = 0;
+        for slot in &self.slots {
+            let mut batch = Batch::with_capacity(slot.devices.len());
+            for p in &slot.devices {
+                let colors: Vec<Color> = if gains[d] > 0.0 {
+                    buf[self.leds.range(d)].iter().map(|c| c.scale(gains[d])).collect()
                 } else {
-                    vec![Color::BLACK; device.leds.len()]
+                    vec![Color::BLACK; p.device.leds.len()]
                 };
-                batch.push((tuning.enabled && !p.held).then(|| colors.clone()));
+                let enabled = self.tuning.get(&p.device.id).is_none_or(|t| t.enabled);
+                batch.push((enabled && !p.held).then(|| colors.clone()));
                 frames.push(Frame {
-                    device: device.id.clone(),
+                    device: p.device.id.clone(),
                     colors,
                 });
+                d += 1;
             }
             slot.link.post(batch);
         }
@@ -643,6 +663,8 @@ impl Engine {
         for p in self.slots.iter_mut().flat_map(|slot| &mut slot.devices) {
             p.spots = spots(&p.device);
         }
+        let placed = self.slots.iter().flat_map(|s| &s.devices);
+        self.leds = Leds::build(placed.map(|p| (&p.device, &p.spots[..])));
     }
 }
 

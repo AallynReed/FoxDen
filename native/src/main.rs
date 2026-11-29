@@ -6,6 +6,7 @@ mod battery;
 mod commands;
 mod config;
 mod conflicts;
+mod custom;
 mod detect;
 mod device_info;
 mod fan_proposal;

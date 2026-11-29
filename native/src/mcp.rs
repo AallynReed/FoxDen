@@ -10,7 +10,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use foxden_core::{
-    Color, Effect, Layer, LayerEffect, ParamInfo, Post, Scope, Spot, When, clean_key_map, from_hex, key_layout,
+    Color, Effect, EffectInfo, Layer, LayerEffect, Mask, Modulation, ParamInfo, Post, Scope, Source, Spot, When, clean_key_map, from_hex, key_layout,
     spots, to_hex, zoned,
 };
 use serde::Deserialize;
@@ -338,7 +338,18 @@ fn call(app: &AppHandle, tool: &str, args: &Value, client: &str) -> Reply {
     let done = |r: Result<(), String>, text: String| r.map(|_| json!(text));
     match tool {
         "get_status" => status(app),
-        "list_effects" => Ok(effects()),
+        "list_effects" => Ok(effects(catalog(app)?)),
+        "describe_effect_language" => Ok(language_guide()),
+        "validate_effect" => Ok(validate_effect(args)),
+        "preview_effect" => preview_effect(app, args),
+        "save_effect" => save_effect(app, args),
+        "list_custom_effects" => Ok(json!({"effects": lock(&*shared(app)?).custom_view()})),
+        "get_effect" => get_effect(app, args),
+        "delete_effect" => {
+            let name = text(args, "name")?;
+            commands::delete_custom_effect(app.clone(), shared(app)?, name.clone())?;
+            Ok(json!(format!("Deleted {name}. Lighting that still used it shows a dim amber pulse until it is changed.")))
+        }
         "set_effect" => set_effect(app, args),
         "set_brightness" => {
             let v = number(args, "value")?;
@@ -373,6 +384,7 @@ fn call(app: &AppHandle, tool: &str, args: &Value, client: &str) -> Reply {
         "remove_layer" => edit_layers(app, |layers| {
             let i = index(args, layers.len())?;
             layers.remove(i);
+            layers.iter_mut().for_each(|l| l.follow_move(i, None));
             Ok(())
         }),
         "move_layer" => edit_layers(app, |layers| {
@@ -383,6 +395,7 @@ fn call(app: &AppHandle, tool: &str, args: &Value, client: &str) -> Reply {
             }
             let layer = layers.remove(i);
             layers.insert(to as usize, layer);
+            layers.iter_mut().for_each(|l| l.follow_move(i, Some(to as usize)));
             Ok(())
         }),
         "toggle_layer" => edit_layers(app, |layers| {
@@ -571,10 +584,17 @@ fn status(app: &AppHandle) -> Reply {
 }
 
 fn kind_of(effect: &Effect) -> String {
-    serde_json::to_value(effect)
-        .ok()
-        .and_then(|v| v["kind"].as_str().map(str::to_string))
-        .unwrap_or_default()
+    serde_json::to_value(effect).map(|v| kind_key(&v)).unwrap_or_default()
+}
+
+/// The kind a tool names an effect by: its kind, or a custom effect's own name.
+fn kind_key(v: &Value) -> String {
+    let field = if v["kind"] == "custom" { "name" } else { "kind" };
+    v[field].as_str().unwrap_or_default().to_string()
+}
+
+fn catalog(app: &AppHandle) -> Result<Vec<EffectInfo>, String> {
+    Ok(lock(&*shared(app)?).catalog())
 }
 
 fn params_view(params: &[ParamInfo]) -> Vec<Value> {
@@ -595,11 +615,16 @@ fn params_view(params: &[ParamInfo]) -> Vec<Value> {
         .collect()
 }
 
-fn effects() -> Value {
-    let list: Vec<Value> = Effect::catalog()
+fn effects(catalog: Vec<EffectInfo>) -> Value {
+    let list: Vec<Value> = catalog
         .into_iter()
         .map(|info| {
-            json!({"kind": kind_of(&info.default), "label": info.label, "params": params_view(&info.params), "default": info.default})
+            let mut v = json!({"kind": kind_of(&info.default), "label": info.label, "params": params_view(&info.params), "default": info.default});
+            if matches!(info.default, Effect::Custom { .. }) {
+                v["custom"] = json!(true);
+            }
+            tidy(&mut v);
+            v
         })
         .collect();
     let layer: Vec<Value> = Post::catalog()
@@ -614,13 +639,12 @@ fn effects() -> Value {
     json!({
         "effects": list,
         "layer_effects": layer,
-        "note": "A layer takes a layer effect or any of effects, which then fills the layer.",
+        "note": "A layer takes a layer effect or any of effects, which then fills the layer. Effects marked custom were written in FoxDen's effect language (describe_effect_language); particle effects and custom effects used as a layer are see-through where nothing is drawn.",
     })
 }
 
 /// The effect `kind` with `params` laid over the current one of that kind, or over its default.
-fn build_effect(current: Option<&Value>, kind: &str, params: &Map<String, Value>) -> Result<Effect, String> {
-    let catalog = Effect::catalog();
+fn build_effect(catalog: &[EffectInfo], current: Option<&Value>, kind: &str, params: &Map<String, Value>) -> Result<Effect, String> {
     let Some(info) = catalog.iter().find(|i| kind_of(&i.default) == kind) else {
         let kinds: Vec<String> = catalog.iter().map(|i| kind_of(&i.default)).collect();
         return Err(format!("Unknown effect kind \"{kind}\". Kinds: {}.", kinds.join(", ")));
@@ -638,15 +662,15 @@ fn fill(
     params: &Map<String, Value>,
 ) -> Result<Value, String> {
     let mut effect = match current {
-        Some(c) if c["kind"] == kind => c.clone(),
+        Some(c) if kind_key(c) == kind => c.clone(),
         _ => serde_json::to_value(default).map_err(|e| e.to_string())?,
     };
     for (name, v) in params {
         if name == "kind" {
             continue;
         }
-        let Some(p) = info.iter().find(|p| p.name == name) else {
-            let names: Vec<&str> = info.iter().map(|p| p.name).collect();
+        let Some(p) = info.iter().find(|p| p.name == name.as_str()) else {
+            let names: Vec<&str> = info.iter().map(|p| p.name.as_ref()).collect();
             return Err(format!("{kind} has no parameter \"{name}\". It takes: {}.", names.join(", ")));
         };
         let control = serde_json::to_value(&p.control).unwrap_or_default();
@@ -660,7 +684,7 @@ fn post_kind(p: &Post) -> String {
 }
 
 /// A layer's effect: a layer effect from `list_effects`' `layer_effects`, or any main effect filling the layer.
-fn build_layer_effect(current: Option<&Value>, kind: &str, params: &Map<String, Value>) -> Result<LayerEffect, String> {
+fn build_layer_effect(catalog: &[EffectInfo], current: Option<&Value>, kind: &str, params: &Map<String, Value>) -> Result<LayerEffect, String> {
     let posts = Post::catalog();
     if let Some(info) = posts.iter().find(|i| kind != "none" && post_kind(&i.default) == kind) {
         let v = fill(current, kind, &info.default, &info.params, params)?;
@@ -671,7 +695,7 @@ fn build_layer_effect(current: Option<&Value>, kind: &str, params: &Map<String, 
     if kind == "none" {
         return Err("A layer needs an effect; remove_layer takes a layer away.".into());
     }
-    build_effect(current, kind, params).map(LayerEffect::Fill).map_err(|e| {
+    build_effect(catalog, current, kind, params).map(LayerEffect::Fill).map_err(|e| {
         let kinds: Vec<String> = posts.iter().map(|i| post_kind(&i.default)).filter(|k| k != "none").collect();
         format!("{e} Layer effects: {}.", kinds.join(", "))
     })
@@ -767,7 +791,7 @@ fn set_effect(app: &AppHandle, args: &Value) -> Reply {
         Some(id) => snap["overrides"].get(id).or(Some(&snap["effect"])),
         None => Some(&snap["effect"]),
     };
-    let effect = build_effect(current, &kind, &params)?;
+    let effect = build_effect(&catalog(app)?, current, &kind, &params)?;
     let mut shown = serde_json::to_value(&effect).unwrap_or_default();
     tidy(&mut shown);
     match device {
@@ -775,6 +799,160 @@ fn set_effect(app: &AppHandle, args: &Value) -> Reply {
         None => commands::set_effect(app.clone(), shared(app)?, effect),
     }?;
     Ok(json!({"effect": shown}))
+}
+
+// ---- Effect language
+
+fn language_guide() -> Value {
+    let examples: Vec<Value> = foxden_script::EXAMPLES.iter().filter_map(|e| serde_json::from_str(e).ok()).collect();
+    json!({"guide": foxden_script::GUIDE, "examples": examples})
+}
+
+fn diags(list: &[foxden_script::Diag]) -> Vec<Value> {
+    list.iter()
+        .map(|d| json!({"field": d.path, "position": d.pos, "message": d.message, "text": d.to_string()}))
+        .collect()
+}
+
+fn effect_source(args: &Value) -> Result<Value, String> {
+    match &args["effect"] {
+        Value::Object(_) => Ok(args["effect"].clone()),
+        Value::String(text) => serde_json::from_str(text).map_err(|e| format!("effect is not valid JSON: {e}")),
+        _ => Err("effect must be the effect as a JSON object.".into()),
+    }
+}
+
+fn program_view(p: &foxden_script::Program) -> Value {
+    let info = crate::custom::info(p);
+    let mut v = json!({"name": p.name(), "label": p.label(), "params": params_view(&info.params), "uses": p.uses(), "particles": p.has_particles()});
+    tidy(&mut v);
+    v
+}
+
+fn validate_effect(args: &Value) -> Value {
+    let src = match effect_source(args) {
+        Ok(s) => s,
+        Err(e) => return json!({"valid": false, "errors": [{"field": "", "position": null, "message": e, "text": e}]}),
+    };
+    match crate::custom::check(&src) {
+        Ok(p) => json!({"valid": true, "effect": program_view(&p)}),
+        Err(list) => json!({"valid": false, "errors": diags(&list)}),
+    }
+}
+
+fn hex([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// Runs an effect without touching the lights and returns the colours at some LEDs over time.
+fn preview_effect(app: &AppHandle, args: &Value) -> Reply {
+    let program = match (&args["effect"], args["name"].as_str()) {
+        (Value::Null, Some(name)) => lock(&*shared(app)?).engine.scripts.get(name).cloned().ok_or(format!("No saved custom effect \"{name}\"."))?,
+        _ => crate::custom::check(&effect_source(args)?).map_err(|list| {
+            let text: Vec<String> = list.iter().map(ToString::to_string).collect();
+            format!("The effect has errors: {}", text.join("; "))
+        })?,
+    };
+    let values = effect_params(args)?;
+    let values = crate::custom::stored(&program, &values);
+    let mut leds = foxden_script::grid_leds(8, 4, 3);
+    if let Some(list) = args["leds"].as_array() {
+        leds = list
+            .iter()
+            .take(64)
+            .enumerate()
+            .map(|(i, l)| foxden_script::LedIn {
+                x: l["x"].as_f64().unwrap_or(0.5).clamp(0.0, 1.0) as f32,
+                y: l["y"].as_f64().unwrap_or(0.5).clamp(0.0, 1.0) as f32,
+                index: l["index"].as_u64().unwrap_or(i as u64) as u32,
+                device: foxden_script::device_hash(l["device"].as_str().unwrap_or("preview")),
+                kind: l["kind"].as_str().and_then(|k| serde_json::from_value(json!(k)).ok()).map_or(3, foxden_core::kind_code),
+                key: l["key"].as_str().and_then(crate::custom::key).unwrap_or(0),
+            })
+            .collect();
+    }
+    let times: Vec<f32> = match args["times"].as_array() {
+        Some(t) => t.iter().filter_map(Value::as_f64).map(|t| t as f32).collect(),
+        None => vec![0.0, 0.5, 1.0, 2.0],
+    };
+    let inputs = &args["inputs"];
+    let temps: std::collections::BTreeMap<String, f32> = inputs["temps"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| Some((k.clone(), v.as_f64()? as f32)))
+        .collect();
+    let mut bands = [0.0f32; 16];
+    for (b, v) in bands.iter_mut().zip(inputs["bands"].as_array().into_iter().flatten()) {
+        *b = v.as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+    }
+    let presses: Vec<foxden_script::PressIn> = inputs["presses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take(16)
+        .map(|p| foxden_script::PressIn {
+            x: p["x"].as_f64().unwrap_or(0.5) as f32,
+            y: p["y"].as_f64().unwrap_or(0.5) as f32,
+            age: p["age"].as_f64().unwrap_or(0.0) as f32,
+            hw: 0.02,
+            hh: 0.06,
+        })
+        .collect();
+    let num = |k: &str, or: f32| inputs[k].as_f64().map_or(or, |v| v as f32);
+    let base = foxden_script::FrameIn {
+        t: 0.0,
+        dt: 0.0,
+        level: num("level", 0.0).clamp(0.0, 1.0),
+        bands,
+        temps: &temps,
+        battery: num("battery", f32::NAN),
+        charging: inputs["charging"].as_bool().unwrap_or(false),
+        hour: num("hour", 12.0).rem_euclid(24.0),
+        presses: &presses,
+    };
+    let frames = foxden_script::preview(&program, &values, &leds, &times, &base)?;
+    let samples: Vec<Value> = times
+        .iter()
+        .zip(&frames)
+        .map(|(t, f)| {
+            let colours: Vec<Value> = f.iter().map(|&(c, a)| json!({"color": hex(c), "alpha": (a * 100.0).round() / 100.0})).collect();
+            json!({"t": t, "leds": colours})
+        })
+        .collect();
+    let positions: Vec<Value> = leds.iter().map(|l| json!([l.x, l.y])).collect();
+    Ok(json!({"positions": positions, "frames": samples, "note": "alpha is how much shows when the effect is used as a layer."}))
+}
+
+fn save_effect(app: &AppHandle, args: &Value) -> Reply {
+    let src = effect_source(args)?;
+    let program = crate::custom::check(&src).map_err(|list| {
+        let text: Vec<String> = list.iter().map(ToString::to_string).collect();
+        format!("Not saved; validate_effect shows the errors: {}", text.join("; "))
+    })?;
+    if src.to_string().len() > foxden_script::MAX_SOURCE_BYTES {
+        return Err("The effect is too long.".into());
+    }
+    let s = shared(app)?;
+    let name = program.name().to_string();
+    crate::state::update(app, &s, |st| {
+        let mut defs = st.config.custom_effects.clone();
+        crate::custom::put(&mut defs, src)?;
+        st.set_custom_effects(defs);
+        Ok(())
+    })?;
+    Ok(json!({"saved": name, "effect": program_view(&program),
+        "note": format!("Use it with set_effect or add_layer, kind \"{name}\".")}))
+}
+
+fn get_effect(app: &AppHandle, args: &Value) -> Reply {
+    let name = text(args, "name")?;
+    let s = shared(app)?;
+    let st = lock(&s);
+    let source = st.config.custom_effects.iter().find(|d| d["name"] == name.as_str()).cloned().ok_or(format!("No custom effect \"{name}\"."))?;
+    let view = st.custom_view().into_iter().find(|v| v["name"] == name.as_str()).unwrap_or_default();
+    let program = st.engine.scripts.get(&name).map(program_view);
+    Ok(json!({"name": name, "source": source, "error": view["error"], "effect": program}))
 }
 
 fn save_profile(app: &AppHandle, args: &Value) -> Reply {
@@ -851,7 +1029,7 @@ fn key_label(vk: u32) -> String {
     named.into()
 }
 
-fn key_code(v: &Value) -> Result<u32, String> {
+pub(crate) fn key_code(v: &Value) -> Result<u32, String> {
     let known = |vk: u32| key_layout().iter().any(|k| k.vk == vk);
     if let Some(n) = v.as_u64() {
         return u32::try_from(n).ok().filter(|&n| known(n)).ok_or(format!("No key with code {n}. list_keys names them."));
@@ -951,6 +1129,22 @@ fn layers_view(layers: &[Layer]) -> Vec<Value> {
                 out["battery"] = json!(l.battery);
                 out["low"] = json!(l.low);
             }
+            if l.mask != Mask::None {
+                let mut mask = v["mask"].clone();
+                if let Mask::Keys { keys } = &l.mask {
+                    mask["keys"] = json!(keys.iter().map(|&k| key_label(k)).collect::<Vec<_>>());
+                }
+                out["mask"] = mask;
+                out["mask_invert"] = json!(l.mask_invert);
+            }
+            if let Some(m) = &l.modulation {
+                let mut m = serde_json::to_value(m).unwrap_or_default();
+                if m["target"] == "opacity" {
+                    m["min"] = json!((m["min"].as_f64().unwrap_or(0.0) * 100.0).round());
+                    m["max"] = json!((m["max"].as_f64().unwrap_or(0.0) * 100.0).round());
+                }
+                out["modulation"] = m;
+            }
             out
         })
         .collect()
@@ -994,8 +1188,17 @@ fn layer_fields(layer: &mut Layer, args: &Value, snap: &Value) -> Result<(), Str
         }
         layer.opacity = (v / 100.0) as f32;
     }
-    if let Some(b) = word(args, "blend", "normal, add, screen, multiply, tint")? {
+    if let Some(b) = word(args, "blend", BLEND_NAMES)? {
         layer.blend = b;
+    }
+    if !args["mask"].is_null() {
+        layer.mask = mask_of(&args["mask"], snap)?;
+    }
+    if !args["mask_invert"].is_null() {
+        layer.mask_invert = args["mask_invert"].as_bool().ok_or("mask_invert must be true or false.")?;
+    }
+    if !args["modulation"].is_null() {
+        layer.modulation = modulation_of(&args["modulation"], &layer.effect, layer.modulation.as_ref())?;
     }
     if !args["devices"].is_null() {
         let list = args["devices"].as_array().ok_or("devices must be a list of device ids or names.")?;
@@ -1036,6 +1239,107 @@ fn layer_fields(layer: &mut Layer, args: &Value, snap: &Value) -> Result<(), Str
     Ok(())
 }
 
+const BLEND_NAMES: &str = "normal, add, screen, multiply, tint, overlay, lighten, darken, difference, soft_light";
+
+fn unit(v: &Value, key: &str, lo: f64, hi: f64, or: f64) -> Result<f32, String> {
+    match &v[key] {
+        Value::Null => Ok(or as f32),
+        x => x
+            .as_f64()
+            .filter(|x| x.is_finite())
+            .map(|x| x.clamp(lo, hi) as f32)
+            .ok_or(format!("{key} must be a number.")),
+    }
+}
+
+/// A layer mask from its MCP form: keys by name, devices by id or name, a zone by name.
+fn mask_of(v: &Value, snap: &Value) -> Result<Mask, String> {
+    let kind = v["kind"].as_str().unwrap_or("none");
+    Ok(match kind {
+        "none" => Mask::None,
+        "region" => {
+            let r = v["rect"].as_array().filter(|r| r.len() == 4).ok_or("A region mask needs rect [x, y, width, height], each 0 to 1.")?;
+            let n: Vec<f32> = r.iter().map(|x| x.as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32).collect();
+            Mask::Region { rect: [n[0], n[1], n[2], n[3]], feather: unit(v, "feather", 0.0, 0.5, 0.05)? }
+        }
+        "gradient" => Mask::Gradient {
+            angle: unit(v, "angle", 0.0, 360.0, 0.0)?,
+            from: unit(v, "from", -1.0, 2.0, 0.0)?,
+            to: unit(v, "to", -1.0, 2.0, 1.0)?,
+        },
+        "keys" => {
+            let keys = v["keys"].as_array().ok_or("A keys mask needs keys, names from list_keys.")?;
+            Mask::Keys { keys: keys.iter().map(key_code).collect::<Result<_, _>>()? }
+        }
+        "devices" => {
+            let list = v["devices"].as_array().ok_or("A devices mask needs devices, ids or names from get_status.")?;
+            Mask::Devices {
+                devices: list.iter().map(|d| device_id(snap, d.as_str().unwrap_or_default().trim())).collect::<Result<_, _>>()?,
+            }
+        }
+        "leds" | "zone" => {
+            let device = device_id(snap, v["device"].as_str().unwrap_or_default().trim())?;
+            let leds = match (&v["zone"], &v["leds"]) {
+                (Value::String(zone), _) => zone_leds(snap, &device, zone)?,
+                (_, Value::Array(list)) => list.iter().filter_map(Value::as_u64).map(|i| i as u32).take(4096).collect(),
+                _ => return Err("A leds mask needs leds (indices from get_key_map) or zone (a zone name from get_status).".into()),
+            };
+            Mask::Leds { device, leds }
+        }
+        _ => return Err("mask kind must be none, region, gradient, keys, devices or leds.".into()),
+    })
+}
+
+/// The LED indices of a device's zone; zones follow each other in the order get_status lists them.
+fn zone_leds(snap: &Value, device: &str, zone: &str) -> Result<Vec<u32>, String> {
+    let d = snap["devices"].as_array().into_iter().flatten().find(|d| d["id"] == device).ok_or("No such device.")?;
+    let mut start = 0u32;
+    for z in d["zones"].as_array().into_iter().flatten() {
+        let n = z["leds"].as_u64().unwrap_or(0) as u32;
+        if z["name"].as_str().is_some_and(|name| name.eq_ignore_ascii_case(zone)) || z["key"] == zone {
+            return Ok((start..start + n).collect());
+        }
+        start += n;
+    }
+    Err(format!("{device} has no zone \"{zone}\"; get_status lists its zones."))
+}
+
+/// A modulation from its MCP form; a source of none removes it.
+fn modulation_of(v: &Value, effect: &LayerEffect, now: Option<&Modulation>) -> Result<Option<Modulation>, String> {
+    if v == "none" || v["source"] == "none" || v["source"]["kind"] == "none" {
+        return Ok(None);
+    }
+    let src = if v["source"].is_string() { json!({"kind": v["source"]}) } else { v["source"].clone() };
+    let source = match src["kind"].as_str().unwrap_or_default() {
+        "audio" => Source::Audio,
+        "band" => Source::Band { band: src["band"].as_u64().unwrap_or(0).min(foxden_core::AUDIO_BANDS as u64 - 1) as usize },
+        "beat" => Source::Beat,
+        "sensor" => Source::Sensor {
+            sensor: src["sensor"].as_str().ok_or("A sensor source needs sensor, an id from get_fan_config.")?.to_string(),
+            low: unit(&src, "low", -50.0, 150.0, 30.0)?,
+            high: unit(&src, "high", -50.0, 150.0, 90.0)?,
+        },
+        "layer" => Source::Layer { index: src["index"].as_u64().ok_or("A layer source needs index from list_layers.")? as usize },
+        "battery" => Source::Battery { device: src["device"].as_str().unwrap_or_default().to_string() },
+        _ => return Err("modulation source kind must be audio, band, beat, sensor, layer, battery or none.".into()),
+    };
+    let target = v["target"].as_str().map(str::to_string).or(now.map(|m| m.target.clone())).unwrap_or("opacity".into());
+    let opacity = target == "opacity";
+    if !opacity && (target == "speed" || foxden_core::with_param(effect, &target, 0.0).is_none()) {
+        return Err(format!(
+            "modulation target must be \"opacity\" or a number parameter of the layer's effect other than speed, not \"{target}\"."
+        ));
+    }
+    let (hi, scale) = if opacity { (100.0, 100.0) } else { (1.0e6, 1.0) };
+    Ok(Some(Modulation {
+        source,
+        min: unit(v, "min", -hi, hi, 0.0)? / scale,
+        max: unit(v, "max", -hi, hi, if opacity { 100.0 } else { 1.0 })? / scale,
+        smooth: unit(v, "smooth", 0.0, 10.0, 0.1)?,
+        target,
+    }))
+}
+
 fn effect_params(args: &Value) -> Result<Map<String, Value>, String> {
     match &args["params"] {
         Value::Null => Ok(Map::new()),
@@ -1046,7 +1350,7 @@ fn effect_params(args: &Value) -> Result<Map<String, Value>, String> {
 
 fn add_layer(app: &AppHandle, args: &Value) -> Reply {
     let kind = text(args, "kind")?.to_lowercase();
-    let effect = build_layer_effect(None, &kind, &effect_params(args)?)?;
+    let effect = build_layer_effect(&catalog(app)?, None, &kind, &effect_params(args)?)?;
     let mut layer = Layer::new(effect);
     let snap = snapshot(app)?;
     layer_fields(&mut layer, args, &snap)?;
@@ -1062,17 +1366,18 @@ fn add_layer(app: &AppHandle, args: &Value) -> Reply {
 
 fn update_layer(app: &AppHandle, args: &Value) -> Reply {
     let snap = snapshot(app)?;
+    let list = catalog(app)?;
     edit_layers(app, |layers| {
         let i = index(args, layers.len())?;
         let mut layer = layers[i].clone();
         let current = serde_json::to_value(&layer.effect).unwrap_or_default();
         let kind = match args["kind"].as_str().map(str::trim) {
             Some(k) if !k.is_empty() => k.to_lowercase(),
-            _ => current["kind"].as_str().unwrap_or_default().to_string(),
+            _ => kind_key(&current),
         };
         let params = effect_params(args)?;
-        if !params.is_empty() || kind != current["kind"] {
-            layer.effect = build_layer_effect(Some(&current), &kind, &params)?;
+        if !params.is_empty() || kind != kind_key(&current) {
+            layer.effect = build_layer_effect(&list, Some(&current), &kind, &params)?;
         }
         layer_fields(&mut layer, args, &snap)?;
         layers[i] = layer;
@@ -3343,6 +3648,68 @@ mod tests {
     }
 
     #[test]
+    fn custom_effects_are_checked_previewed_saved_and_used() {
+        let (app, shared) = with_devices();
+        let guide = ok(&app, "describe_effect_language", json!({}));
+        assert!(guide["guide"].as_str().unwrap().len() > 2000);
+        assert!(guide["examples"].as_array().unwrap().len() >= 4);
+        let bad = ok(&app, "validate_effect", json!({"effect": {"name": "oops", "label": "Oops", "color": "hsv(x +, 1, 1)"}}));
+        assert_eq!(bad["valid"], false);
+        assert_eq!(bad["errors"][0]["field"], "color");
+        assert!(bad["errors"][0]["position"].is_number(), "{bad}");
+        let taken = ok(&app, "validate_effect", json!({"effect": {"name": "rainbow", "label": "R", "color": "rgb(1, 0, 0)"}}));
+        assert_eq!(taken["valid"], false);
+
+        let red = json!({"name": "my_red", "label": "My red",
+            "params": [{"name": "amount", "label": "Amount", "type": "range", "min": 0, "max": 1, "step": 0.1, "default": 1}],
+            "color": "rgb(amount, 0, 0)"});
+        let v = ok(&app, "validate_effect", json!({"effect": red}));
+        assert_eq!(v["valid"], true, "{v}");
+        let p = ok(&app, "preview_effect", json!({"effect": red, "params": {"amount": 0.5}, "times": [0, 1]}));
+        assert_eq!(p["frames"].as_array().unwrap().len(), 2);
+        assert_eq!(p["frames"][1]["leds"][0]["color"], "#800000");
+        assert!(err(&app, "set_effect", json!({"kind": "my_red"})).contains("Unknown effect kind"));
+
+        ok(&app, "save_effect", json!({"effect": red}));
+        let listed = ok(&app, "list_custom_effects", json!({}));
+        assert_eq!(listed["effects"][0]["name"], "my_red");
+        assert!(listed["effects"][0]["error"].is_null());
+        assert!(ok(&app, "list_effects", json!({}))["effects"].as_array().unwrap().iter().any(|e| e["kind"] == "my_red"));
+        ok(&app, "set_effect", json!({"kind": "my_red", "params": {"amount": 0.2}}));
+        let frames = lock(&shared).engine.render(1.0, &foxden_core::Inputs::default());
+        assert!(frames.iter().all(|f| f.colors.iter().all(|c| *c == Color(51, 0, 0))), "{:?}", frames[0].colors[0]);
+        ok(&app, "add_layer", json!({"kind": "my_red", "opacity": 50, "blend": "lighten",
+            "mask": {"kind": "region", "rect": [0, 0, 0.5, 1]},
+            "modulation": {"source": {"kind": "audio"}, "target": "amount", "min": 0.1, "max": 1}}));
+        let layers = ok(&app, "list_layers", json!({}));
+        assert_eq!(layers["layers"][0]["mask"]["kind"], "region");
+        assert_eq!(layers["layers"][0]["modulation"]["target"], "amount");
+        assert!(err(&app, "update_layer", json!({"index": 0, "modulation": {"source": {"kind": "beat"}, "target": "speed"}})).contains("target"));
+        let got = ok(&app, "get_effect", json!({"name": "my_red"}));
+        assert_eq!(got["source"]["color"], "rgb(amount, 0, 0)");
+
+        ok(&app, "save_profile", json!({"name": "reds"}));
+        assert_eq!(lock(&shared).config.profiles["reds"].custom_effects.len(), 1);
+        ok(&app, "delete_effect", json!({"name": "my_red"}));
+        assert!(lock(&shared).config.custom_effects.is_empty());
+        ok(&app, "apply_profile", json!({"name": "reds"}));
+        assert_eq!(lock(&shared).config.custom_effects.len(), 1);
+        assert!(lock(&shared).engine.scripts.get("my_red").is_some());
+    }
+
+    #[test]
+    fn particle_and_new_layer_kinds_are_offered() {
+        let (app, _) = with_devices();
+        let list = ok(&app, "list_effects", json!({}));
+        let kinds = |k: &str| list[k].as_array().unwrap().iter().map(|e| e["kind"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        for k in ["snowfall", "rain", "embers", "fireflies", "meteors", "bubbles"] {
+            assert!(kinds("effects").contains(&k.to_string()), "{k}");
+        }
+        ok(&app, "set_effect", json!({"kind": "snowfall", "params": {"settle": true}}));
+        ok(&app, "add_layer", json!({"kind": "embers"}));
+    }
+
+    #[test]
     fn lighting_changes_go_through_the_app_state() {
         let (app, shared) = app_with(true);
         assert!(ask(&app, "set_brightness", json!({"value": 40}))["ok"].is_string());
@@ -3368,13 +3735,13 @@ mod tests {
 
     #[test]
     fn ranges_are_held_to_the_catalog() {
-        let e = build_effect(None, "rainbow", json!({"speed": 99, "angle": -5}).as_object().unwrap()).unwrap();
+        let e = build_effect(&Effect::catalog(), None, "rainbow", json!({"speed": 99, "angle": -5}).as_object().unwrap()).unwrap();
         assert_eq!(e, Effect::Rainbow { speed: 5.0, scale: 1.0, angle: 0.0 });
         let current = json!({"kind": "rainbow", "speed": 2.0, "scale": 3.0, "angle": 90.0});
-        let e = build_effect(Some(&current), "rainbow", json!({"speed": 1}).as_object().unwrap()).unwrap();
+        let e = build_effect(&Effect::catalog(), Some(&current), "rainbow", json!({"speed": 1}).as_object().unwrap()).unwrap();
         assert_eq!(e, Effect::Rainbow { speed: 1.0, scale: 3.0, angle: 90.0 });
-        assert!(build_effect(None, "static", json!({"color": "red"}).as_object().unwrap()).is_err());
-        let e = build_effect(None, "static", json!({"color": [1, 2, 3]}).as_object().unwrap()).unwrap();
+        assert!(build_effect(&Effect::catalog(), None, "static", json!({"color": "red"}).as_object().unwrap()).is_err());
+        let e = build_effect(&Effect::catalog(), None, "static", json!({"color": [1, 2, 3]}).as_object().unwrap()).unwrap();
         assert_eq!(e, Effect::Static { color: Color(1, 2, 3) });
     }
 

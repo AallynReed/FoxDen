@@ -1,0 +1,395 @@
+FOXDEN EFFECT LANGUAGE - REFERENCE FOR ASSISTANTS
+
+An effect is one JSON object. FoxDen evaluates it every frame (about 30 to 60 per second) for every
+LED on every device. Expressions are strings in a small, pure expression language: no loops, no
+assignment, no file, network or system access. Numbers are 32-bit floats. Colours are three floats
+r, g, b in 0..1.
+
+WORKFLOW (MCP)
+1. describe_effect_language: this text.
+2. validate_effect {effect}: returns a list of {path, pos, message}. Empty list = valid. Fix every
+   entry and validate again. path names the field ("color", "let.k", "params[1].max",
+   "emitter.update.vx"); pos is the character offset inside that expression (0-based), or null.
+3. preview_effect {effect, params?, times?}: renders sample LEDs at a few times so you can check the
+   result is not black, not flat, and moves as intended.
+4. save_effect {effect}: stores it under its "name".
+5. set_effect or add_layer with kind = the effect's name and params exactly like a built-in effect
+   (param name -> value). Unknown or invalid param values fall back to defaults.
+
+TOP-LEVEL FIELDS (unknown fields are errors)
+  name         required. 2..40 chars, a-z 0-9 _, starts with a letter. Must not equal a built-in
+               effect kind.
+  label        optional text <= 60 chars shown in the UI. Default: name.
+  description  optional text <= 500 chars.
+  params       optional list (<= 16) of user controls, see PARAMS.
+  let          optional object name -> expression. Computed once per frame. <= 32.
+  state        optional object name -> {"init": expr, "next": expr}. Per-LED memory. <= 8.
+  vars         optional object name -> expression. Per-LED locals. <= 32.
+  color        colour expression per LED. Required unless "emitter" is present.
+  alpha        number expression per LED, coverage 0..1 when used as a layer. Default "1"
+               (or "0" when emitter is present and color is omitted).
+  emitter      optional particle system, see EMITTER.
+Key order inside let, vars, state, spawn and update does NOT matter: entries are evaluated in
+dependency order. A cycle (a uses b, b uses a) is an error. An expression field may also be a JSON
+number or bool (1.5, true) instead of a string.
+
+EVALUATION ORDER EACH FRAME
+  1. frame inputs are set (t, dt, level, beat, ...)
+  2. let entries (dependency order)
+  3. particles: update + cull existing ones, spawn new ones, draw all into a particle layer
+  4. for each LED: per-LED inputs (x, y, ..., press, cover) ->
+     state (on the first frame or after a reset: init, then next; later frames: next only) ->
+     vars -> color and alpha -> particles composited over the result
+
+WHAT EACH SECTION CAN READ
+  let            constants, frame inputs, params, other lets
+  state.init     the above + per-LED inputs
+  state.next     the above + every state value (previous frame's values)
+  vars           the above + state (this frame's new values) + other vars
+  color, alpha   the above + vars
+  emitter.rate   constants, frame inputs, params, lets
+  emitter.spawn/update/alive/color/alpha/size
+                 constants, frame inputs, params, lets, particle fields (x and y mean the
+                 PARTICLE's position here; per-LED inputs are not available)
+Reading something unavailable is a compile error that says why.
+
+TYPES
+  number, colour. Type errors are compile errors with a position.
+  number op number: + - * / % < <= > >= == != && ||   (comparisons and logic give 0 or 1)
+  colour + colour, colour - colour, colour * colour (per channel), colour * number,
+  number * colour, colour / number, -colour.  colour + number is an ERROR: use grey(n).
+  Colours cannot be compared; compare luma(c) or r(c) instead.
+  true = 1, false = 0. A number is true when it is not 0 and not NaN.
+
+LITERALS
+  12  0.5  .5  1e-3       numbers
+  #rrggbb                 colour, exactly 6 hex digits (#ff8000)
+  'text' or "text"        text, ONLY as the argument of key(), device(), temp(), hex(), or compared
+                          with a choice param (mode == 'storm'). Use single quotes inside JSON.
+
+OPERATORS, lowest to highest precedence
+  c ? a : b     right-associative; only the chosen branch runs; a and b must have the same type
+  ||
+  &&            both sides are always evaluated
+  == !=
+  < <= > >=
+  + -
+  * / %         % is floored modulo: -1 % 4 = 3
+  - ! +         unary
+  f(args), (expr)
+There is no ^ (use pow), no = (use ==), no & or | (use && ||). Nesting depth <= 32.
+
+CONSTANTS
+  pi tau true false
+  kind values: motherboard=0 memory=1 gpu=2 keyboard=3 mouse=4 strip=5 other=6
+
+FRAME INPUTS (same for every LED)
+  t         seconds since the effect started
+  dt        seconds since the previous frame, 0..0.5
+  level     overall audio level 0..1
+  beat      1 on a detected beat, decays toward 0 (about 6 per second)
+  battery   percent of the lowest battery, NaN if there is none
+  charging  1 while that battery charges, else 0
+  hour      local wall-clock hour 0..24 with fraction (13.5 = 13:30)
+  presses   number of key presses less than 1 s old
+  band(i)   audio band i (0 = lowest .. 15 = highest), 0..1, i floored and clamped
+  audio(p)  bands interpolated by position p in 0..1 (0 = band 0, 1 = band 15)
+  temp('cpu/package')  sensor in degrees C, NaN if missing. Literal sensor id only, <= 16 sensors.
+
+PER-LED INPUTS (state, vars, color, alpha)
+  x, y      position on the shared canvas, 0..1. x=0 left, x=1 right, y=0 TOP, y=1 BOTTOM.
+  index     LED index within its device
+  device    id of the device; compare with device('device id')
+  kind      device kind; compare with keyboard, mouse, gpu, ...
+  key       key code of this LED's key, 0 if none; compare with key('W')
+  press     1 when this LED's key area was just pressed, falling linearly to 0 over 1 s
+            (max over all presses whose key rectangle contains the LED)
+  press_age seconds since the newest press covering this LED, 999 if none
+  cover     particle-layer coverage 0..1 at this LED this frame (0 without an emitter)
+  ripple(speed, width, fade)  rings spreading from every press: for each press, brightness 1 at
+            distance age*speed (canvas units), falling to 0 at +-width, times max(0, 1-age/fade);
+            the max over presses. Per-LED sections only.
+
+FUNCTIONS (number arguments unless noted)
+  sin cos tan asin acos atan (radians)   atan2(y, x)   hypot(a, b)
+  abs floor ceil round fract sign sqrt exp log(natural) pow(a, b)
+  mod(a, b)       floored modulo, same as a % b
+  min(a, b, ...) max(a, b, ...)   2..16 arguments
+  clamp(v, lo, hi)   step(edge, v) = v >= edge ? 1 : 0   smoothstep(e0, e1, v) (e0 > e1 allowed)
+  mix(a, b, t) = lerp(a, b, t)   a and b both numbers or both colours
+  tri(v)          triangle wave: 0 at whole numbers, 1 at .5
+  isnan(v)        1 if v is NaN or infinite
+  fallback(v, d)  v if finite, else d   (use for temp(), battery)
+  if(c, a, b)     same as c ? a : b
+  noise(x[, y[, z]])  smooth value noise 0..1, features about 1 unit apart
+  fbm(x[, y[, z]])    4 octaves of noise, 0..1, more detail
+  hash(a[, b[, c]])   deterministic 0..1 from the exact bits of its arguments; use floor() first
+                      for cells: hash(floor(x * 8), floor(t * 4))
+  rand()          0..1. A fresh value per call site and per LED per frame (per-LED sections), per
+                  frame (let, rate), per particle per frame (update, draw), per particle once
+                  (spawn). Deterministic for the same frame sequence. For values stable over time
+                  use hash(index, device) or the particle's seed field.
+  hsv(h, s, v)    colour. h in TURNS (0..1 wraps: 0 red, 1/3 green, 2/3 blue), s and v 0..1
+  rgb(r, g, b)    colour from 0..1 channels      rgb255(r, g, b) from 0..255 channels
+  hex('#rrggbb')  colour       grey(v) = gray(v) = rgb(v, v, v)
+  r(c) g(c) b(c)  channels of a colour      luma(c) perceived brightness 0..1
+  gradient(t, c1, c2, ...)  t clamped to 0..1, colours spaced evenly, c1 at 0 and last at 1
+  palette(t, c1, c2, ...)   cyclic: t wraps every 1, blends c1 -> c2 -> ... -> back to c1
+  key('W') device('id') temp('id')  see inputs; key names are FoxDen's key names ('W', 'Space',
+                  'Enter', 'Esc' ...); an unknown key name is a compile error
+Names r, g and b are functions; you may still use them as your own value names.
+
+PARAMS
+  Every param: "name" (identifier, not "name"/"kind"/a built-in), "label" (<= 60 chars, default
+  name), "type", "default".
+  {"name": "speed", "label": "Speed", "type": "range", "min": 0, "max": 5, "step": 0.05, "default": 1}
+      number; default must lie in min..max; step default (max-min)/100; values are clamped.
+  {"name": "tint", "label": "Colour", "type": "color", "default": "#ffffff"}
+      colour; values "#rrggbb" or [r, g, b] with 0..255 channels.
+  {"name": "mode", "label": "Mode", "type": "choice", "options": ["calm", "storm"], "default": "calm"}
+      number = option index (0-based). Write mode == 'storm' (checked at compile time).
+      Values: option name or index. 1..16 options.
+  {"name": "settle", "label": "Settle", "type": "toggle", "default": true}
+      1 or 0. Values: true/false or a number.
+Invalid or missing values use the default.
+
+STATE (per-LED memory)
+  "state": {"heat": {"init": "0", "next": "max(heat - dt, press)"}}
+  init (default "0") sets the value before the first frame; its type (number or colour) is the
+  state's type; next must have the same type. next runs every frame including the first and reads
+  the PREVIOUS values of all states (updates are simultaneous). A non-finite next value is replaced
+  by init. State resets when the number of LEDs changes or the effect restarts. Use dt in next so
+  speed does not depend on frame rate.
+
+EMITTER (particles)
+  "emitter": {
+    "max": 200,                 whole number 1..512, default 100; live particles never exceed it
+    "rate": "density * 40",     particles per second (fractions accumulate across frames)
+    "spawn": {field: expr},     starting values; may declare custom fields (<= 16)
+    "update": {field: expr},    new value each frame; all read the PREVIOUS values
+    "alive": "y < 1.05",        optional; particle removed when false
+    "color": "#ffffff",         particle colour, default white
+    "alpha": "1",               particle opacity 0..1, default 1
+    "size": "size"              drawn radius in canvas units, default the size field, max 0.25
+  }
+  Built-in fields: x (0.5), y (0.5), vx (0), vy (0), life (2), size (0.03), age, seed.
+  Defaults in brackets. age = seconds since spawn and seed = random 0..1 fixed per particle; both
+  are set by the engine and cannot be assigned. spawn entries run in dependency order and may read
+  fields spawned before them; other fields hold their defaults.
+  IMPORTANT: the engine does NOT move particles by vx/vy. Write "x": "x + vx * dt" and
+  "y": "y + vy * dt" in update. y grows DOWNWARD (y=1 is the bottom), so falling means vy > 0.
+  After update the engine does life -= dt and age += dt, then removes the particle if life <= 0,
+  alive is false, x or y leaves -1..2, or a value is not finite. Then new particles spawn (drawn at
+  their spawn position the same frame).
+  Drawing: each particle is a soft disc (bright centre, smooth edge) drawn into a 96x48 grid over
+  the canvas with normal "over" blending, later particles on top; each LED samples that grid. A
+  disc smaller than one grid cell is drawn one cell wide. Radius is in canvas units on both axes.
+  Compositing: particles are drawn OVER the per-LED color/alpha:
+     out_alpha = p_alpha + bg_alpha * (1 - p_alpha), out_colour = the matching "over" blend.
+  With color omitted the background is transparent (alpha 0), so only particles show: good for a
+  layer. Per-LED sections can read cover to react to particles (piles, glows).
+
+OUTPUT AND SAFETY
+  Colours are clamped to 0..1 and alpha to 0..1. Any NaN or infinite colour or alpha gives that LED
+  black with alpha 0. Division by zero gives infinity/NaN, never a crash.
+  Budget: a frame may cost at most 400000 operations (estimated in advance from the worst case).
+  Most operations cost 1; noise costs 8 per argument, fbm 32 per argument. Per-LED sections are
+  paid once per LED (600 LEDs is typical), particle sections once per particle. Over budget, the
+  frame fails and the LEDs go dark: keep per-LED work small and move shared work into let.
+
+LIMITS
+  JSON 16384 bytes; expression 1000 characters; nesting 32; params 16; let 32; vars 32; state 8;
+  custom particle fields 16; particles 512; choice options 16; function arguments 16; distinct
+  temp() sensors 16; presses considered per frame 64; names 1..32 chars [a-z_][a-z0-9_]*.
+
+RESERVED NAMES (cannot name a param, let, var, state or custom field)
+  t dt level beat battery charging hour presses x y index device kind key press press_age cover
+  pi tau true false motherboard memory gpu keyboard mouse strip other
+  vx vy life size age seed, and for params also: name kind
+
+PITFALLS
+  - y=0 is the TOP. "height from the bottom" is 1 - y.
+  - hsv hue is in turns, not degrees: hsv(0.5, 1, 1) is cyan.
+  - colour + number is an error; brighten with c * 1.5, tint with c + grey(0.1).
+  - let cannot read x, y or other per-LED inputs; put per-LED maths in vars.
+  - Text in quotes only works in key(), device(), temp(), hex() and choice comparisons.
+  - temp() and battery can be NaN: guard with isnan() or fallback().
+  - Particles need explicit movement in update and a way to die (life, alive or leaving -1..2).
+  - Use dt for anything that accumulates, so it runs the same at any frame rate.
+  - Effects should not be black at default params: check with preview_effect.
+
+EXAMPLE: rainbow wave (minimal)
+```json
+{
+  "name": "rainbow_wave",
+  "label": "Rainbow wave",
+  "params": [
+    {"name": "speed", "label": "Speed", "type": "range", "min": 0, "max": 2, "step": 0.05, "default": 0.5},
+    {"name": "width", "label": "Width", "type": "range", "min": 0.2, "max": 4, "step": 0.1, "default": 1}
+  ],
+  "color": "hsv(x / width - t * speed, 1, 1)"
+}
+```
+
+EXAMPLE: snowfall (emitter, wind, wobble, snow settling at the bottom via state + cover)
+```json
+{
+  "name": "snowdrift",
+  "label": "Snowdrift",
+  "description": "Snowflakes drift down with the wind, wobble as they fall and pile up along the bottom edge.",
+  "params": [
+    {"name": "density", "label": "Density", "type": "range", "min": 0, "max": 3, "step": 0.05, "default": 1},
+    {"name": "speed", "label": "Fall speed", "type": "range", "min": 0.1, "max": 3, "step": 0.05, "default": 1},
+    {"name": "wind", "label": "Wind", "type": "range", "min": -1, "max": 1, "step": 0.05, "default": 0.2},
+    {"name": "sky", "label": "Sky", "type": "color", "default": "#0a1430"},
+    {"name": "flake", "label": "Snow", "type": "color", "default": "#ffffff"},
+    {"name": "settle", "label": "Pile up", "type": "toggle", "default": true}
+  ],
+  "state": {
+    "pile": {"init": "0", "next": "settle && y > 0.8 ? clamp(pile + cover * dt * 1.5 - dt * 0.03, 0, 1) : 0"}
+  },
+  "color": "mix(sky, flake, pile * 0.8)",
+  "emitter": {
+    "max": 300,
+    "rate": "density * 40",
+    "spawn": {
+      "x": "rand() * 1.4 - 0.2",
+      "y": "-0.05",
+      "vy": "(0.15 + rand() * 0.1) * speed",
+      "size": "0.02 + rand() * 0.025",
+      "life": "30",
+      "phase": "rand() * tau"
+    },
+    "update": {
+      "x": "x + (wind * 0.3 + sin(age * 2 + phase) * 0.05) * dt",
+      "y": "y + vy * dt"
+    },
+    "alive": "y < 1.05",
+    "color": "flake",
+    "alpha": "0.9"
+  }
+}
+```
+Notes: spawn x covers -0.2..1.2 so wind can blow flakes in from the sides. phase is a custom field
+so each flake wobbles out of step. Bottom-row LEDs (y > 0.8) collect "pile" while flakes pass over
+them (cover) and slowly melt (- dt * 0.03).
+
+EXAMPLE: fire (noise, no particles)
+```json
+{
+  "name": "campfire",
+  "label": "Campfire",
+  "description": "Flickering flames rising from the bottom of the canvas.",
+  "params": [
+    {"name": "speed", "label": "Speed", "type": "range", "min": 0.1, "max": 4, "step": 0.05, "default": 1},
+    {"name": "height", "label": "Flame height", "type": "range", "min": 0.2, "max": 1.5, "step": 0.05, "default": 0.8},
+    {"name": "flame", "label": "Flame", "type": "choice", "options": ["classic", "blue"], "default": "classic"}
+  ],
+  "vars": {
+    "rise": "1 - y",
+    "flicker": "fbm(x * 5, y * 3 + t * speed * 1.5, t * 0.3)",
+    "heat": "clamp(flicker * 1.4 - rise / height, 0, 1)"
+  },
+  "color": "flame == 'blue' ? gradient(heat, #000000, #001060, #2060ff, #c0e0ff) : gradient(heat, #000000, #800000, #ff4000, #ffb000, #fff0c0)"
+}
+```
+Notes: adding t to the noise's y input scrolls the pattern upward. heat falls off with height above
+the bottom (rise).
+
+EXAMPLE: audio bars (spectrum with falling peaks)
+```json
+{
+  "name": "audio_bars",
+  "label": "Audio bars",
+  "description": "A spectrum analyser: each column is one slice of the sound, low notes on the left, with falling peak markers.",
+  "params": [
+    {"name": "gain", "label": "Gain", "type": "range", "min": 0.5, "max": 4, "step": 0.1, "default": 1.5},
+    {"name": "low", "label": "Low colour", "type": "color", "default": "#00ff60"},
+    {"name": "high", "label": "High colour", "type": "color", "default": "#ff2020"},
+    {"name": "peaks", "label": "Peak markers", "type": "toggle", "default": true}
+  ],
+  "state": {
+    "peak": {"init": "0", "next": "max(peak - dt * 0.4, clamp(audio(x) * gain, 0, 1))"}
+  },
+  "vars": {
+    "h": "clamp(audio(x) * gain, 0, 1)",
+    "up": "1 - y"
+  },
+  "color": "up < h ? gradient(up, low, mix(low, high, 0.5), high) : (peaks && abs(up - peak) < 0.06 ? #ffffff : #000000)"
+}
+```
+
+EXAMPLE: temperature gauge (sensor, NaN handling)
+```json
+{
+  "name": "temp_gauge",
+  "label": "CPU temperature",
+  "description": "A bar from left to right that fills as the CPU warms up, blue when cool and red when hot. Pulses dim blue when the sensor is missing.",
+  "params": [
+    {"name": "cool", "label": "Cool at", "type": "range", "min": 20, "max": 60, "step": 1, "default": 40},
+    {"name": "hot", "label": "Hot at", "type": "range", "min": 61, "max": 105, "step": 1, "default": 85}
+  ],
+  "let": {
+    "c": "temp('cpu/package')",
+    "f": "clamp((c - cool) / (hot - cool), 0, 1)",
+    "missing": "isnan(c)"
+  },
+  "vars": {
+    "scale": "gradient(x, #00a0ff, #00ff40, #ffc000, #ff0000)"
+  },
+  "color": "missing ? hsv(0.6, 1, 0.15 + 0.1 * sin(t * 3)) : (x <= f ? scale : scale * 0.08)"
+}
+```
+
+EXAMPLE: key ripple (key presses, state, ripple)
+```json
+{
+  "name": "key_ripple",
+  "label": "Ripple on keys",
+  "description": "Pressed keys light up and fade, and a ring spreads out from each press.",
+  "params": [
+    {"name": "base", "label": "Background", "type": "color", "default": "#100020"},
+    {"name": "glow", "label": "Glow", "type": "color", "default": "#ff40c0"},
+    {"name": "fade", "label": "Fade time", "type": "range", "min": 0.2, "max": 3, "step": 0.1, "default": 1},
+    {"name": "speed", "label": "Ring speed", "type": "range", "min": 0.1, "max": 2, "step": 0.05, "default": 0.6},
+    {"name": "rings", "label": "Rings", "type": "toggle", "default": true}
+  ],
+  "state": {
+    "heat": {"init": "0", "next": "max(heat - dt / fade, press)"}
+  },
+  "vars": {
+    "ring": "rings ? ripple(speed, 0.05, fade) : 0",
+    "amount": "max(heat, ring * 0.7)"
+  },
+  "color": "mix(base, glow, amount)"
+}
+```
+
+EXAMPLE: per-device and per-key targeting
+```json
+{
+  "name": "wasd_highlight",
+  "label": "WASD highlight",
+  "params": [
+    {"name": "keys_colour", "label": "Keys", "type": "color", "default": "#ff6000"},
+    {"name": "rest", "label": "Everything else", "type": "color", "default": "#202020"}
+  ],
+  "vars": {
+    "hit": "key == key('W') || key == key('A') || key == key('S') || key == key('D')"
+  },
+  "color": "kind == keyboard && hit ? keys_colour : (kind == mouse ? hsv(t * 0.1, 1, 1) : rest)"
+}
+```
+
+EXAMPLE: beat flash layer (transparent except on beats)
+```json
+{
+  "name": "beat_flash",
+  "label": "Beat flash",
+  "params": [
+    {"name": "tint", "label": "Flash", "type": "color", "default": "#ffffff"}
+  ],
+  "color": "tint",
+  "alpha": "beat * (0.6 + 0.4 * level)"
+}
+```
