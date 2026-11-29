@@ -1,0 +1,18 @@
+{
+  "name": "temp_gauge",
+  "label": "CPU temperature",
+  "description": "A bar from left to right that fills as the CPU warms up, blue when cool and red when hot. Pulses dim blue when the sensor is missing.",
+  "params": [
+    {"name": "cool", "label": "Cool at", "type": "range", "min": 20, "max": 60, "step": 1, "default": 40},
+    {"name": "hot", "label": "Hot at", "type": "range", "min": 61, "max": 105, "step": 1, "default": 85}
+  ],
+  "let": {
+    "c": "temp('cpu/package')",
+    "f": "clamp((c - cool) / (hot - cool), 0, 1)",
+    "missing": "isnan(c)"
+  },
+  "vars": {
+    "scale": "gradient(x, #00a0ff, #00ff40, #ffc000, #ff0000)"
+  },
+  "color": "missing ? hsv(0.6, 1, 0.15 + 0.1 * sin(t * 3)) : (x <= f ? scale : scale * 0.08)"
+}

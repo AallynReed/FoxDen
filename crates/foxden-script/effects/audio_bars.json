@@ -1,0 +1,19 @@
+{
+  "name": "audio_bars",
+  "label": "Audio bars",
+  "description": "A spectrum analyser: each column is one slice of the sound, low notes on the left, with falling peak markers.",
+  "params": [
+    {"name": "gain", "label": "Gain", "type": "range", "min": 0.5, "max": 4, "step": 0.1, "default": 1.5},
+    {"name": "low", "label": "Low colour", "type": "color", "default": "#00ff60"},
+    {"name": "high", "label": "High colour", "type": "color", "default": "#ff2020"},
+    {"name": "peaks", "label": "Peak markers", "type": "toggle", "default": true}
+  ],
+  "state": {
+    "peak": {"init": "0", "next": "max(peak - dt * 0.4, clamp(audio(x) * gain, 0, 1))"}
+  },
+  "vars": {
+    "h": "clamp(audio(x) * gain, 0, 1)",
+    "up": "1 - y"
+  },
+  "color": "up < h ? gradient(up, low, mix(low, high, 0.5), high) : (peaks && abs(up - peak) < 0.06 ? #ffffff : #000000)"
+}
