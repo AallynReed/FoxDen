@@ -368,7 +368,7 @@ component VolVol inherits HorizontalLayout {
         value: r.volume;
         changed(v) => { AudioPage.slide(root.device ? "dev-volume" : "app-volume", r.key, v); }
     }
-    Num { text: round(r.volume * 100) + "%"; min-width: 40px; }
+    Num { text: round(r.volume * 100) + "%"; width: 48px; }
 }
 
 component VolButtons inherits HorizontalLayout {
@@ -440,7 +440,7 @@ component VolRow inherits Rectangle {
             spacing: 8px;
             VolName { r: r; horizontal-stretch: 1; min-width: 0; }
             VerticalLayout { alignment: center; Meter { width: 56px; level: root.level; } }
-            VolVol { r: r; device: root.device; width: 150px; }
+            VolVol { r: r; device: root.device; width: 168px; }
             VerticalLayout { alignment: center; VolButtons { r: r; device: root.device; } }
         }
     }
@@ -463,7 +463,7 @@ component AppsPanel inherits Rectangle {
                 spacing: 2px;
                 accessible-role: list;
                 accessible-label: I18n.t("Apps playing sound");
-                for r[i] in AudioPage.apps: VolRow { r: r; wide: root.wide; level: AudioPage.app-levels[i]; }
+                for r[i] in AudioPage.apps: VolRow { r: r; wide: root.wide; level: AudioPage.app-levels[i]; max-width: 600px; }
             }
             if AudioPage.apps.length == 0: Small { text: I18n.t("No app is playing sound."); }
         }
@@ -490,7 +490,7 @@ component DevsPanel inherits VerticalLayout {
                     accessible-label: I18n.t("Playback");
                     for r[i] in AudioPage.devices: VerticalLayout {
                         padding-bottom: r.capture ? 0 : 2px;
-                        if !r.capture: VolRow { r: r; device: true; wide: root.wide; level: AudioPage.dev-levels[i]; }
+                        if !r.capture: VolRow { r: r; device: true; wide: root.wide; level: AudioPage.dev-levels[i]; max-width: 600px; }
                     }
                 }
                 Text { text: I18n.t("Recording"); font-size: 12px; font-weight: 600; color: Theme.muted; }
@@ -499,7 +499,7 @@ component DevsPanel inherits VerticalLayout {
                     accessible-label: I18n.t("Recording");
                     for r[i] in AudioPage.devices: VerticalLayout {
                         padding-bottom: r.capture ? 2px : 0;
-                        if r.capture: VolRow { r: r; device: true; wide: root.wide; level: AudioPage.dev-levels[i]; }
+                        if r.capture: VolRow { r: r; device: true; wide: root.wide; level: AudioPage.dev-levels[i]; max-width: 600px; }
                     }
                 }
                 Hint { text: I18n.t("Recording levels move only while an app records from the device."); }
@@ -530,6 +530,7 @@ component Spare inherits VerticalLayout {
     Hint { text: I18n.t("Apps you add are moved to this output, which FoxDen keeps muted while the mixer runs, so you hear each app once."); }
     Choice {
         h: 32px;
+        max-width: 360px;
         label: I18n.t("Spare output for apps");
         options: AudioPage.parks;
         index: AudioPage.park-index;
@@ -541,8 +542,9 @@ component Spare inherits VerticalLayout {
 component AutoAssign inherits VerticalLayout {
     spacing: 6px;
     HorizontalLayout {
-        spacing: 8px;
-        Text { text: I18n.t("Auto-assign apps"); font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+        spacing: 12px;
+        alignment: start;
+        Text { text: I18n.t("Auto-assign apps"); font-weight: 600; color: Theme.text; vertical-alignment: center; }
         Toggle { label: I18n.t("Auto-assign apps"); on: AudioPage.auto-assign; toggled(v) => { AudioPage.flip("auto", "", v); } }
     }
     Hint { text: I18n.t("Apps that start playing go to their usual channel: chat apps to Chat, players and browsers to Media, games to Game. Your own choice always wins."); }
@@ -552,6 +554,7 @@ component AutoAssign inherits VerticalLayout {
         accessible-label: I18n.t("Apps auto-assign leaves alone");
         for k in AudioPage.skipped: Rectangle {
             height: 30px;
+            max-width: 480px;
             background: Theme.field;
             border-width: 1px;
             border-color: Theme.line;
@@ -574,10 +577,12 @@ component Record inherits VerticalLayout {
     Text { text: I18n.t("Record from a device"); font-weight: 600; color: Theme.text; }
     Hint { text: I18n.t("Mixes a device into a channel as well as its apps, for sound that does not come from an app, such as a line in."); }
     for src in AudioPage.sources: HorizontalLayout {
-        spacing: 10px;
-        Small { text: src.label; width: 52px; color: Theme.text; }
+        spacing: 12px;
+        alignment: start;
+        Small { text: src.label; width: 64px; color: Theme.text; }
         Choice {
             h: 32px;
+            width: 320px;
             label: src.label;
             options: src.options;
             index: src.index;
@@ -589,7 +594,7 @@ component Record inherits VerticalLayout {
 // Rarely needed settings, closed by default.
 export component MoreBox inherits Rectangle {
     in property <length> cw;
-    property <length> half: (cw - 24px - 24px) / 2;
+    property <length> half: min(480px, (cw - 24px - 24px) / 2);
     border-width: 1px;
     border-color: Theme.line;
     VerticalLayout {

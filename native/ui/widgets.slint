@@ -244,13 +244,22 @@ export component Scroll inherits Rectangle {
     private property <length> thumb-y: root.span > 0 ? -root.content-y / root.span * (root.height - root.thumb-h) : 0;
     function to(y: length) { f.content-y = clamp(y, -root.span, 0px); }
     changed span => { root.to(f.content-y); }
-    f := Flickable {
-        x: 0;
-        y: 0;
-        width: max(0px, root.width - 8px);
-        height: root.height;
-        interactive: false;
-        @children
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if e.text == Key.PageDown { root.to(f.content-y - root.height * 0.9); return accept; }
+            if e.text == Key.PageUp { root.to(f.content-y + root.height * 0.9); return accept; }
+            reject
+        }
+        f := Flickable {
+            x: 0;
+            y: 0;
+            width: max(0px, root.width - 8px);
+            height: root.height;
+            interactive: false;
+            @children
+        }
     }
     if root.span > 0: Rectangle {
         x: root.width - 6px;

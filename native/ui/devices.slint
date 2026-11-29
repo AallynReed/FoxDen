@@ -448,7 +448,7 @@ component HsRow inherits Rectangle {
         padding-bottom: 7px;
         spacing: 4px;
         HorizontalLayout {
-            spacing: 8px;
+            spacing: 12px;
             Text { text: root.c.label; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
             Readout {
                 text: root.c.kind == "steps" ? (root.c.set || send.running ? root.shown + "/" + root.c.max : "—") : root.c.readout;
@@ -938,12 +938,13 @@ component Found inherits VerticalLayout {
     in property <FoundRow> f;
     spacing: 4px;
     padding-bottom: 8px;
+    Text { text: root.f.name; color: Theme.text; font-weight: 600; wrap: word-wrap; }
     HorizontalLayout {
-        spacing: 8px;
-        Text { text: root.f.name; color: Theme.text; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+        spacing: 12px;
+        alignment: start;
         Tag { mark: root.f.mark; text: root.f.state; }
+        Text { text: root.f.meta; color: Theme.muted; font-size: 12px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
     }
-    Text { text: root.f.meta; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
     if root.f.note != "": Text { text: root.f.note; color: Theme.text; font-size: 12px; wrap: word-wrap; }
     if root.f.setting != "": HorizontalLayout {
         alignment: start;

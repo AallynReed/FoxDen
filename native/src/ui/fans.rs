@@ -1423,7 +1423,7 @@ fn render(st: &mut St, w: &AppWindow) {
     g.set_running(running);
 
     // One column, then two, then three as the panel widens.
-    let page = (st.width - 32.0).max(0.0);
+    let page = (st.width - 40.0).max(0.0);
     let cols = if page >= 1440.0 { 3 } else if page >= 1000.0 { 2 } else { 1 };
     let (sensors_w, fans_w, curves_w) = match cols {
         3 => {

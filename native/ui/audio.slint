@@ -68,7 +68,7 @@ component Foot inherits VerticalLayout {
             step: 0.01;
             changed(v) => { AudioPage.slide("volume", s.id, v); }
         }
-        Num { text: round(s.volume * 100) + "%"; min-width: 36px; }
+        Num { text: round(s.volume * 100) + "%"; width: 48px; }
     }
     HorizontalLayout {
         spacing: 6px;
@@ -136,11 +136,15 @@ component VmicBlock inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        Check {
-            text: I18n.t("Gate");
-            label: I18n.t("Noise gate on");
-            checked: AudioPage.gate-on;
-            toggled(v) => { AudioPage.flip("gate", "", v); }
+        VerticalLayout {
+            min-width: 112px;
+            alignment: center;
+            Check {
+                text: I18n.t("Gate");
+                label: I18n.t("Noise gate on");
+                checked: AudioPage.gate-on;
+                toggled(v) => { AudioPage.flip("gate", "", v); }
+            }
         }
         ASlider {
             label: I18n.t("Noise gate threshold in dB");
@@ -151,22 +155,26 @@ component VmicBlock inherits VerticalLayout {
             enabled: AudioPage.gate-on;
             changed(v) => { AudioPage.slide("gate", "", v); }
         }
-        Num { text: round(AudioPage.gate-db) + " dB"; min-width: 48px; }
+        Num { text: round(AudioPage.gate-db) + " dB"; width: 48px; }
     }
     HorizontalLayout {
         spacing: 8px;
-        Text { text: I18n.t("Hear myself"); font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
-        Toggle { label: I18n.t("Hear myself"); on: AudioPage.monitor; toggled(v) => { AudioPage.flip("monitor", "", v); } }
-    }
-    HorizontalLayout {
-        spacing: 8px;
+        VerticalLayout {
+            min-width: 112px;
+            alignment: center;
+            Check {
+                text: I18n.t("Hear myself");
+                checked: AudioPage.monitor;
+                toggled(v) => { AudioPage.flip("monitor", "", v); }
+            }
+        }
         ASlider {
             label: I18n.t("Monitor volume");
             value: AudioPage.monitor-volume;
             enabled: AudioPage.monitor;
             changed(v) => { AudioPage.slide("monitor", "", v); }
         }
-        Num { text: round(AudioPage.monitor-volume * 100) + "%"; min-width: 36px; }
+        Num { text: round(AudioPage.monitor-volume * 100) + "%"; width: 48px; }
     }
 }
 
@@ -240,6 +248,7 @@ component MasterStrip inherits Rectangle {
             Text { text: I18n.t("Master"); font-weight: 600; color: Theme.text; vertical-alignment: center; }
         }
         Small { text: AudioPage.plays-on; wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
         VerticalLayout {
             spacing: 6px;
             Rectangle { height: 1px; background: Theme.line; }
@@ -251,7 +260,7 @@ component MasterStrip inherits Rectangle {
                     value: AudioPage.master;
                     changed(v) => { AudioPage.slide("master", "", v); }
                 }
-                Num { text: round(AudioPage.master * 100) + "%"; min-width: 36px; }
+                Num { text: round(AudioPage.master * 100) + "%"; width: 48px; }
             }
             HorizontalLayout {
                 spacing: 6px;
@@ -289,9 +298,11 @@ component ChatBar inherits Rectangle {
         spacing: 4px;
         HorizontalLayout {
             spacing: 8px;
+            alignment: start;
             Text { text: I18n.t("Chat mix"); font-weight: 600; color: Theme.text; vertical-alignment: center; }
-            Small { text: AudioPage.side-end; overflow: elide; max-width: 90px; }
+            Small { text: AudioPage.side-end; overflow: elide; width: 90px; horizontal-alignment: right; }
             ASlider {
+                width: 320px;
                 label: I18n.t("Chat mix");
                 minimum: -100;
                 maximum: 100;
@@ -499,22 +510,13 @@ component RunBar inherits HorizontalLayout {
     }
 }
 
-component Pair inherits VerticalLayout {
-    in property <length> colw;
-    spacing: 8px;
-    HorizontalLayout {
-        spacing: 8px;
-        Strip { idx: 0; width: root.colw; }
-        Strip { idx: 1; width: root.colw; }
-    }
-    ChatBar { }
-}
-
-// Strips: six across, three, two or one as the window narrows. Game and Chat share the chat mix.
+// Strips: six across (each at least 240 px), three, two or one. Strips in a row share one height, so the volume rows line up.
 component Strips inherits VerticalLayout {
     in property <length> cw;
-    property <int> cols: cw >= 1180px ? 6 : cw >= 760px ? 3 : cw >= 560px ? 2 : 1;
+    property <int> cols: cw >= 1464px ? 6 : cw >= 760px ? 3 : cw >= 560px ? 2 : 1;
     property <length> colw: (cw - 24px - (cols - 1) * 8px) / cols;
+    property <length> mw: min(root.colw, 200px);
+    property <length> wide-w: (cw - 24px - 5 * 8px - root.mw) / 5;
     spacing: 8px;
     if cols == 1: VerticalLayout {
         spacing: 8px;
@@ -528,22 +530,29 @@ component Strips inherits VerticalLayout {
     }
     if cols == 2: VerticalLayout {
         spacing: 8px;
-        Pair { colw: root.colw; }
+        HorizontalLayout { spacing: 8px; Strip { idx: 0; width: root.colw; } Strip { idx: 1; width: root.colw; } }
         HorizontalLayout { spacing: 8px; Strip { idx: 2; width: root.colw; } Strip { idx: 3; width: root.colw; } }
         HorizontalLayout { spacing: 8px; Strip { idx: 4; width: root.colw; } MasterStrip { width: root.colw; } }
+        ChatBar { }
     }
     if cols == 3: VerticalLayout {
         spacing: 8px;
-        HorizontalLayout { spacing: 8px; Pair { colw: root.colw; } Strip { idx: 2; width: root.colw; } }
+        HorizontalLayout { spacing: 8px; Strip { idx: 0; width: root.colw; } Strip { idx: 1; width: root.colw; } Strip { idx: 2; width: root.colw; } }
         HorizontalLayout { spacing: 8px; Strip { idx: 3; width: root.colw; } Strip { idx: 4; width: root.colw; } MasterStrip { width: root.colw; } }
+        ChatBar { }
     }
-    if cols == 6: HorizontalLayout {
+    if cols == 6: VerticalLayout {
         spacing: 8px;
-        Pair { colw: root.colw; }
-        Strip { idx: 2; width: root.colw; }
-        Strip { idx: 3; width: root.colw; }
-        Strip { idx: 4; width: root.colw; }
-        MasterStrip { width: root.colw; }
+        HorizontalLayout {
+            spacing: 8px;
+            Strip { idx: 0; width: root.wide-w; }
+            Strip { idx: 1; width: root.wide-w; }
+            Strip { idx: 2; width: root.wide-w; }
+            Strip { idx: 3; width: root.wide-w; }
+            Strip { idx: 4; width: root.wide-w; }
+            MasterStrip { width: root.mw; }
+        }
+        ChatBar { }
     }
 }
 

@@ -558,6 +558,7 @@ component Expander inherits Rectangle {
     accessible-expandable: true;
     accessible-expanded: open;
     accessible-action-default => { clicked(); }
+    accessible-action-expand => { if !open { clicked(); } }
     forward-focus: fs;
     Path {
         x: 7px;

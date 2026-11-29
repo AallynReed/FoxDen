@@ -411,6 +411,7 @@ export component Expander inherits Rectangle {
     accessible-expandable: true;
     accessible-expanded: open;
     accessible-action-default => { toggled(); }
+    accessible-action-expand => { if !open { toggled(); } }
     forward-focus: fs;
     HorizontalLayout {
         padding-left: 12px;
