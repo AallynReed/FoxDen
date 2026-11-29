@@ -20,7 +20,7 @@ pub use device::{Device, DeviceKind};
 pub use effect::{Control, Effect, EffectInfo, ParamInfo, Particles, Stop, Text, stop_color};
 pub use compose::{masked, with_param};
 pub use scene::{Leds, Pass, Scratch};
-pub use scripts::Scripts;
+pub use scripts::{Scripts, kind_code};
 pub use engine::{Engine, Frame};
 pub use hardware::{Fitted, Hardware, HardwareMode, HardwareSetting};
 pub use input::{
@@ -33,5 +33,5 @@ pub use keys::{
 };
 pub use post::{
     Apps, Blend, Colors, Curve, Layer, LayerEffect, Lines, Mask, Modulation, Post, PostInfo, Scope,
-    Source, When, app_name, mix,
+    Extent, FlickerPer, FlipAxis, MirrorMode, RemapBy, Source, When, app_name, mix,
 };

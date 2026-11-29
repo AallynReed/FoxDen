@@ -554,10 +554,25 @@ impl Engine {
                 .iter()
                 .filter(|l| l.live(&self.apps, &self.batteries))
         };
+        let filled = || {
+            layers().filter_map(|l| match &l.effect {
+                crate::LayerEffect::Fill(e) => Some(e),
+                crate::LayerEffect::Post(_) => None,
+            })
+        };
+        let custom = |audio: bool| {
+            effects().chain(filled()).any(|e| match e {
+                Effect::Custom { name, .. } => self.scripts.get(name).is_some_and(|p| {
+                    let uses = p.uses();
+                    if audio { uses.audio } else { uses.keys }
+                }),
+                _ => false,
+            })
+        };
         (
-            effects().any(Effect::uses_audio) || layers().any(Layer::uses_audio),
+            effects().any(Effect::uses_audio) || layers().any(Layer::uses_audio) || custom(true),
             effects().any(Effect::uses_screen) || layers().any(Layer::uses_screen),
-            layers().any(Layer::uses_keys),
+            layers().any(Layer::uses_keys) || custom(false),
         )
     }
 
