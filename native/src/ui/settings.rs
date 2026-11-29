@@ -965,23 +965,36 @@ fn bind_conflicts(w: &AppWindow, app: &AppHandle) {
     let a = app.clone();
     g.on_set_exe_closes(move |i, closes| {
         let Some(Some(exe)) = local(|l| l.conflict_exes.get(i as usize).cloned()) else { return };
-        edit_settings(&a, move |s| {
-            let mut keep: Vec<Value> = s["keep_running"]
-                .as_array()
-                .map(|k| {
-                    k.iter()
-                        .filter(|n| !n.as_str().unwrap_or_default().eq_ignore_ascii_case(&exe))
-                        .cloned()
-                        .collect()
-                })
-                .unwrap_or_default();
-            if !closes {
-                keep.push(json!(exe));
-            }
-            s["keep_running"] = Value::Array(keep);
-        });
-        refresh_conflicts(&a);
+        keep_running(&a, vec![exe], closes);
     });
+    let a = app.clone();
+    g.on_set_app_closes(move |i, closes| {
+        let exes: Vec<String> = local(|l| {
+            l.conflict_exes.iter().skip(i as usize + 1).map_while(|e| e.clone()).collect()
+        });
+        if !exes.is_empty() {
+            keep_running(&a, exes, closes);
+        }
+    });
+}
+
+fn keep_running(app: &AppHandle, exes: Vec<String>, closes: bool) {
+    edit_settings(app, move |s| {
+        let mut keep: Vec<Value> = s["keep_running"]
+            .as_array()
+            .map(|k| {
+                k.iter()
+                    .filter(|n| !exes.iter().any(|e| n.as_str().unwrap_or_default().eq_ignore_ascii_case(e)))
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !closes {
+            keep.extend(exes.iter().map(|e| json!(e)));
+        }
+        s["keep_running"] = Value::Array(keep);
+    });
+    refresh_conflicts(app);
 }
 
 const REMIND: u64 = 60 * 60;
@@ -1483,20 +1496,28 @@ fn conflicts(w: &AppWindow, app: &AppHandle) {
             } else {
                 ("off", tr(app, "Left alone"))
             };
+            let list: Vec<&Value> = c["exes"].as_array().into_iter().flatten().collect();
+            let group = rows.len() as i32;
             rows.push(StateRow {
                 name: name.into(),
                 mark: mark.into(),
                 state: state.into(),
+                closes: list.iter().any(|e| e["closes"].as_bool().unwrap_or(false)),
+                kept: kept.is_some(),
+                group,
+                count: list.len() as i32,
                 ..Default::default()
             });
             exes.push(None);
-            for e in c["exes"].as_array().into_iter().flatten() {
+            for e in list {
                 let exe = s(&e["name"]).to_string();
                 rows.push(StateRow {
-                    name: tf(app, "Close {0}", &[&exe]).into(),
+                    name: exe.clone().into(),
+                    state: tf(app, "Close {0}", &[&exe]).into(),
                     exe: true,
                     closes: e["closes"].as_bool().unwrap_or(false),
                     kept: kept.is_some(),
+                    group,
                     ..Default::default()
                 });
                 exes.push(Some(exe));
