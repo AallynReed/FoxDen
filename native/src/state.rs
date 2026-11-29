@@ -5,7 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use foxden_audio::AudioCapture;
-use foxden_core::recover::Backoff;
+use foxden_core::recover::{Backoff, unplugged};
 use foxden_core::{
     Backend, DeviceKind, Effect, EffectInfo, Engine, Frame, Hardware, HardwareSetting, Inputs,
     KeyInfo, Layer, Post, PostInfo, ease_readings, key_layout, presses_on,
@@ -54,6 +54,9 @@ const SCAN_RETRIES: [Duration; 2] = [Duration::from_secs(5), Duration::from_secs
 /// After those, a failed boards-and-memory group is tried again this long after, doubling.
 const BOARD_AGAIN_FIRST: Duration = Duration::from_secs(30);
 const BOARD_AGAIN_MOST: Duration = Duration::from_secs(600);
+/// Dropouts of one device within this long that count as a fault rather than unplugging.
+const DROPOUT_WINDOW: Duration = Duration::from_secs(300);
+const DROPOUTS_A_FAULT: usize = 3;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct BackendStatus {
@@ -398,11 +401,29 @@ struct Seen {
     errors: HashMap<String, Option<String>>,
     found: HashMap<String, detect::State>,
     logged: HashSet<String>,
+    dropouts: Dropouts,
 }
 
-/// An error is logged as one the first time, then as a warning.
+/// When each device last dropped out, to tell unplugging from a device that keeps failing.
+#[derive(Default)]
+struct Dropouts(HashMap<String, Vec<Instant>>);
+
+impl Dropouts {
+    /// Notes a dropout of the device the error names; true once it keeps happening.
+    fn repeated(&mut self, error: &str, now: Instant) -> bool {
+        let device = error.split(": ").next().unwrap_or(error);
+        let times = self.0.entry(device.to_string()).or_default();
+        times.retain(|&at| now.duration_since(at) < DROPOUT_WINDOW);
+        times.push(now);
+        times.len() >= DROPOUTS_A_FAULT
+    }
+}
+
+/// A HID device that went away is only noted; an error is logged as one the first time, then as a warning.
 fn note_error(seen: &mut Seen, group: &str, error: &str) {
-    if seen.logged.insert(format!("{group}|{error}")) {
+    if group == "hid" && unplugged(error) && !seen.dropouts.repeated(error, Instant::now()) {
+        crate::log::info(group, format!("{error} (went away, looking for it again)"));
+    } else if seen.logged.insert(format!("{group}|{error}")) {
         crate::log::error(group, error);
     } else {
         crate::log::warn(group, error);
@@ -1129,6 +1150,19 @@ fn save(config: &Config) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_device_that_keeps_dropping_out_counts_as_failing() {
+        let mut d = super::Dropouts::default();
+        let t = std::time::Instant::now();
+        let e = "G515 (cable): function 0x17: hidapi error: (0x000001B1) gone";
+        assert!(!d.repeated(e, t));
+        assert!(!d.repeated("G502: (0x0000001F) x", t));
+        assert!(!d.repeated(e, t + super::Duration::from_secs(10)));
+        assert!(d.repeated(e, t + super::Duration::from_secs(20)));
+        let later = t + super::DROPOUT_WINDOW + super::Duration::from_secs(30);
+        assert!(!d.repeated(e, later));
+    }
+
     use super::*;
     use crate::detect::Bus;
     use foxden_core::{Color, Device, VirtualBackend};

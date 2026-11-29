@@ -1058,6 +1058,18 @@ mod tests {
     }
 
     #[test]
+    fn the_g515_cable_coming_and_going_reloads_the_native_drivers() {
+        let wireless = print(&[(0x046D, 0xC547)], false);
+        let cabled = print(&[(0x046D, 0xC355), (0x046D, 0xC547)], false);
+        let mut watch = Watch::default();
+        watch.step(wireless.clone(), &settings(true, false), false);
+        assert!(watch.step(cabled, &settings(true, false), false).native);
+        assert!(watch.step(wireless, &settings(true, false), false).native);
+        assert!(watch.died(true));
+        assert!(!watch.died(true));
+    }
+
+    #[test]
     fn plugging_devices_reloads_only_enabled_native_drivers() {
         let quiet = print(&[(0x1038, 0x1FFE)], false);
         let headset_gone = print(&[], false);
