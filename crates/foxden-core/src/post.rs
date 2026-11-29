@@ -96,6 +96,7 @@ pub enum Extent {
 #[serde(rename_all = "snake_case")]
 pub enum FlickerPer {
     #[default]
+    #[serde(rename = "each_light", alias = "led")]
     Led,
     Canvas,
 }
@@ -391,7 +392,33 @@ fn low_default() -> f32 {
     20.0
 }
 
+/// Where layer `i` ends up when layer `from` moves to `to`, or is removed with `None`.
+pub fn moved(i: usize, from: usize, to: Option<usize>) -> Option<usize> {
+    if i == from {
+        return to;
+    }
+    let after_removal = if i > from { i - 1 } else { i };
+    match to {
+        Some(to) if after_removal >= to => Some(after_removal + 1),
+        _ => Some(after_removal),
+    }
+}
+
 impl Layer {
+    /// Keeps "another layer" modulation pointing at the same layer after a move or removal.
+    pub fn follow_move(&mut self, from: usize, to: Option<usize>) {
+        if let Some(Modulation {
+            source: Source::Layer { index },
+            ..
+        }) = &mut self.modulation
+        {
+            match moved(*index, from, to) {
+                Some(i) => *index = i,
+                None => self.modulation = None,
+            }
+        }
+    }
+
     pub fn new(effect: LayerEffect) -> Self {
         Layer {
             enabled: true,
@@ -1193,7 +1220,7 @@ impl Post {
                     speed: 1.0,
                 },
                 params: vec![
-                    choice("per", "Flicker", vec!["led", "canvas"]),
+                    choice("per", "Flicker", vec!["each_light", "canvas"]),
                     range("amount", "Amount", 0.0, 1.0, 0.05),
                     range("speed", "Speed", 0.1, 10.0, 0.1),
                 ],
@@ -2165,5 +2192,22 @@ mod tests {
                 e.apply(BASE, 0.5, 0.5, 1.0, &inputs);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod moves {
+    use super::moved;
+
+    #[test]
+    fn layers_follow_moves_and_removals() {
+        assert_eq!(moved(2, 2, None), None);
+        assert_eq!(moved(3, 1, None), Some(2));
+        assert_eq!(moved(0, 1, None), Some(0));
+        assert_eq!(moved(0, 0, Some(2)), Some(2));
+        assert_eq!(moved(1, 0, Some(2)), Some(0));
+        assert_eq!(moved(2, 0, Some(2)), Some(1));
+        assert_eq!(moved(3, 0, Some(2)), Some(3));
+        assert_eq!(moved(1, 3, Some(0)), Some(2));
     }
 }

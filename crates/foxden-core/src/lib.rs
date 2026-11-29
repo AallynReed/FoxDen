@@ -33,5 +33,5 @@ pub use keys::{
 };
 pub use post::{
     Apps, Blend, Colors, Curve, Layer, LayerEffect, Lines, Mask, Modulation, Post, PostInfo, Scope,
-    Extent, FlickerPer, FlipAxis, MirrorMode, RemapBy, Source, When, app_name, mix,
+    Extent, FlickerPer, FlipAxis, MirrorMode, RemapBy, Source, When, app_name, mix, moved,
 };

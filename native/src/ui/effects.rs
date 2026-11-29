@@ -467,6 +467,7 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
         edit_layers(&a, |l| {
             if (i as usize) < l.len() {
                 l.remove(i as usize);
+                follow_move(l, i as usize, None);
             }
         });
         let len = with_view(|v| layers_len(v));
@@ -1346,8 +1347,24 @@ fn move_layer(app: &AppHandle, from: i32, to: i32) {
     edit_layers(app, |l| {
         let layer = l.remove(from as usize);
         l.insert(to as usize, layer);
+        follow_move(l, from as usize, Some(to as usize));
     });
     focus_layer(app, to);
+}
+
+/// Keeps layers driven by another layer pointing at the same one after a move or removal.
+fn follow_move(layers: &mut [Value], from: usize, to: Option<usize>) {
+    for l in layers {
+        let source = &l["modulation"]["source"];
+        if source["kind"] != "layer" {
+            continue;
+        }
+        let i = source["index"].as_u64().unwrap_or(0) as usize;
+        match foxden_core::moved(i, from, to) {
+            Some(i) => l["modulation"]["source"]["index"] = json!(i),
+            None => l["modulation"] = Value::Null,
+        }
+    }
 }
 
 fn add_layer(app: &AppHandle, i: i32) {

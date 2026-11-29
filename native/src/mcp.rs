@@ -384,6 +384,7 @@ fn call(app: &AppHandle, tool: &str, args: &Value, client: &str) -> Reply {
         "remove_layer" => edit_layers(app, |layers| {
             let i = index(args, layers.len())?;
             layers.remove(i);
+            layers.iter_mut().for_each(|l| l.follow_move(i, None));
             Ok(())
         }),
         "move_layer" => edit_layers(app, |layers| {
@@ -394,6 +395,7 @@ fn call(app: &AppHandle, tool: &str, args: &Value, client: &str) -> Reply {
             }
             let layer = layers.remove(i);
             layers.insert(to as usize, layer);
+            layers.iter_mut().for_each(|l| l.follow_move(i, Some(to as usize)));
             Ok(())
         }),
         "toggle_layer" => edit_layers(app, |layers| {
