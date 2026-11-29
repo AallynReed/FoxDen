@@ -323,13 +323,25 @@ export component Drop inherits VerticalLayout {
     callback pick(int);
     property <bool> open: popup.is-open;
     property <bool> just-closed;
+    property <int> hi;
+    property <length> list-y;
+    property <int> serial;
+    property <string> key;
+    property <int> start;
+    property <int> best;
+    property <int> first;
     property <length> rh: root.h - 4px;
     property <length> want: min(8, max(1, root.count)) * root.rh + 2px;
     property <length> below: Screen.height - field.absolute-position.y - root.h - 8px;
     property <length> above-room: field.absolute-position.y - 8px;
     property <bool> above: root.below < root.want && root.above-room > root.below;
     property <length> ph: min(root.want, max(root.rh + 2px, root.above ? root.above-room : root.below));
+    property <length> view: root.ph - 2px;
     changed open => { if !open { just-closed = true; } }
+    changed hi => {
+        if hi * rh < -list-y { list-y = -hi * rh; }
+        if (hi + 1) * rh > view - list-y { list-y = view - (hi + 1) * rh; }
+    }
     min-width: 60px;
     accessible-role: combobox;
     accessible-label: label;
@@ -349,12 +361,36 @@ export component Drop inherits VerticalLayout {
         from
     }
     function show() {
-        if enabled && count > 0 { popup.show(); }
+        if !enabled || count == 0 { return; }
+        hi = ok(index) ? index : next(index, 1);
+        list-y = -max(0px, min(hi * rh - (view - rh) / 2, count * rh - view));
+        popup.show();
+        refocus.running = true;
+    }
+    function choose(i: int) {
+        popup.close();
+        if ok(i) { pick(i); }
     }
     Timer {
         interval: 200ms;
         running: root.just-closed;
         triggered => { root.just-closed = false; }
+    }
+    refocus := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            fs.focus();
+        }
+    }
+    tick := Timer {
+        interval: 1ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.best < root.count { root.hi = root.best; } else if root.first < root.count { root.hi = root.first; }
+        }
     }
     field := Rectangle {
         height: root.h;
@@ -385,7 +421,29 @@ export component Drop inherits VerticalLayout {
         }
         fs := FocusScope {
             enabled: root.enabled;
+            focus-lost(r) => {
+                if root.open && r == FocusReason.window-activation { popup.close(); }
+            }
             key-pressed(e) => {
+                if root.open {
+                    if e.text == Key.DownArrow { root.hi = root.next(root.hi, 1); return accept; }
+                    if e.text == Key.UpArrow { root.hi = root.next(root.hi, -1); return accept; }
+                    if e.text == Key.Home { root.hi = root.next(-1, 1); return accept; }
+                    if e.text == Key.End { root.hi = root.next(root.count, -1); return accept; }
+                    if e.text == " " || e.text == Key.Return { root.choose(root.hi); return accept; }
+                    if e.text == Key.Escape { popup.close(); return accept; }
+                    if e.text == Key.Tab || e.text == Key.Backtab { popup.close(); return reject; }
+                    if e.text.character-count == 1 && !e.modifiers.control && !e.modifiers.alt {
+                        root.key = e.text.to-lowercase();
+                        root.start = root.hi;
+                        root.best = root.count;
+                        root.first = root.count;
+                        root.serial += 1;
+                        tick.running = true;
+                        return accept;
+                    }
+                    return reject;
+                }
                 if root.steps && !root.dashed && e.text == Key.DownArrow && !e.modifiers.alt && root.next(root.index, 1) != root.index { root.pick(root.next(root.index, 1)); return accept; }
                 if root.steps && !root.dashed && e.text == Key.UpArrow && root.next(root.index, -1) != root.index { root.pick(root.next(root.index, -1)); return accept; }
                 if e.text == " " || e.text == Key.Return || (e.text == Key.DownArrow && (e.modifiers.alt || !root.steps)) { root.show(); return accept; }
@@ -406,118 +464,61 @@ export component Drop inherits VerticalLayout {
             y: root.above ? -root.ph : root.h;
             width: clamp(rows.preferred-width + 10px, field.width, max(field.width, min(520px, Screen.width - 16px)));
             height: root.ph;
-            property <int> hi;
-            property <int> serial;
-            property <string> key;
-            property <int> start;
-            property <int> best;
-            property <int> first;
-            function reveal() {
-                if hi * root.rh < -list.content-y { list.content-y = -hi * root.rh; }
-                if (hi + 1) * root.rh > list.height - list.content-y { list.content-y = list.height - (hi + 1) * root.rh; }
-            }
-            changed hi => { reveal(); }
             Rectangle {
                 background: Theme.raised;
                 border-width: 1px;
                 border-color: Theme.stroke;
             }
-            kfs := FocusScope {
+            list := Scroll {
                 x: 1px;
                 y: 1px;
                 width: parent.width - 2px;
                 height: parent.height - 2px;
-                init => {
-                    popup.hi = root.ok(root.index) ? root.index : root.next(root.index, 1);
-                    list.content-y = -max(0px, min(popup.hi * root.rh - (list.height - root.rh) / 2, root.count * root.rh - list.height));
-                }
-                focus-lost(r) => {
-                    if r == FocusReason.window-activation { popup.close(); }
-                }
-                key-pressed(e) => {
-                    if e.text == Key.DownArrow { popup.hi = root.next(popup.hi, 1); return accept; }
-                    if e.text == Key.UpArrow { popup.hi = root.next(popup.hi, -1); return accept; }
-                    if e.text == Key.Home { popup.hi = root.next(-1, 1); return accept; }
-                    if e.text == Key.End { popup.hi = root.next(root.count, -1); return accept; }
-                    if e.text == " " || e.text == Key.Return {
-                        if root.ok(popup.hi) { root.pick(popup.hi); }
-                        popup.close();
-                        return accept;
-                    }
-                    if e.text == Key.Tab || e.text == Key.Backtab { popup.close(); return reject; }
-                    if e.text != Key.Escape && e.text.character-count == 1 && !e.modifiers.control && !e.modifiers.alt {
-                        popup.key = e.text.to-lowercase();
-                        popup.start = popup.hi;
-                        popup.best = root.count;
-                        popup.first = root.count;
-                        popup.serial += 1;
-                        tick.running = true;
-                        return accept;
-                    }
-                    reject
-                }
-                list := Scroll {
-                    content-height: rows.preferred-height;
-                    rows := VerticalLayout {
-                        for i in root.count: Rectangle {
-                            property <string> t: root.text-of(i);
-                            property <bool> head: root.header-of(i);
-                            property <bool> off: root.off-of(i);
-                            property <int> seen: popup.serial;
-                            changed seen => {
-                                if !head && !off && t.to-lowercase().starts-with(popup.key) {
-                                    if i > popup.start && i < popup.best { popup.best = i; }
-                                    if i < popup.first { popup.first = i; }
-                                }
-                            }
-                            height: root.rh;
-                            background: !head && !off && (item.has-hover || i == popup.hi) ? Theme.hover : transparent;
-                            accessible-role: list-item;
-                            accessible-label: t;
-                            accessible-enabled: !off;
-                            accessible-item-selectable: !head && !off;
-                            accessible-item-selected: i == root.index;
-                            accessible-action-default => { if !head && !off { root.pick(i); popup.close(); } }
-                            HorizontalLayout {
-                                padding-left: head ? 8px : 12px;
-                                padding-right: 12px;
-                                Text {
-                                    text: t;
-                                    color: head ? Theme.muted : off ? Theme.muted.with-alpha(0.5) : i == root.index ? Theme.text : Theme.muted;
-                                    font-size: head ? 12px : root.font;
-                                    font-weight: head ? 600 : 400;
-                                    vertical-alignment: center;
-                                    overflow: elide;
-                                }
-                            }
-                            Rectangle {
-                                x: 0;
-                                width: 3px;
-                                background: i == root.index && !head ? Theme.accent : transparent;
-                            }
-                            item := TouchArea {
-                                enabled: !head && !off;
-                                mouse-cursor: pointer;
-                                clicked => { root.pick(i); popup.close(); }
+                content-height: rows.preferred-height;
+                content-y <=> root.list-y;
+                rows := VerticalLayout {
+                    for i in root.count: Rectangle {
+                        property <string> t: root.text-of(i);
+                        property <bool> head: root.header-of(i);
+                        property <bool> off: root.off-of(i);
+                        property <int> seen: root.serial;
+                        changed seen => {
+                            if !head && !off && t.to-lowercase().starts-with(root.key) {
+                                if i > root.start && i < root.best { root.best = i; }
+                                if i < root.first { root.first = i; }
                             }
                         }
+                        height: root.rh;
+                        background: !head && !off && (item.has-hover || i == root.hi) ? Theme.hover : transparent;
+                        accessible-role: list-item;
+                        accessible-label: t;
+                        accessible-enabled: !off;
+                        accessible-item-selectable: !head && !off;
+                        accessible-item-selected: i == root.index;
+                        accessible-action-default => { root.choose(i); }
+                        HorizontalLayout {
+                            padding-left: head ? 8px : 12px;
+                            padding-right: 12px;
+                            Text {
+                                text: t;
+                                color: head ? Theme.muted : off ? Theme.muted.with-alpha(0.5) : i == root.index ? Theme.text : Theme.muted;
+                                font-size: head ? 12px : root.font;
+                                font-weight: head ? 600 : 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        Rectangle {
+                            x: 0;
+                            width: 3px;
+                            background: i == root.index && !head ? Theme.accent : transparent;
+                        }
+                        item := TouchArea {
+                            enabled: !head && !off;
+                            mouse-cursor: pointer;
+                            clicked => { root.choose(i); }
+                        }
                     }
-                }
-            }
-            Timer {
-                interval: 1ms;
-                running: true;
-                triggered => {
-                    self.running = false;
-                    kfs.focus();
-                }
-            }
-            tick := Timer {
-                interval: 1ms;
-                running: false;
-                triggered => {
-                    self.running = false;
-                    if popup.best < root.count { popup.hi = popup.best; } else if popup.first < root.count { popup.hi = popup.first; }
                 }
             }
         }
