@@ -187,8 +187,11 @@ fn refresh(w: &AppWindow, app: &AppHandle) {
     let g = w.global::<MacrosPage>();
     let lib = status(w, &m);
     let (selected, sec, catch_for) = UI.with_borrow_mut(|u| {
+        // The editor always shows a macro while there is one.
         if lib.get(&u.selected).is_none() {
-            u.selected.clear();
+            u.selected = lib.entries.first().map(|e| e.id.clone()).unwrap_or_default();
+            u.section = 0;
+            g.set_name("".into());
         }
         (u.selected.clone(), u.section, u.catch_for)
     });

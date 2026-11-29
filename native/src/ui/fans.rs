@@ -11,7 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use tauri::AppHandle;
 
 use super::{
-    AppWindow, FanCard, FanChoice, FanChoiceRow, FanCurveItem, FanPoint, FanRow, FanTile, FansPage,
+    AppWindow, FanCard, FanChoice, FanChoiceRow, FanCurveItem, FanItem, FanPoint, FanTile, FansPage,
     StagePage, View, fill, with_win,
 };
 
@@ -60,6 +60,8 @@ struct St {
     /// What the draft started from.
     base: FanConfig,
     chosen: usize,
+    fan: Option<String>,
+    all_tiles: bool,
     past: Vec<FanConfig>,
     pending: &'static str,
     problem: Option<Problem>,
@@ -75,7 +77,6 @@ struct St {
     focus: Option<String>,
     serial: i32,
     timer: Option<Timer>,
-    fan_rows: Vec<Rc<VecModel<FanCard>>>,
     choice_rows: Vec<Rc<VecModel<FanChoice>>>,
 }
 
@@ -126,7 +127,6 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     ST.with_borrow_mut(|st| {
         st.app = Some(app.clone());
         st.timer = Some(timer);
-        st.fan_rows.clear();
         st.choice_rows.clear();
     });
 
@@ -137,6 +137,13 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
         let action = if action == "start" { "start" } else { "stop" };
         service(action);
     });
+    g.on_more_tiles(|| {
+        update(|st| {
+            st.all_tiles = !st.all_tiles;
+            st.focus = Some("more-tiles".into());
+        })
+    });
+    g.on_pick_fan(|id| update(move |st| pick_fan(st, &id)));
     g.on_pick_curve(|i| {
         update(move |st| {
             st.chosen = i.max(0) as usize;
@@ -504,6 +511,21 @@ fn take(st: &mut St, v: &Value) {
     }
     st.saved = tidy(&serde_json::from_value(v["config"].clone()).unwrap_or_default());
     sync(st);
+    // The first fan starts selected, with the curve it follows.
+    if st.fan.is_none()
+        && let Some((id, ..)) = st.rule_fans().into_iter().next()
+    {
+        if let Some(i) = st
+            .draft
+            .rules
+            .iter()
+            .find(|r| r.fan == id)
+            .and_then(|r| st.draft.curves.iter().position(|c| c.name == r.curve))
+        {
+            st.chosen = i;
+        }
+        st.fan = Some(id);
+    }
 }
 
 /// The draft follows the service until the user changes something.
@@ -872,6 +894,24 @@ fn card_curve(st: &mut St, fan: &str, i: i32) {
     });
 }
 
+/// Selects a fan and shows the curve it follows.
+fn pick_fan(st: &mut St, id: &str) {
+    if let Some(i) = st
+        .draft
+        .rules
+        .iter()
+        .find(|r| r.fan == id)
+        .and_then(|r| st.draft.curves.iter().position(|c| c.name == r.curve))
+    {
+        if i != st.chosen {
+            st.asking = false;
+        }
+        st.chosen = i;
+    }
+    st.fan = Some(id.to_string());
+    st.focus = Some(format!("fan:{id}"));
+}
+
 fn service(action: &'static str) {
     update(move |st| {
         st.pending = action;
@@ -940,6 +980,9 @@ fn send(st: &mut St) {
         }
         let text = tf(st, "Not applied. {0}", &[&text]);
         st.problem = Some(Problem { at: "apply", key: String::new(), text, rejected: true });
+        if let Some(fan) = target.strip_prefix("min:") {
+            st.fan = Some(fan.to_string());
+        }
         st.focus = Some(target);
         return;
     }
@@ -1099,6 +1142,7 @@ fn reject(st: &mut St, text: &str) {
         } else {
             format!("curve:{fan}")
         };
+        st.fan = Some(fan.clone());
         st.problem = Some(Problem { at: "rule", key: fan, text: said, rejected: true });
     } else if let Some(name) = name {
         st.chosen = st.draft.curves.iter().rposition(|c| c.name == name).unwrap_or(0);
@@ -1149,9 +1193,6 @@ fn sample(st: &mut St) {
     };
     for s in &st.live.sensors {
         add(format!("s:{}", s.id), s.value);
-    }
-    for f in &st.live.fans {
-        add(format!("f:{}", f.id), f.rpm.map(|r| r as f32));
     }
 }
 
@@ -1385,6 +1426,9 @@ fn columns(width: f32, min: f32, gap: f32) -> (usize, f32) {
     (cols, ((width - (cols - 1) as f32 * gap) / cols as f32).max(0.0))
 }
 
+/// Width of the fan list beside the editor, with its divider.
+const LIST_W: f32 = 441.0;
+
 fn render(st: &mut St, w: &AppWindow) {
     let g = w.global::<FansPage>();
     let running = st.running();
@@ -1422,25 +1466,14 @@ fn render(st: &mut St, w: &AppWindow) {
     g.set_open(open);
     g.set_running(running);
 
-    // One column, then two, then three as the panel widens.
-    let page = (st.width - 40.0).max(0.0);
-    let cols = if page >= 1440.0 { 3 } else if page >= 1000.0 { 2 } else { 1 };
-    let (sensors_w, fans_w, curves_w) = match cols {
-        3 => {
-            let third = (page - 32.0) / 3.0;
-            (third, page - third - 16.0, page)
-        }
-        2 => (page, (page - 16.0) / 2.0, (page - 16.0) / 2.0),
-        _ => (page, page, page),
-    };
-    g.set_columns(cols);
-    g.set_sensors_w(sensors_w);
-    g.set_fans_w(fans_w);
-    g.set_curves_w(curves_w);
+    // The list sits beside the editor from 1000 px; below that they stack.
+    let wide = st.width >= 1000.0;
+    g.set_wide(wide);
+    let editor_w = if wide { st.width - LIST_W } else { st.width - 8.0 };
 
-    render_sensors(st, w, sensors_w - 26.0);
-    render_fans(st, w, fans_w - 26.0);
-    render_curves(st, w, curves_w - 26.0);
+    render_tiles(st, w, (st.width - 8.0 - 32.0).max(0.0));
+    render_fans(st, w);
+    render_curves(st, w, (editor_w - 32.0).max(0.0));
 
     let dirty = edited;
     let text = if st.pending == "apply" {
@@ -1483,100 +1516,101 @@ fn render(st: &mut St, w: &AppWindow) {
     }
 }
 
-fn render_sensors(st: &St, w: &AppWindow, inner: f32) {
+const TILE_W: f32 = 124.0;
+const TILE_H: f32 = 48.0;
+const TILE_GAP: f32 = 4.0;
+
+fn render_tiles(st: &St, w: &AppWindow, inner: f32) {
     let g = w.global::<FansPage>();
-    let mut groups: Vec<(&'static str, Vec<&SensorStatus>)> = Vec::new();
-    for s in &st.live.sensors {
+    let rank = |s: &SensorStatus| {
         let name = source(&s.id);
-        match groups.iter_mut().find(|g| g.0 == name) {
-            Some(group) => group.1.push(s),
-            None => groups.push((name, vec![s])),
-        }
-    }
-    let rank = |name: &str| SOURCES.iter().position(|s| *s == name).unwrap_or(SOURCES.len());
-    groups.sort_by_key(|g| rank(g.0));
-    // Headings only when there is more than one source.
-    let named = groups.len() > 1;
-    let tile_w = 168f32.min(inner.max(0.0));
-    let (mut x, mut y, mut line) = (0f32, 0f32, 0f32);
-    let mut tiles = Vec::new();
-    for (name, sensors) in &groups {
-        let fit = (((inner + 4.0) / 172.0).floor() as usize).max(1);
-        let per_row = sensors.len().min(fit);
-        let gw = per_row as f32 * (tile_w + 4.0) - 4.0;
-        let rows = sensors.len().div_ceil(per_row);
-        let head = if named { 20.0 } else { 0.0 };
-        let gh = head + rows as f32 * 100.0 - 4.0;
-        if x > 0.0 && x + gw > inner {
-            x = 0.0;
-            y += line + 8.0;
-            line = 0.0;
-        }
-        if named {
-            tiles.push(FanTile {
-                x,
-                y,
-                w: gw,
-                head: true,
-                name: tr(st, name).into(),
-                ..Default::default()
-            });
-        }
-        for (i, s) in sensors.iter().enumerate() {
-            let accent = if super::light_theme() { [0xa8, 0x4a, 0x00] } else { [0xe8, 0x82, 0x2e] };
-            let graph = spark(st.history.get(&format!("s:{}", s.id)), 4.0, accent);
-            // The group heading already says what kind of reading it is.
+        SOURCES.iter().position(|x| *x == name).unwrap_or(SOURCES.len())
+    };
+    let mut sensors: Vec<&SensorStatus> = st.live.sensors.iter().collect();
+    sensors.sort_by_key(|s| rank(s));
+    let curve = st.draft.curves.get(st.chosen);
+    let fit = (((inner + TILE_GAP) / (TILE_W + TILE_GAP)).floor() as usize).max(2);
+    let tile_w = ((inner + TILE_GAP) / fit as f32 - TILE_GAP).max(0.0);
+    let n = sensors.len();
+    let folded = n > fit && !st.all_tiles;
+    let shown = if folded { fit - 1 } else { n };
+    let ink = if super::light_theme() { [0x5c, 0x5d, 0x66] } else { [0xa3, 0xa4, 0xac] };
+    let at = |i: usize| ((i % fit) as f32 * (tile_w + TILE_GAP), (i / fit) as f32 * (TILE_H + TILE_GAP));
+    let mut tiles: Vec<FanTile> = sensors
+        .iter()
+        .take(shown)
+        .enumerate()
+        .map(|(i, s)| {
+            let (x, y) = at(i);
             let short = s
                 .name
                 .strip_suffix(" temperature")
                 .or_else(|| s.name.strip_suffix(" Temperature"))
                 .unwrap_or(&s.name);
-            tiles.push(FanTile {
-                x: x + (i % per_row) as f32 * (tile_w + 4.0),
-                y: y + head + (i / per_row) as f32 * 100.0,
+            let can = s.kind != Kind::Power && curve.is_some();
+            FanTile {
+                x,
+                y,
                 w: tile_w,
-                head: false,
+                id: s.id.clone().into(),
                 name: tr(st, short).into(),
                 value: reading(st, s.value, s.kind).into(),
                 none: s.value.is_none(),
-                graph,
-            });
-        }
-        x += gw + 16.0;
-        line = line.max(gh);
+                on: can && curve.is_some_and(|c| c.sensors.contains(&s.id)),
+                can,
+                more: false,
+                graph: spark(st.history.get(&format!("s:{}", s.id)), 4.0, ink),
+            }
+        })
+        .collect();
+    if n > fit {
+        let (x, y) = at(tiles.len());
+        let name = if folded { tf(st, "+{0} more", &[&(n - shown).to_string()]) } else { tr(st, "Show fewer") };
+        tiles.push(FanTile {
+            x,
+            y,
+            w: tile_w,
+            name: name.into(),
+            value: if folded { "…" } else { "" }.into(),
+            none: true,
+            more: true,
+            ..Default::default()
+        });
     }
-    g.set_tiles_height(if tiles.is_empty() { 0.0 } else { y + line });
+    let rows = tiles.len().div_ceil(fit);
+    g.set_tiles_height(if rows == 0 { 0.0 } else { rows as f32 * (TILE_H + TILE_GAP) - TILE_GAP });
     fill(g.get_tiles(), tiles, |m| g.set_tiles(m));
 }
 
-fn render_fans(st: &mut St, w: &AppWindow, inner: f32) {
+fn render_fans(st: &mut St, w: &AppWindow) {
     let g = w.global::<FansPage>();
     let names: Vec<String> = st.draft.curves.iter().map(|c| c.name.clone()).collect();
     let mut options = vec![SharedString::from(tr(st, "Not controlled"))];
     options.extend(names.iter().map(SharedString::from));
     fill(g.get_curve_options(), options, |m| g.set_curve_options(m));
 
-    let cards: Vec<FanCard> = st
-        .rule_fans()
-        .into_iter()
+    let fans = st.rule_fans();
+    if !st.fan.as_ref().is_some_and(|id| fans.iter().any(|f| f.0 == *id)) {
+        st.fan = fans.first().map(|f| f.0.clone());
+    }
+    let items: Vec<FanItem> = fans
+        .iter()
         .map(|(id, name, now)| {
-            let rule = st.draft.rules.iter().find(|r| r.fan == id);
-            let was = st.saved.rules.iter().find(|r| r.fan == id);
-            let blue = if super::light_theme() { [0x1f, 0x6f, 0xb2] } else { [0x5a, 0xa9, 0xe6] };
-            let graph = spark(st.history.get(&format!("f:{id}")), 200.0, blue);
+            let rule = st.draft.rules.iter().find(|r| r.fan == *id);
+            let was = st.saved.rules.iter().find(|r| r.fan == *id);
             let duty = now.as_ref().and_then(|n| n.duty);
-            let warn = rule.is_some_and(|r| r.min_duty > r.max_duty);
-            FanCard {
+            FanItem {
                 id: id.clone().into(),
-                name: tr(st, &name).into(),
+                name: tr(st, name).into(),
                 tag: if was == rule { String::new() } else { tr(st, "Edited") }.into(),
-                spin: match &now {
-                    Some(n) => speed(st, n.rpm),
+                spin: match now {
+                    Some(n) if n.rpm.is_some() => speed(st, n.rpm),
+                    Some(_) => "–".into(),
                     None => tr(st, "not connected"),
                 }
                 .into(),
                 spin_none: now.as_ref().is_none_or(|n| n.rpm.is_none()),
-                duty: match (&now, duty) {
+                duty: match (now, duty) {
                     (Some(_), Some(d)) => percent(d),
                     (Some(_), None) => tr(st, "firmware"),
                     (None, _) => tr(st, "unknown"),
@@ -1584,33 +1618,54 @@ fn render_fans(st: &mut St, w: &AppWindow, inner: f32) {
                 .into(),
                 duty_none: duty.is_none(),
                 fill: duty.unwrap_or(0.0).clamp(0.0, 1.0),
-                pump: pump(&name),
-                wrong: now.as_ref().map(|n| st.trouble(n)).unwrap_or_default().into(),
-                warn: if warn {
-                    tr(st, "The minimum is above the maximum, which the service does not accept.")
-                } else {
-                    String::new()
-                }
-                .into(),
-                said: st.told("rule", &id).into(),
-                curve: rule
-                    .and_then(|r| names.iter().position(|n| *n == r.curve))
-                    .map_or(0, |i| i as i32 + 1),
-                ruled: rule.is_some(),
-                min: trim(rule.map_or(0.0, |r| r.min_duty) * 100.0).into(),
-                max: trim(rule.map_or(1.0, |r| r.max_duty) * 100.0).into(),
-                ramp: trim(rule.map_or(0.2, |r| r.ramp) * 100.0).into(),
-                graph,
+                curve: rule.map_or_else(|| tr(st, "Not controlled"), |r| r.curve.clone()).into(),
+                trouble: now.as_ref().is_some_and(|n| !st.trouble(n).is_empty()),
             }
         })
         .collect();
-    let (cols, card_w) = columns(inner, 236.0, 8.0);
-    g.set_card_w(card_w);
-    let rows: Vec<FanRow> = rows(&mut st.fan_rows, cards, cols)
-        .into_iter()
-        .map(|(cards, pad)| FanRow { cards, pad })
-        .collect();
-    fill(g.get_fan_rows(), rows, |m| g.set_fan_rows(m));
+    fill(g.get_fans(), items, |m| g.set_fans(m));
+    g.set_fan_id(st.fan.clone().unwrap_or_default().into());
+
+    let silent: Vec<String> = st.live.fans.iter().filter(|f| f.rpm.is_none()).map(|f| tr(st, &f.name)).collect();
+    let no_signal = if silent.is_empty() {
+        String::new()
+    } else {
+        tf(
+            st,
+            "No speed signal from {0}. An empty header reads like this. If a fan is plugged in there, check that its cable sits fully on the header; a fan with a 2-pin plug never reports its speed.",
+            &[&list(&silent)],
+        )
+    };
+    g.set_no_signal(no_signal.into());
+
+    let Some((id, name, now)) = st.fan.as_ref().and_then(|id| fans.iter().find(|f| f.0 == *id)).cloned() else {
+        g.set_has_fan(false);
+        return;
+    };
+    let rule = st.draft.rules.iter().find(|r| r.fan == id);
+    let was = st.saved.rules.iter().find(|r| r.fan == id);
+    let warn = rule.is_some_and(|r| r.min_duty > r.max_duty);
+    let card = FanCard {
+        id: id.clone().into(),
+        name: tr(st, &name).into(),
+        tag: if was == rule { String::new() } else { tr(st, "Edited") }.into(),
+        pump: pump(&name),
+        wrong: now.as_ref().map(|n| st.trouble(n)).unwrap_or_default().into(),
+        warn: if warn {
+            tr(st, "The minimum is above the maximum, which the service does not accept.")
+        } else {
+            String::new()
+        }
+        .into(),
+        said: st.told("rule", &id).into(),
+        curve: rule.and_then(|r| names.iter().position(|n| *n == r.curve)).map_or(0, |i| i as i32 + 1),
+        ruled: rule.is_some(),
+        min: trim(rule.map_or(0.0, |r| r.min_duty) * 100.0).into(),
+        max: trim(rule.map_or(1.0, |r| r.max_duty) * 100.0).into(),
+        ramp: trim(rule.map_or(0.2, |r| r.ramp) * 100.0).into(),
+    };
+    g.set_has_fan(true);
+    g.set_fan(card);
 }
 
 fn render_curves(st: &mut St, w: &AppWindow, inner: f32) {
@@ -1628,17 +1683,25 @@ fn render_curves(st: &mut St, w: &AppWindow, inner: f32) {
             FanCurveItem { name: c.name.clone().into(), tag: tag.into() }
         })
         .collect();
+    let names: Vec<SharedString> = items.iter().map(|i| i.name.clone()).collect();
+    let users: Vec<String> = match st.draft.curves.get(st.chosen) {
+        Some(c) => st.draft.rules.iter().filter(|r| r.curve == c.name).map(|r| st.fan_name(&r.fan)).collect(),
+        None => Vec::new(),
+    };
+    // Picks in a row while they fit beside Add and "Used by", a dropdown after that.
+    let guess = |s: &str| s.chars().count() as f32 * 7.0;
+    let picks: f32 = items.iter().map(|i| guess(&i.name) + guess(&i.tag) + 30.0).sum();
+    let used: f32 = 60.0 + users.iter().map(|u| guess(u) + 22.0).sum::<f32>();
+    g.set_curve_tabs(picks + 70.0 + used <= inner);
     fill(g.get_curves(), items, |m| g.set_curves(m));
+    fill(g.get_curve_names(), names, |m| g.set_curve_names(m));
+    let used_by: Vec<SharedString> = users.iter().map(SharedString::from).collect();
+    fill(g.get_used_by(), used_by, |m| g.set_used_by(m));
     g.set_chosen(st.chosen as i32);
     g.set_asking(st.asking);
 
-    let curve_wide = inner >= 880.0;
-    let editor_w = if curve_wide { inner - 260.0 - 16.0 } else { inner };
-    let editor_wide = inner >= 1000.0;
-    let shape_w = (editor_w - 16.0 - 240.0).clamp(0.0, 720.0);
-    g.set_curve_wide(curve_wide);
+    let editor_wide = inner >= 640.0;
     g.set_editor_wide(editor_wide);
-    g.set_shape_w(shape_w);
 
     let Some(curve) = st.draft.curves.get(st.chosen).cloned() else {
         g.set_has_curve(false);
@@ -1647,13 +1710,6 @@ fn render_curves(st: &mut St, w: &AppWindow, inner: f32) {
     };
     g.set_has_curve(true);
     if st.asking {
-        let users: Vec<String> = st
-            .draft
-            .rules
-            .iter()
-            .filter(|r| r.curve == curve.name)
-            .map(|r| st.fan_name(&r.fan))
-            .collect();
         let rest = if users.is_empty() {
             String::new()
         } else {
@@ -1754,7 +1810,7 @@ fn render_curves(st: &mut St, w: &AppWindow, inner: f32) {
             }
         })
         .collect();
-    let inputs_w = if editor_wide { editor_w - shape_w - 16.0 } else { editor_w };
+    let inputs_w = if editor_wide { 262.0 } else { inner };
     let (cols, choice_w) = columns(inputs_w, 220.0, 16.0);
     g.set_choice_w(choice_w);
     let rows: Vec<FanChoiceRow> = rows(&mut st.choice_rows, choices, cols)

@@ -1,5 +1,4 @@
-import { Theme, I18n, Heading, Hint, Button, Toggle, Select, Pick, Scroll } from "widgets.slint";
-import { Label, Problem, NameInput, SmallButton } from "profiles.slint";
+import { Theme, I18n, Cut, Ring, Hint, Button, Toggle, Select, Pick, Scroll } from "widgets.slint";
 
 export struct MacroItem {
     id: string,
@@ -94,17 +93,67 @@ export global MacrosPage {
     callback reset-mouse-button(int);
 }
 
+component Label inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    vertical-alignment: center;
+}
+
+component Caps inherits Text {
+    in property <string> caps;
+    text: caps.to-uppercase();
+    color: Theme.muted;
+    font-size: 11px;
+    font-weight: 600;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+component Problem inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 6px;
+    accessible-role: AccessibleRole.text;
+    accessible-label: text;
+    VerticalLayout {
+        alignment: start;
+        padding-top: 4px;
+        Path {
+            width: 8px;
+            height: 8px;
+            viewbox-width: 8;
+            viewbox-height: 8;
+            commands: "M 4 0 L 8 8 L 0 8 Z";
+            fill: Theme.danger;
+            stroke-width: 0;
+        }
+    }
+    Text {
+        text: root.text;
+        color: Theme.danger;
+        font-size: 12px;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
 component Input inherits Rectangle {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
+    in property <string> label: placeholder;
     in property <bool> mono;
+    in property <bool> invalid;
     callback accepted(string);
     callback left(string);
-    height: 32px;
-    min-width: 72px;
+    height: 28px;
+    min-width: 64px;
     background: Theme.field;
     border-width: 1px;
-    border-color: input.has-focus ? Theme.accent : Theme.stroke;
+    border-color: input.has-focus ? Theme.accent : invalid ? Theme.danger : Theme.stroke;
     forward-focus: input;
     clip: true;
     input := TextInput {
@@ -113,125 +162,206 @@ component Input inherits Rectangle {
         height: parent.height;
         color: Theme.text;
         font-family: root.mono ? Theme.mono : "";
+        horizontal-alignment: root.mono ? TextHorizontalAlignment.right : TextHorizontalAlignment.left;
         vertical-alignment: center;
         single-line: true;
-        accessible-label: root.placeholder;
+        accessible-label: root.label;
         accepted => { root.accepted(self.text); }
         changed has-focus => { if !self.has-focus { root.left(self.text); } }
     }
     if input.text == "": Text {
         x: 8px;
+        width: parent.width - 16px;
         height: parent.height;
         text: root.placeholder;
         color: Theme.muted;
+        font-size: 12px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+component Small inherits Rectangle {
+    in property <string> text;
+    in property <string> label: text;
+    in property <bool> enabled: true;
+    callback clicked;
+    property <bool> kb;
+    height: 26px;
+    min-width: txt.preferred-width + 16px;
+    background: enabled && ta.pressed ? Theme.line : enabled && ta.has-hover ? Theme.hover : Theme.raised;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    opacity: enabled ? 1 : 0.5;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { clicked(); } }
+    forward-focus: fs;
+    txt := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: Theme.text;
+        font-size: 12px;
+        horizontal-alignment: center;
         vertical-alignment: center;
     }
-}
-
-component Box inherits Rectangle {
-    in property <string> title;
-    background: Theme.panel;
-    border-width: 1px;
-    border-color: Theme.line;
-    min-height: col.preferred-height;
-    col := VerticalLayout {
-        padding: 12px;
-        spacing: 8px;
-        alignment: start;
-        if root.title != "": Heading { text: root.title; }
-        @children
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
+    fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
+            reject
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if root.enabled { fs.focus(); root.clicked(); } }
     }
 }
 
-component MacroList inherits Box {
-    title: I18n.t("Macros");
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    min-height: 28px;
+    Label { width: 112px; text: root.label; overflow: elide; }
+    @children
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 8px;
+    padding-top: 12px;
+    padding-bottom: 16px;
+    Caps { caps: root.title; height: 20px; }
+    @children
+}
+
+component MacroRow inherits Rectangle {
+    in property <MacroItem> m;
+    in property <int> index;
+    in-out property <bool> nav;
+    property <bool> selected: m.id == MacrosPage.selected;
+    property <bool> kb;
+    changed selected => { if root.selected && root.nav { root.nav = false; fs.focus(); root.kb = true; } }
+    height: 36px;
+    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: m.name;
+    accessible-description: m.hotkey;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-action-default => { MacrosPage.select(m.id); }
+    forward-focus: fs;
     HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
         spacing: 8px;
-        Toggle {
-            y: 6px;
-            on: MacrosPage.enabled;
-            label: I18n.t("Hotkeys on");
-            toggled(v) => { MacrosPage.set-enabled(v); }
-        }
         Text {
-            text: MacrosPage.enabled ? I18n.t("Hotkeys on") : I18n.t("Hotkeys off");
+            text: root.m.name;
             color: Theme.text;
+            font-weight: root.selected ? 600 : 400;
             vertical-alignment: center;
+            overflow: elide;
             horizontal-stretch: 1;
         }
-        Button { text: I18n.t("New macro"); primary: true; clicked => { MacrosPage.new-macro(); } }
+        if root.m.running: Text {
+            text: I18n.t("Playing");
+            color: Theme.accent;
+            font-size: 12px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.m.hotkey == "" ? I18n.t("No hotkey") : root.m.hotkey;
+            color: Theme.muted;
+            font-family: root.m.hotkey == "" ? "" : Theme.mono;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    Rule { y: parent.height - 1px; }
+    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    if fs.has-focus && root.kb: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-width: 2px;
+        border-color: Theme.text;
+    }
+    fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { MacrosPage.select(root.m.id); return accept; }
+            if e.text == Key.DownArrow && root.index < MacrosPage.macros.length - 1 {
+                root.nav = true;
+                MacrosPage.select(MacrosPage.macros[root.index + 1].id);
+                return accept;
+            }
+            if e.text == Key.UpArrow && root.index > 0 {
+                root.nav = true;
+                MacrosPage.select(MacrosPage.macros[root.index - 1].id);
+                return accept;
+            }
+            reject
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MacrosPage.select(root.m.id); }
+    }
+}
+
+component MacroList inherits VerticalLayout {
+    property <bool> nav;
+    alignment: start;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        height: 48px;
+        Caps { caps: I18n.t("Macros"); horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Stop all"); enabled: MacrosPage.playing; clicked => { MacrosPage.stop-all(); } }
+        }
+        if MacrosPage.macros.length > 0: VerticalLayout {
+            alignment: center;
+            Button { text: I18n.t("New macro"); primary: true; clicked => { MacrosPage.new-macro(); } }
+        }
     }
     if !MacrosPage.warned: VerticalLayout {
-        spacing: 4px;
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-bottom: 12px;
+        spacing: 6px;
         Hint { text: I18n.t("Macros send keys and clicks to the app in front. Some games' anti-cheat blocks or flags that, so check a game's rules before you bind one. Apps running as administrator only get them when FoxDen runs as administrator too. Pause stops every macro."); }
         HorizontalLayout {
             alignment: start;
-            SmallButton { text: I18n.t("Got it"); label: I18n.t("Hide this note"); clicked => { MacrosPage.dismiss-note(); } }
+            Small { text: I18n.t("Got it"); label: I18n.t("Hide this note"); clicked => { MacrosPage.dismiss-note(); } }
         }
     }
-    if MacrosPage.macros.length == 0: Hint { text: I18n.t("No macros yet. Make one with New macro."); }
+    Rule { }
     VerticalLayout {
         accessible-role: list;
         accessible-label: I18n.t("Macros");
-        for m in MacrosPage.macros: Rectangle {
-            height: 36px;
-            background: m.id == MacrosPage.selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
-            accessible-role: list-item;
-            accessible-label: m.name;
-            accessible-item-selectable: true;
-            accessible-item-selected: m.id == MacrosPage.selected;
-            accessible-action-default => { MacrosPage.select(m.id); }
-            Rectangle {
-                x: 0;
-                width: 3px;
-                background: m.id == MacrosPage.selected ? Theme.accent : transparent;
-            }
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 8px;
-                spacing: 8px;
-                Text {
-                    text: m.name;
-                    color: Theme.text;
-                    font-weight: m.id == MacrosPage.selected ? 600 : 400;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                }
-                if m.running: Text {
-                    text: I18n.t("Playing");
-                    color: Theme.accent;
-                    font-size: 12px;
-                    font-weight: 600;
-                    vertical-alignment: center;
-                }
-                Text {
-                    text: m.hotkey == "" ? I18n.t("No hotkey") : m.hotkey;
-                    color: Theme.muted;
-                    font-family: Theme.mono;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                }
-            }
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: Theme.line;
-            }
-            ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { MacrosPage.select(m.id); }
-            }
-        }
-    }
-    HorizontalLayout {
-        alignment: start;
-        Button { text: I18n.t("Stop all"); enabled: MacrosPage.playing; clicked => { MacrosPage.stop-all(); } }
+        for m[i] in MacrosPage.macros: MacroRow { m: m; index: i; nav <=> root.nav; }
     }
 }
 
-component ReadyMade inherits Box {
-    title: I18n.t("Ready-made macros");
+component ReadyMade inherits VerticalLayout {
+    alignment: start;
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-top: 16px;
+    padding-bottom: 12px;
+    spacing: 8px;
+    Caps { caps: I18n.t("Ready-made macros"); height: 20px; }
     Hint { text: I18n.t("Add one, then press the key or mouse button that should run it."); }
     HorizontalLayout {
         spacing: 0;
@@ -246,39 +376,38 @@ component ReadyMade inherits Box {
         accessible-role: list;
         accessible-label: I18n.t("Ready-made macros");
         for p in MacrosPage.presets: Rectangle {
-            height: 34px;
+            height: 36px;
             accessible-role: list-item;
             accessible-label: p.name;
+            accessible-description: p.about;
             HorizontalLayout {
-                padding-left: 4px;
                 spacing: 8px;
-                Text {
-                    text: p.name;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                    overflow: elide;
+                VerticalLayout {
                     horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: p.name;
+                        color: Theme.text;
+                        font-size: 13px;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: p.about;
+                        color: Theme.muted;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
                 }
-                Text {
-                    width: 120px;
-                    text: p.about;
-                    color: Theme.muted;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-                SmallButton {
-                    y: 4px;
-                    text: I18n.t("Add");
-                    label: I18n.t("Add") + " " + p.name;
-                    clicked => { MacrosPage.add-preset(p.id); }
+                VerticalLayout {
+                    alignment: center;
+                    Small {
+                        text: I18n.t("Add");
+                        label: I18n.t("Add") + " " + p.name;
+                        clicked => { MacrosPage.add-preset(p.id); }
+                    }
                 }
             }
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: Theme.line;
-            }
+            Rule { y: parent.height - 1px; }
         }
     }
 }
@@ -290,17 +419,13 @@ component StepRow inherits Rectangle {
     min-height: 34px;
     accessible-role: list-item;
     accessible-label: step.text;
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.line;
-    }
+    Rule { y: parent.height - 1px; }
     HorizontalLayout {
         spacing: 8px;
         padding-top: 4px;
         padding-bottom: 4px;
         Text {
-            width: 32px;
+            width: 28px;
             text: root.index + 1;
             color: Theme.muted;
             font-family: Theme.mono;
@@ -313,7 +438,7 @@ component StepRow inherits Rectangle {
             horizontal-stretch: 1;
             Text { text: I18n.t("Wait"); color: Theme.text; vertical-alignment: center; }
             Input {
-                width: 88px;
+                width: 80px;
                 height: 26px;
                 mono: true;
                 text: root.step.value;
@@ -321,7 +446,7 @@ component StepRow inherits Rectangle {
                 accepted(t) => { MacrosPage.edit-step(root.index, t); }
                 left(t) => { if t != root.step.value { MacrosPage.edit-step(root.index, t); } }
             }
-            Text { text: I18n.t("ms"); color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: I18n.t("ms"); color: Theme.muted; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
         }
         if root.step.kind == "text": HorizontalLayout {
             spacing: 6px;
@@ -343,136 +468,170 @@ component StepRow inherits Rectangle {
             overflow: elide;
             horizontal-stretch: 1;
         }
-        SmallButton {
-            y: 1px;
-            text: I18n.t("Up");
-            label: I18n.t("Move step up");
-            opacity: root.index > 0 ? 1 : 0.4;
-            clicked => { if root.index > 0 { MacrosPage.move-step(root.index, -1); } }
+        VerticalLayout {
+            alignment: center;
+            Small {
+                text: I18n.t("Up");
+                label: I18n.t("Move step up");
+                enabled: root.index > 0;
+                clicked => { MacrosPage.move-step(root.index, -1); }
+            }
         }
-        SmallButton {
-            y: 1px;
-            text: I18n.t("Down");
-            label: I18n.t("Move step down");
-            opacity: root.index < root.count - 1 ? 1 : 0.4;
-            clicked => { if root.index < root.count - 1 { MacrosPage.move-step(root.index, 1); } }
+        VerticalLayout {
+            alignment: center;
+            Small {
+                text: I18n.t("Down");
+                label: I18n.t("Move step down");
+                enabled: root.index < root.count - 1;
+                clicked => { MacrosPage.move-step(root.index, 1); }
+            }
         }
-        SmallButton {
-            y: 1px;
-            text: I18n.t("Remove");
-            label: I18n.t("Remove step");
-            clicked => { MacrosPage.remove-step(root.index); }
+        VerticalLayout {
+            alignment: center;
+            Small {
+                text: I18n.t("Remove");
+                label: I18n.t("Remove step");
+                clicked => { MacrosPage.remove-step(root.index); }
+            }
         }
     }
 }
 
-component AddSteps inherits Box {
-    title: I18n.t("Add steps");
-    property <int> button;
-    property <int> media;
-    HorizontalLayout {
-        spacing: 8px;
-        Button {
-            text: MacrosPage.catching && MacrosPage.catch-for == "step" ? I18n.t("Press a key or chord") : I18n.t("Key or chord");
-            clicked => {
-                if MacrosPage.catching && MacrosPage.catch-for == "step" { MacrosPage.cancel-catch(); } else { MacrosPage.catch-step(); }
-            }
-        }
-        key := Input {
-            horizontal-stretch: 1;
-            placeholder: I18n.t("Key by name, such as Esc or F13");
-            accepted(t) => { MacrosPage.add-key(t); self.text = ""; }
-        }
-    }
-    HorizontalLayout {
-        spacing: 8px;
-        text := Input {
-            horizontal-stretch: 1;
-            placeholder: I18n.t("Text to type, then Enter");
-            accepted(t) => { MacrosPage.add-text(t); self.text = ""; }
-        }
-        wait := Input {
-            width: 140px;
-            mono: true;
-            placeholder: I18n.t("Wait in ms, Enter");
-            accepted(t) => { MacrosPage.add-delay(t); self.text = ""; }
-        }
-    }
-    HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        VerticalLayout {
-            alignment: start;
-            Select {
-                width: 160px;
-                options: MacrosPage.buttons;
-                index: root.button;
-                label: I18n.t("Mouse button");
-                selected(i) => { root.button = i; }
-            }
-        }
-        Button { text: I18n.t("Add click"); clicked => { MacrosPage.add-button(root.button + 1); } }
-        Button { text: I18n.t("Wheel up"); clicked => { MacrosPage.add-wheel(1); } }
-        Button { text: I18n.t("Wheel down"); clicked => { MacrosPage.add-wheel(-1); } }
-        VerticalLayout {
-            alignment: start;
-            Select {
-                width: 160px;
-                options: MacrosPage.media;
-                index: root.media;
-                label: I18n.t("Media key");
-                selected(i) => { root.media = i; }
-            }
-        }
-        Button { text: I18n.t("Add media key"); clicked => { MacrosPage.add-media(root.media); } }
-    }
-}
-
-component OnMouse inherits Box {
+component Trigger inherits Section {
     property <int> pick: 0;
-    title: I18n.t("On the mouse");
-    if MacrosPage.mouse-name == "": VerticalLayout {
-        spacing: 8px;
-        Hint { text: MacrosPage.mouse-busy ? I18n.t("Looking for a mouse that can keep macros…") : I18n.t("No mouse that can keep macros in its own memory is connected."); }
-        HorizontalLayout {
-            alignment: start;
-            Button { text: I18n.t("Look again"); enabled: !MacrosPage.mouse-busy; clicked => { MacrosPage.scan-mouse(); } }
+    property <bool> catching: MacrosPage.catching && MacrosPage.catch-for == "hotkey";
+    title: I18n.t("Trigger");
+    Row {
+        label: I18n.t("Hotkey");
+        Rectangle {
+            width: 200px;
+            height: 28px;
+            background: Theme.field;
+            border-width: 1px;
+            border-color: root.catching ? Theme.accent : Theme.stroke;
+            accessible-role: AccessibleRole.text;
+            accessible-label: I18n.t("Hotkey") + " " + t.text;
+            t := Text {
+                x: 8px;
+                width: parent.width - 16px;
+                text: root.catching ? I18n.t("Press a key or button") : MacrosPage.hotkey == "" ? I18n.t("None") : MacrosPage.hotkey;
+                color: MacrosPage.hotkey == "" || root.catching ? Theme.muted : Theme.text;
+                font-family: MacrosPage.hotkey == "" || root.catching ? "" : Theme.mono;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
-    }
-    if MacrosPage.mouse-name != "": VerticalLayout {
-        spacing: 8px;
-        Hint { text: I18n.t("Stores this macro in the mouse’s own memory and puts it on a button. The mouse keeps keys, text and waits."); }
-        HorizontalLayout {
-            spacing: 8px;
-            Text { text: MacrosPage.mouse-name; color: Theme.text; font-weight: 600; vertical-alignment: center; }
-            Rectangle {
-                width: 240px;
-                height: 32px;
-                Select {
-                    width: 240px;
-                    options: MacrosPage.mouse-labels;
-                    index: root.pick;
-                    label: I18n.t("Mouse button");
-                    selected(i) => { root.pick = i; }
+        VerticalLayout {
+            alignment: center;
+            Small {
+                text: root.catching ? I18n.t("Cancel") : I18n.t("Set hotkey");
+                clicked => {
+                    if root.catching { MacrosPage.cancel-catch(); } else { MacrosPage.catch-hotkey(); }
                 }
             }
-            Button {
-                primary: true;
+        }
+        VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Clear"); enabled: MacrosPage.hotkey != ""; clicked => { MacrosPage.clear-hotkey(); } }
+        }
+        Rectangle { width: 8px; }
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                on: MacrosPage.enabled;
+                label: I18n.t("Hotkeys on");
+                toggled(v) => { MacrosPage.set-enabled(v); }
+            }
+        }
+        Text {
+            text: MacrosPage.enabled ? I18n.t("Hotkeys on") : I18n.t("Hotkeys off");
+            color: Theme.text;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+    Row {
+        label: "";
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                on: MacrosPage.block;
+                label: I18n.t("Hide the hotkey from other apps");
+                toggled(v) => { MacrosPage.set-block(v); }
+            }
+        }
+        Text {
+            text: I18n.t("Hide the hotkey from other apps");
+            color: Theme.text;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            horizontal-stretch: 1;
+        }
+    }
+    if MacrosPage.hotkey != "" && !MacrosPage.enabled: Row {
+        label: "";
+        Hint { text: I18n.t("Hotkeys are off, so this hotkey does nothing yet."); vertical-alignment: center; horizontal-stretch: 1; }
+    }
+    Row {
+        label: I18n.t("On the mouse");
+        if MacrosPage.mouse-name == "": Hint {
+            text: MacrosPage.mouse-busy ? I18n.t("Looking for a mouse that can keep macros…") : I18n.t("No mouse that can keep macros in its own memory is connected.");
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if MacrosPage.mouse-name == "": VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Look again"); enabled: !MacrosPage.mouse-busy; clicked => { MacrosPage.scan-mouse(); } }
+        }
+        if MacrosPage.mouse-name != "": VerticalLayout {
+            alignment: center;
+            Select {
+                width: 200px;
+                h: 28px;
+                font: 13px;
+                options: MacrosPage.mouse-labels;
+                index: root.pick;
+                label: I18n.t("Mouse button");
+                selected(i) => { root.pick = i; }
+            }
+        }
+        if MacrosPage.mouse-name != "": VerticalLayout {
+            alignment: center;
+            Small {
                 text: MacrosPage.mouse-busy ? I18n.t("Writing…") : I18n.t("Store on the mouse");
                 enabled: !MacrosPage.mouse-busy && MacrosPage.mouse-buttons.length > 0;
                 clicked => { MacrosPage.store-on-mouse(MacrosPage.mouse-buttons[root.pick].slot); }
             }
-            Rectangle { horizontal-stretch: 1; }
         }
-        if MacrosPage.mouse-problem != "": Problem { text: MacrosPage.mouse-problem; }
-        if MacrosPage.mouse-status != "": Text { text: MacrosPage.mouse-status; color: Theme.muted; wrap: word-wrap; }
-        for b in MacrosPage.mouse-held: HorizontalLayout {
-            spacing: 8px;
-            height: 30px;
-            Text { text: b.label; color: Theme.text; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-            Text { text: b.holds; color: Theme.accent; font-weight: 600; vertical-alignment: center; overflow: elide; }
-            SmallButton {
-                y: 3px;
+        if MacrosPage.mouse-name != "": Text {
+            text: MacrosPage.mouse-name;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+    if MacrosPage.mouse-name != "": Row {
+        label: "";
+        Hint { text: I18n.t("Stores this macro in the mouse’s own memory and puts it on a button. The mouse keeps keys, text and waits."); horizontal-stretch: 1; }
+    }
+    if MacrosPage.mouse-problem != "": Row {
+        label: "";
+        Problem { text: MacrosPage.mouse-problem; horizontal-stretch: 1; }
+    }
+    if MacrosPage.mouse-status != "": Row {
+        label: "";
+        Hint { text: MacrosPage.mouse-status; horizontal-stretch: 1; }
+    }
+    for b in MacrosPage.mouse-held: Row {
+        label: "";
+        Text { width: 200px; text: b.label; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; }
+        Text { text: b.holds; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Small {
                 text: I18n.t("Reset");
                 label: I18n.t("Put this button back to its factory setting");
                 clicked => { MacrosPage.reset-mouse-button(b.slot); }
@@ -481,106 +640,197 @@ component OnMouse inherits Box {
     }
 }
 
-component Editor inherits VerticalLayout {
-    property <bool> armed;
-    spacing: 12px;
-    alignment: start;
-    Box {
-        title: I18n.t("Macro");
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
-                spacing: 4px;
-                horizontal-stretch: 1;
-                Label { text: I18n.t("Name"); }
-                NameInput {
-                    text <=> MacrosPage.name;
-                    label: I18n.t("Name");
-                    invalid: MacrosPage.problem != "";
-                    accepted => { MacrosPage.rename(self.text); }
+component AddSteps inherits Section {
+    property <int> button;
+    property <int> media;
+    property <bool> catching: MacrosPage.catching && MacrosPage.catch-for == "step";
+    title: I18n.t("Add steps");
+    Row {
+        label: I18n.t("Key or chord");
+        VerticalLayout {
+            alignment: center;
+            Small {
+                text: root.catching ? I18n.t("Press a key or chord") : I18n.t("Key or chord");
+                clicked => {
+                    if root.catching { MacrosPage.cancel-catch(); } else { MacrosPage.catch-step(); }
                 }
             }
+        }
+        Input {
+            horizontal-stretch: 1;
+            placeholder: I18n.t("Key by name, such as Esc or F13");
+            accepted(t) => { MacrosPage.add-key(t); self.text = ""; }
+        }
+    }
+    Row {
+        label: I18n.t("Type");
+        Input {
+            horizontal-stretch: 1;
+            placeholder: I18n.t("Text to type, then Enter");
+            accepted(t) => { MacrosPage.add-text(t); self.text = ""; }
+        }
+    }
+    Row {
+        label: I18n.t("Wait");
+        Input {
+            width: 160px;
+            mono: true;
+            placeholder: I18n.t("Wait in ms, Enter");
+            accepted(t) => { MacrosPage.add-delay(t); self.text = ""; }
+        }
+        Text { text: I18n.t("ms"); color: Theme.muted; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+    }
+    Row {
+        label: I18n.t("Mouse button");
+        VerticalLayout {
+            alignment: center;
+            Select {
+                width: 160px;
+                h: 28px;
+                font: 13px;
+                options: MacrosPage.buttons;
+                index: root.button;
+                label: I18n.t("Mouse button");
+                selected(i) => { root.button = i; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Add click"); clicked => { MacrosPage.add-button(root.button + 1); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Wheel up"); clicked => { MacrosPage.add-wheel(1); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Wheel down"); clicked => { MacrosPage.add-wheel(-1); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Row {
+        label: I18n.t("Media key");
+        VerticalLayout {
+            alignment: center;
+            Select {
+                width: 160px;
+                h: 28px;
+                font: 13px;
+                options: MacrosPage.media;
+                index: root.media;
+                label: I18n.t("Media key");
+                selected(i) => { root.media = i; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Add media key"); clicked => { MacrosPage.add-media(root.media); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+}
+
+component Editor inherits VerticalLayout {
+    property <bool> armed;
+    property <string> sel: MacrosPage.selected;
+    changed sel => { root.armed = false; }
+    padding-left: 16px;
+    padding-right: 16px;
+    alignment: start;
+    HorizontalLayout {
+        spacing: 8px;
+        height: 48px;
+        Caps { caps: I18n.t("Macro"); horizontal-stretch: 1; }
+        if !root.armed: VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Delete macro"); clicked => { root.armed = true; } }
+        }
+        if root.armed: FocusScope {
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(e) => {
+                if e.text == Key.Escape { root.armed = false; return accept; }
+                reject
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                accessible-role: groupbox;
+                accessible-label: I18n.t("Delete?");
+                Text { text: I18n.t("Delete?"); color: Theme.text; vertical-alignment: center; }
+                VerticalLayout {
+                    alignment: center;
+                    Small {
+                        text: I18n.t("Yes");
+                        label: I18n.t("Delete macro");
+                        clicked => {
+                            root.armed = false;
+                            MacrosPage.delete();
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Small {
+                        text: I18n.t("No");
+                        init => { self.focus(); }
+                        clicked => { root.armed = false; }
+                    }
+                }
+            }
+        }
+    }
+    Rule { }
+    Section {
+        title: I18n.t("Macro");
+        padding-top: 8px;
+        Row {
+            label: I18n.t("Name");
+            Input {
+                horizontal-stretch: 1;
+                text <=> MacrosPage.name;
+                label: I18n.t("Name");
+                invalid: MacrosPage.problem != "";
+                accepted(t) => { MacrosPage.rename(t); }
+            }
+        }
+        if MacrosPage.problem != "": Row {
+            label: "";
+            Problem { text: MacrosPage.problem; horizontal-stretch: 1; }
+        }
+        Row {
+            label: I18n.t("Mode");
             VerticalLayout {
-                spacing: 4px;
-                alignment: start;
-                Label { text: I18n.t("Mode"); }
+                alignment: center;
                 Select {
                     width: 200px;
+                    h: 28px;
+                    font: 13px;
                     options: MacrosPage.modes;
                     index: MacrosPage.mode;
                     label: I18n.t("Mode");
                     selected(i) => { MacrosPage.set-mode(i); }
                 }
             }
-            VerticalLayout {
-                spacing: 4px;
-                alignment: start;
-                Label { text: I18n.t("Default wait"); }
-                HorizontalLayout {
-                    spacing: 6px;
-                    Input {
-                        width: 72px;
-                        mono: true;
-                        text <=> MacrosPage.default-delay;
-                        placeholder: I18n.t("none");
-                        accepted(t) => { MacrosPage.set-default-delay(t); }
-                        left(t) => { MacrosPage.set-default-delay(t); }
-                    }
-                    Text { text: I18n.t("ms"); color: Theme.muted; vertical-alignment: center; }
-                }
-            }
+            Rectangle { horizontal-stretch: 1; }
         }
-        HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout {
-                alignment: center;
-                Label { text: I18n.t("Hotkey"); }
+        Row {
+            label: I18n.t("Default wait");
+            Input {
+                width: 80px;
+                mono: true;
+                text <=> MacrosPage.default-delay;
+                placeholder: I18n.t("none");
+                label: I18n.t("Default wait");
+                accepted(t) => { MacrosPage.set-default-delay(t); }
+                left(t) => { MacrosPage.set-default-delay(t); }
             }
-            Rectangle {
-                width: 220px;
-                height: 32px;
-                background: Theme.field;
-                border-width: 1px;
-                border-color: MacrosPage.catching && MacrosPage.catch-for == "hotkey" ? Theme.accent : Theme.line;
-                Text {
-                    x: 8px;
-                    width: parent.width - 16px;
-                    text: MacrosPage.catching && MacrosPage.catch-for == "hotkey" ? I18n.t("Press a key or button") : MacrosPage.hotkey == "" ? I18n.t("None") : MacrosPage.hotkey;
-                    color: MacrosPage.hotkey == "" ? Theme.muted : Theme.text;
-                    font-family: Theme.mono;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
-            }
-            Button {
-                text: MacrosPage.catching && MacrosPage.catch-for == "hotkey" ? I18n.t("Cancel") : I18n.t("Set hotkey");
-                clicked => {
-                    if MacrosPage.catching && MacrosPage.catch-for == "hotkey" { MacrosPage.cancel-catch(); } else { MacrosPage.catch-hotkey(); }
-                }
-            }
-            Button { text: I18n.t("Clear"); enabled: MacrosPage.hotkey != ""; clicked => { MacrosPage.clear-hotkey(); } }
-            Toggle {
-                y: 6px;
-                on: MacrosPage.block;
-                label: I18n.t("Hide the hotkey from other apps");
-                toggled(v) => { MacrosPage.set-block(v); }
-            }
-            Text {
-                text: I18n.t("Hide the hotkey from other apps");
-                color: Theme.text;
-                vertical-alignment: center;
-                wrap: word-wrap;
-                horizontal-stretch: 1;
-            }
+            Text { text: I18n.t("ms"); color: Theme.muted; font-family: Theme.mono; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
         }
-        if MacrosPage.hotkey != "" && !MacrosPage.enabled: HorizontalLayout {
-            spacing: 8px;
-            Hint { text: I18n.t("Hotkeys are off, so this hotkey does nothing yet."); vertical-alignment: center; horizontal-stretch: 1; }
-            Button { text: I18n.t("Turn hotkeys on"); primary: true; clicked => { MacrosPage.set-enabled(true); } }
-        }
-        if MacrosPage.problem != "": Problem { text: MacrosPage.problem; }
     }
-    Box {
+    Rule { }
+    Trigger { }
+    Rule { }
+    Section {
         title: I18n.t("Steps");
         if MacrosPage.mode == 1: HorizontalLayout {
             spacing: 0;
@@ -605,62 +855,72 @@ component Editor inherits VerticalLayout {
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
+            padding-top: 4px;
             Button {
                 primary: !MacrosPage.recording;
                 text: MacrosPage.recording ? I18n.t("Stop recording") : I18n.t("Record");
+                under: Theme.bg;
                 clicked => { if MacrosPage.recording { MacrosPage.stop-record(); } else { MacrosPage.record(); } }
             }
             Button { text: I18n.t("Play in 3 s"); enabled: !MacrosPage.recording; clicked => { MacrosPage.play(); } }
             Button { text: I18n.t("Clear steps"); enabled: MacrosPage.steps.length > 0; clicked => { MacrosPage.clear-steps(); } }
-            Button {
-                text: root.armed ? I18n.t("Confirm delete") : I18n.t("Delete macro");
-                clicked => {
-                    if root.armed {
-                        root.armed = false;
-                        MacrosPage.delete();
-                    } else {
-                        root.armed = true;
-                    }
-                }
-            }
         }
         if MacrosPage.recording: Hint { text: I18n.t("Recording every key, click and wheel turn with its timing. Nothing is kept until you stop."); }
     }
+    Rule { }
     AddSteps { }
-    OnMouse { }
-    Timer {
-        interval: 4s;
-        running: root.armed;
-        triggered => { root.armed = false; }
+}
+
+component Empty inherits VerticalLayout {
+    alignment: center;
+    padding: 24px;
+    spacing: 12px;
+    HorizontalLayout {
+        alignment: center;
+        Text { text: I18n.t("No macros yet. Make one with New macro."); color: Theme.text; wrap: word-wrap; }
+    }
+    HorizontalLayout {
+        alignment: center;
+        Button { text: I18n.t("New macro"); primary: true; under: Theme.bg; clicked => { MacrosPage.new-macro(); } }
     }
 }
 
 export component MacrosPanel inherits Rectangle {
     vertical-stretch: 1;
-    property <bool> two: root.width >= 900px;
-    Scroll {
+    property <bool> two: root.width >= 960px;
+    if root.two: HorizontalLayout {
+        Rectangle {
+            width: 340px;
+            background: Theme.panel;
+            Scroll {
+                content-height: side.preferred-height;
+                side := VerticalLayout {
+                    width: parent.width;
+                    alignment: start;
+                    MacroList { }
+                    ReadyMade { }
+                }
+            }
+        }
+        Rectangle { width: 1px; background: Theme.line; }
+        if MacrosPage.macros.length == 0: Empty { horizontal-stretch: 1; }
+        if MacrosPage.macros.length > 0: Scroll {
+            horizontal-stretch: 1;
+            content-height: editor.preferred-height;
+            editor := Editor { width: parent.width; }
+        }
+    }
+    if !root.two: Scroll {
         content-height: body.preferred-height;
         body := VerticalLayout {
-            padding: 16px;
-            spacing: 16px;
+            width: parent.width;
             alignment: start;
-            if root.two: HorizontalLayout {
-                spacing: 16px;
-                alignment: start;
-                VerticalLayout {
-                    alignment: start;
-                    spacing: 16px;
-                    MacroList { width: 380px; }
-                    ReadyMade { width: 380px; }
-                }
-                if MacrosPage.selected != "": Editor { width: min(820px, root.width - 380px - 56px); }
-            }
-            if !root.two: VerticalLayout {
-                spacing: 16px;
-                MacroList { }
-                if MacrosPage.selected != "": Editor { }
-                ReadyMade { }
-            }
+            MacroList { }
+            if MacrosPage.macros.length == 0: Empty { }
+            if MacrosPage.macros.length > 0: Rule { }
+            if MacrosPage.macros.length > 0: Editor { }
+            Rule { }
+            ReadyMade { }
         }
     }
 }

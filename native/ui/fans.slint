@@ -1,13 +1,16 @@
-import { Theme, I18n, Cut, Hint, Select, Scroll } from "widgets.slint";
+import { Theme, I18n, Cut, Ring, Hint, Select, Scroll } from "widgets.slint";
 
 export struct FanTile {
     x: length,
     y: length,
     w: length,
-    head: bool,
+    id: string,
     name: string,
     value: string,
     none: bool,
+    on: bool,
+    can: bool,
+    more: bool,
     graph: image,
 }
 
@@ -43,7 +46,7 @@ export struct FanChoiceRow {
     pad: int,
 }
 
-export struct FanCard {
+export struct FanItem {
     id: string,
     name: string,
     tag: string,
@@ -52,6 +55,14 @@ export struct FanCard {
     duty: string,
     duty-none: bool,
     fill: float,
+    curve: string,
+    trouble: bool,
+}
+
+export struct FanCard {
+    id: string,
+    name: string,
+    tag: string,
     pump: bool,
     wrong: string,
     warn: string,
@@ -61,12 +72,6 @@ export struct FanCard {
     min: string,
     max: string,
     ramp: string,
-    graph: image,
-}
-
-export struct FanRow {
-    cards: [FanCard],
-    pad: int,
 }
 
 export global FansPage {
@@ -82,23 +87,24 @@ export global FansPage {
     in property <bool> show-offline;
     in property <bool> open;
     in property <bool> running;
-    in property <int> columns: 1;
-    in property <length> sensors-w;
-    in property <length> fans-w;
-    in property <length> curves-w;
+    in property <bool> wide;
     in property <[FanTile]> tiles;
     in property <length> tiles-height;
-    in property <[FanRow]> fan-rows;
-    in property <length> card-w;
+    in property <[FanItem]> fans;
+    in property <string> fan-id;
+    in property <bool> has-fan;
+    in property <FanCard> fan;
+    in property <string> no-signal;
     in property <[string]> curve-options;
+    in property <[string]> curve-names;
     in property <[FanCurveItem]> curves;
+    in property <bool> curve-tabs: true;
     in property <int> chosen;
+    in property <[string]> used-by;
     in property <bool> asking;
     in property <string> ask-text;
     in property <bool> has-curve;
-    in property <bool> curve-wide;
     in property <bool> editor-wide;
-    in property <length> shape-w;
     in property <string> name;
     in property <string> name-problem;
     in property <[FanPoint]> points;
@@ -127,6 +133,8 @@ export global FansPage {
     in property <int> focus-serial;
     callback resized(length);
     callback service-action(string);
+    callback more-tiles();
+    callback pick-fan(string);
     callback pick-curve(int);
     callback add-curve();
     callback copy-curve();
@@ -164,14 +172,15 @@ component Act inherits Rectangle {
     in property <color> under: Theme.panel;
     callback clicked;
     property <int> serial: FansPage.focus-serial;
+    property <bool> kb;
     changed serial => { if root.key != "" && FansPage.focus-target == root.key { fs.focus(); } }
     init => { if root.key != "" && FansPage.focus-target == root.key { fs.focus(); } }
-    height: small ? 24px : 32px;
+    height: small ? 26px : 32px;
     min-width: t.preferred-width + (small ? 16px : 24px);
-    background: primary ? (ta.has-hover && enabled ? Theme.accent.brighter(10%) : Theme.accent) : enabled && ta.pressed ? Theme.line : enabled && ta.has-hover ? Theme.hover : Theme.raised;
-    border-width: primary ? 0 : 1px;
-    border-color: fs.has-focus ? Theme.accent : Theme.stroke;
-    opacity: enabled ? 1 : 0.5;
+    background: primary && enabled ? (ta.has-hover ? Theme.accent.brighter(10%) : Theme.accent) : enabled && ta.pressed ? Theme.line : enabled && ta.has-hover ? Theme.hover : Theme.raised;
+    border-width: primary && enabled ? 0 : 1px;
+    border-color: Theme.stroke;
+    opacity: enabled || primary ? 1 : 0.5;
     accessible-role: button;
     accessible-label: label;
     accessible-enabled: enabled;
@@ -181,22 +190,16 @@ component Act inherits Rectangle {
         width: parent.width;
         height: parent.height;
         text: root.text;
-        color: root.primary ? Theme.on-accent : Theme.text;
+        color: root.primary && root.enabled ? Theme.on-accent : root.enabled ? Theme.text : Theme.muted;
         font-size: root.small ? 12px : 14px;
         font-weight: root.primary ? 600 : 400;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    if primary: Cut { x: parent.width - self.size; under: root.under; }
-    if fs.has-focus && primary: Rectangle {
-        x: 2px;
-        y: 2px;
-        width: parent.width - 4px;
-        height: parent.height - 4px;
-        border-width: 1px;
-        border-color: Theme.on-accent;
-    }
+    if primary && enabled: Cut { x: parent.width - self.size; under: root.under; }
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
     fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
         key-pressed(e) => {
             if e.text == " " || e.text == "\n" {
                 if root.enabled { root.clicked(); }
@@ -237,7 +240,7 @@ component Entry inherits Rectangle {
         input.text = root.value;
         if FansPage.focus-target == root.key { take-focus(); }
     }
-    height: 32px;
+    height: 28px;
     min-width: 48px;
     background: enabled ? Theme.field : Theme.panel;
     border-width: 1px;
@@ -251,6 +254,7 @@ component Entry inherits Rectangle {
         enabled: root.enabled;
         color: Theme.text;
         font-family: root.mono ? Theme.mono : "";
+        horizontal-alignment: root.mono ? right : left;
         vertical-alignment: center;
         single-line: true;
         accessible-label: root.label;
@@ -292,15 +296,27 @@ component Problem inherits HorizontalLayout {
     }
 }
 
-component Sub inherits Text {
+component Caps inherits Text {
+    in property <string> caps;
+    text: caps.to-uppercase();
     color: Theme.muted;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 600;
+    vertical-alignment: center;
+    overflow: elide;
 }
 
 component Label inherits Text {
     color: Theme.muted;
     font-size: 12px;
+    vertical-alignment: center;
+}
+
+component Unit inherits Text {
+    color: Theme.muted;
+    font-family: Theme.mono;
+    font-size: 12px;
+    vertical-alignment: center;
 }
 
 component Mark inherits Rectangle {
@@ -322,94 +338,9 @@ component Mark inherits Rectangle {
     }
 }
 
-component Frame inherits Rectangle {
-    in property <string> title;
-    border-width: 1px;
-    border-color: Theme.line;
-    accessible-role: groupbox;
-    accessible-label: title;
-    VerticalLayout {
-        padding: 1px;
-        Rectangle {
-            height: 35px;
-            background: Theme.raised;
-            Text {
-                x: 12px;
-                height: 34px;
-                text: root.title;
-                color: Theme.text;
-                font-size: 14px;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: Theme.line;
-            }
-        }
-        VerticalLayout {
-            padding: 12px;
-            padding-top: 12px;
-            spacing: 8px;
-            @children
-        }
-    }
-}
-
-component Spark inherits Image {
-    height: 32px;
-    image-fit: fill;
-}
-
-component SensorsBox inherits Frame {
-    title: I18n.t("Sensors");
-    if FansPage.tiles.length == 0: Hint { text: I18n.t("The service reports no temperature sensors."); }
-    if FansPage.tiles.length > 0: Rectangle {
-        height: FansPage.tiles-height;
-        for t in FansPage.tiles: Rectangle {
-            x: t.x;
-            y: t.y;
-            width: t.w;
-            height: t.head ? 16px : 96px;
-            if t.head: Sub { text: t.name; vertical-alignment: center; }
-            if !t.head: Rectangle {
-                border-width: 1px;
-                border-color: Theme.line;
-                accessible-role: AccessibleRole.text;
-                accessible-label: t.name + " " + t.value;
-                Text {
-                    x: 8px;
-                    y: 6px;
-                    width: parent.width - 16px;
-                    height: 32px;
-                    text: t.name;
-                    color: Theme.muted;
-                    font-size: 12px;
-                    wrap: word-wrap;
-                    overflow: elide;
-                    vertical-alignment: top;
-                }
-                Text {
-                    x: 8px;
-                    y: 40px;
-                    height: 20px;
-                    text: t.value;
-                    color: t.none ? Theme.muted : Theme.text;
-                    font-family: t.none ? "" : Theme.mono;
-                    font-size: t.none ? 12px : 16px;
-                    vertical-alignment: center;
-                }
-                Spark {
-                    x: 1px;
-                    y: parent.height - 33px;
-                    width: parent.width - 2px;
-                    source: t.graph;
-                }
-                Cut { x: parent.width - self.size; under: Theme.panel; }
-            }
-        }
-    }
+component Rule inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
 }
 
 component KeySelect inherits Select {
@@ -418,127 +349,396 @@ component KeySelect inherits Select {
     changed serial => { if FansPage.focus-target == root.key { root.focus(); } }
 }
 
-component Card inherits Rectangle {
-    in property <FanCard> c;
+component Tile inherits Rectangle {
+    in property <FanTile> t;
+    callback hovered(bool);
+    property <bool> kb;
+    background: t.on ? Theme.raised : ta.has-hover && t.can ? Theme.hover : transparent;
     border-width: 1px;
     border-color: Theme.line;
-    accessible-role: groupbox;
-    accessible-label: c.name;
-    VerticalLayout {
-        alignment: start;
-        padding: 12px;
-        padding-top: 10px;
-        spacing: 8px;
-        HorizontalLayout {
-            spacing: 8px;
-            Text {
-                text: root.c.name;
-                color: Theme.text;
-                font-weight: 600;
-                wrap: word-wrap;
-                horizontal-stretch: 1;
-            }
-            if root.c.tag != "": Label { text: root.c.tag; vertical-alignment: center; }
+    accessible-role: checkbox;
+    accessible-checkable: t.can;
+    accessible-checked: t.on;
+    accessible-label: t.name + " " + t.value;
+    accessible-enabled: t.can;
+    accessible-action-default => { root.act(); }
+    forward-focus: fs;
+    function act() {
+        if t.can { FansPage.toggle-sensor(t.id); }
+    }
+    Text {
+        x: 8px;
+        y: 6px;
+        width: parent.width - 16px;
+        height: 14px;
+        text: root.t.name;
+        color: root.t.on ? Theme.text : Theme.muted;
+        font-size: 11px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    Text {
+        x: 8px;
+        y: 22px;
+        width: parent.width - 16px;
+        height: 20px;
+        text: root.t.value;
+        color: root.t.none ? Theme.muted : Theme.text;
+        font-family: root.t.none ? "" : Theme.mono;
+        font-size: root.t.none ? 12px : 15px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if root.t.on: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
+    fs := FocusScope {
+        enabled: root.t.can;
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { root.act(); return accept; }
+            reject
         }
-        HorizontalLayout {
-            spacing: 8px;
-            Text {
-                text: root.c.spin;
-                color: root.c.spin-none ? Theme.muted : Theme.text;
-                font-family: root.c.spin-none ? "" : Theme.mono;
-                vertical-alignment: center;
-            }
-            Rectangle { horizontal-stretch: 1; }
-            Label { text: I18n.t("Duty"); vertical-alignment: center; }
-            Text {
-                text: root.c.duty;
-                color: root.c.duty-none ? Theme.muted : Theme.text;
-                font-family: root.c.duty-none ? "" : Theme.mono;
-                font-size: root.c.duty-none ? 12px : 14px;
-                vertical-alignment: center;
-            }
+    }
+    ta := TouchArea {
+        mouse-cursor: root.t.can ? pointer : default;
+        changed has-hover => { root.hovered(self.has-hover); }
+        clicked => {
+            if root.t.can { fs.focus(); }
+            root.act();
         }
-        Spark {
-            source: root.c.graph;
-        }
-        Rectangle {
-            height: 4px;
-            background: Theme.stroke.mix(Theme.panel, 0.5);
-            Rectangle {
-                x: 0;
-                width: parent.width * clamp(root.c.fill, 0, 1);
-                background: Theme.text;
-            }
-        }
-        if root.c.wrong != "": Problem { text: root.c.wrong; }
-        VerticalLayout {
-            spacing: 4px;
-            Label { text: I18n.t("Curve"); }
-            KeySelect {
-                key: "curve:" + root.c.id;
-                options: FansPage.curve-options;
-                index: root.c.curve;
-                label: I18n.t("Curve");
-                selected(i) => { FansPage.card-curve(root.c.id, i); }
-            }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            VerticalLayout {
-                spacing: 4px;
-                horizontal-stretch: 1;
-                Label { text: I18n.t("Minimum (%)"); overflow: elide; }
-                Entry {
-                    key: "min:" + root.c.id;
-                    value: root.c.min;
-                    label: I18n.t("Minimum (%)");
-                    enabled: root.c.ruled;
-                    invalid: root.c.warn != "";
-                }
-            }
-            VerticalLayout {
-                spacing: 4px;
-                horizontal-stretch: 1;
-                Label { text: I18n.t("Maximum (%)"); overflow: elide; }
-                Entry {
-                    key: "max:" + root.c.id;
-                    value: root.c.max;
-                    label: I18n.t("Maximum (%)");
-                    enabled: root.c.ruled;
-                    invalid: root.c.warn != "";
-                }
-            }
-            VerticalLayout {
-                spacing: 4px;
-                horizontal-stretch: 1;
-                Label { text: I18n.t("Ramp (%/s)"); overflow: elide; }
-                Entry {
-                    key: "ramp:" + root.c.id;
-                    value: root.c.ramp;
-                    label: I18n.t("Ramp, per cent per second");
-                    enabled: root.c.ruled;
-                }
-            }
-        }
-        if root.c.pump: Hint { text: I18n.t("A pump never runs below 70%, whatever its curve asks."); }
-        if root.c.warn != "": Problem { text: root.c.warn; }
-        if root.c.said != "": Problem { text: root.c.said; }
     }
 }
 
-component FansBox inherits Frame {
-    title: I18n.t("Fans");
-    Hint { text: I18n.t("A fan follows one curve. Its duty stays between the minimum and the maximum and changes no faster than the ramp."); }
-    if FansPage.fan-rows.length == 0: Hint { text: I18n.t("No fans to control."); }
-    for row in FansPage.fan-rows: HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        for c in row.cards: Card {
-            width: FansPage.card-w;
-            c: c;
+component Strip inherits Rectangle {
+    callback hovered(int, length, length);
+    callback left(int);
+    height: FansPage.tiles-height;
+    accessible-role: groupbox;
+    accessible-label: I18n.t("Sensors");
+    for t[i] in FansPage.tiles: Rectangle {
+        x: t.x;
+        y: t.y;
+        width: t.w;
+        height: 48px;
+        if !t.more: Tile {
+            t: t;
+            hovered(on) => {
+                if on { root.hovered(i, self.absolute-position.x, self.absolute-position.y); } else { root.left(i); }
+            }
         }
-        for _ in row.pad: Rectangle { width: FansPage.card-w; }
+        if t.more: Act {
+            width: parent.width;
+            height: parent.height;
+            text: t.name;
+            small: true;
+            key: "more-tiles";
+            clicked => { FansPage.more-tiles(); }
+        }
     }
+}
+
+component Head inherits HorizontalLayout {
+    spacing: 12px;
+    min-height: 32px;
+    max-height: 40px;
+    if FansPage.detail != "": Hint { text: FansPage.detail; vertical-alignment: center; horizontal-stretch: 1; }
+    if FansPage.detail == "": Rectangle { horizontal-stretch: 1; }
+    HorizontalLayout {
+        spacing: 0;
+        horizontal-stretch: 0;
+        accessible-role: AccessibleRole.text;
+        accessible-label: I18n.t("Fan service") + " " + FansPage.word + " " + FansPage.version;
+        VerticalLayout {
+            alignment: center;
+            Mark { state: FansPage.service; }
+        }
+        Rectangle { width: 8px; }
+        Text {
+            text: I18n.t("Fan service");
+            color: Theme.muted;
+            vertical-alignment: center;
+        }
+        Rectangle { width: 8px; }
+        Text {
+            text: FansPage.word;
+            color: Theme.text;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        if FansPage.version != "": Text {
+            text: "   " + FansPage.version;
+            color: Theme.muted;
+            font-family: Theme.mono;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+    if FansPage.show-start: VerticalLayout {
+        alignment: center;
+        Act {
+            text: I18n.t("Start for this session");
+            primary: true;
+            small: true;
+            key: "start";
+            under: Theme.bg;
+            enabled: !FansPage.busy;
+            clicked => { FansPage.service-action("start"); }
+        }
+    }
+    if FansPage.show-stop: VerticalLayout {
+        alignment: center;
+        Act {
+            text: I18n.t("Stop");
+            small: true;
+            key: "stop";
+            enabled: !FansPage.busy;
+            clicked => { FansPage.service-action("stop"); }
+        }
+    }
+}
+
+component Notice inherits Rectangle {
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding: 8px;
+        padding-left: 12px;
+        padding-right: 12px;
+        Text {
+            text: I18n.t("FoxDen cannot drive this PC's fan headers yet, because the hardware helper is not built.") + " " + I18n.t("Temperatures are real where the service can read them.");
+            color: Theme.text;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+component FanLine inherits Rectangle {
+    in property <FanItem> f;
+    in property <int> index;
+    property <bool> selected: f.id == FansPage.fan-id;
+    property <int> serial: FansPage.focus-serial;
+    property <bool> kb;
+    changed serial => { if FansPage.focus-target == "fan:" + root.f.id && !fs.has-focus { fs.focus(); root.kb = true; } }
+    height: 40px;
+    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    accessible-role: list-item;
+    accessible-label: f.name;
+    accessible-description: f.spin + ", " + I18n.t("Duty") + " " + f.duty + ", " + I18n.t("Curve") + " " + f.curve;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-action-default => { FansPage.pick-fan(f.id); }
+    forward-focus: fs;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 6px;
+                if root.f.trouble: VerticalLayout {
+                    alignment: center;
+                    Path {
+                        width: 8px;
+                        height: 8px;
+                        viewbox-width: 8;
+                        viewbox-height: 8;
+                        commands: "M 4 0 L 8 8 L 0 8 Z";
+                        fill: Theme.danger;
+                    }
+                }
+                Text {
+                    text: root.f.name;
+                    color: Theme.text;
+                    font-weight: root.selected ? 600 : 400;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if root.f.tag != "": Label { text: root.f.tag; }
+            }
+            Rectangle {
+                height: 2px;
+                background: Theme.line;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(root.f.fill, 0, 1);
+                    background: Theme.muted;
+                }
+            }
+        }
+        Text {
+            width: 76px;
+            text: root.f.spin;
+            color: root.f.spin-none ? Theme.muted : Theme.text;
+            font-family: Theme.mono;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: 52px;
+            text: root.f.duty;
+            color: root.f.duty-none ? Theme.muted : Theme.text;
+            font-family: root.f.duty-none ? "" : Theme.mono;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            width: 104px;
+            text: root.f.curve;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+    Rule { y: parent.height - 1px; }
+    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    if fs.has-focus && root.kb: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-width: 2px;
+        border-color: Theme.text;
+    }
+    fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { FansPage.pick-fan(root.f.id); return accept; }
+            if e.text == Key.DownArrow && root.index < FansPage.fans.length - 1 {
+                FansPage.pick-fan(FansPage.fans[root.index + 1].id);
+                return accept;
+            }
+            if e.text == Key.UpArrow && root.index > 0 {
+                FansPage.pick-fan(FansPage.fans[root.index - 1].id);
+                return accept;
+            }
+            reject
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            fs.focus();
+            FansPage.pick-fan(root.f.id);
+        }
+    }
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 8px;
+    min-height: 28px;
+    Label { width: 112px; text: root.label; overflow: elide; }
+    @children
+}
+
+component FanDetail inherits VerticalLayout {
+    property <FanCard> c: FansPage.fan;
+    padding: 12px;
+    spacing: 8px;
+    alignment: start;
+    accessible-role: groupbox;
+    accessible-label: c.name;
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.c.name;
+            color: Theme.text;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.c.tag != "": Label { text: root.c.tag; }
+    }
+    if root.c.wrong != "": Problem { text: root.c.wrong; }
+    Row {
+        label: I18n.t("Curve");
+        KeySelect {
+            horizontal-stretch: 1;
+            key: "curve:" + root.c.id;
+            options: FansPage.curve-options;
+            index: root.c.curve;
+            label: I18n.t("Curve");
+            selected(i) => { FansPage.card-curve(root.c.id, i); }
+        }
+    }
+    Row {
+        label: I18n.t("Minimum (%)");
+        Entry {
+            width: 64px;
+            key: "min:" + root.c.id;
+            value: root.c.min;
+            label: I18n.t("Minimum (%)");
+            enabled: root.c.ruled;
+            invalid: root.c.warn != "";
+        }
+        Unit { text: "%"; horizontal-stretch: 1; }
+    }
+    Row {
+        label: I18n.t("Maximum (%)");
+        Entry {
+            width: 64px;
+            key: "max:" + root.c.id;
+            value: root.c.max;
+            label: I18n.t("Maximum (%)");
+            enabled: root.c.ruled;
+            invalid: root.c.warn != "";
+        }
+        Unit { text: "%"; horizontal-stretch: 1; }
+    }
+    Row {
+        label: I18n.t("Ramp (%/s)");
+        Entry {
+            width: 64px;
+            key: "ramp:" + root.c.id;
+            value: root.c.ramp;
+            label: I18n.t("Ramp, per cent per second");
+            enabled: root.c.ruled;
+        }
+        Unit { text: "%/s"; horizontal-stretch: 1; }
+    }
+    if root.c.pump: Hint { text: I18n.t("A pump never runs below 70%, whatever its curve asks."); }
+    if root.c.warn != "": Problem { text: root.c.warn; }
+    if root.c.said != "": Problem { text: root.c.said; }
+    Hint { text: I18n.t("A fan follows one curve. Its duty stays between the minimum and the maximum and changes no faster than the ramp."); }
+}
+
+component FanList inherits VerticalLayout {
+    alignment: start;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        height: 28px;
+        Caps { caps: I18n.t("Fans"); horizontal-stretch: 1; }
+        Caps { width: 76px; caps: I18n.t("Speed"); horizontal-alignment: right; }
+        Caps { width: 52px; caps: I18n.t("Duty"); horizontal-alignment: right; }
+        Caps { width: 104px; caps: I18n.t("Curve"); }
+    }
+    Rule { }
+    if FansPage.fans.length == 0: VerticalLayout {
+        padding: 12px;
+        Hint { text: I18n.t("No fans to control."); }
+    }
+    VerticalLayout {
+        accessible-role: list;
+        accessible-label: I18n.t("Fans");
+        for f[i] in FansPage.fans: FanLine { f: f; index: i; }
+    }
+    if FansPage.no-signal != "": VerticalLayout {
+        padding: 12px;
+        padding-bottom: 0;
+        Hint { text: FansPage.no-signal; }
+    }
+    if FansPage.has-fan: FanDetail { }
 }
 
 component CurvePick inherits Rectangle {
@@ -546,9 +746,13 @@ component CurvePick inherits Rectangle {
     in property <int> index;
     in property <bool> selected;
     property <int> serial: FansPage.focus-serial;
-    changed serial => { if FansPage.focus-target == "pick:" + root.index { fs.focus(); } }
-    height: 32px;
+    property <bool> kb;
+    changed serial => { if FansPage.focus-target == "pick:" + root.index && !fs.has-focus { fs.focus(); root.kb = true; } }
+    height: 28px;
+    min-width: row.preferred-width;
     background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    border-width: 1px;
+    border-color: Theme.line;
     accessible-role: radio-button;
     accessible-label: item.name;
     accessible-description: item.tag;
@@ -556,37 +760,35 @@ component CurvePick inherits Rectangle {
     accessible-checked: selected;
     accessible-action-default => { FansPage.pick-curve(index); }
     forward-focus: fs;
-    Rectangle {
-        x: 0;
-        width: 3px;
-        background: root.selected ? Theme.accent : transparent;
-    }
-    HorizontalLayout {
+    row := HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
-        spacing: 8px;
+        spacing: 6px;
         Text {
             text: root.item.name;
             color: root.selected ? Theme.text : Theme.muted;
+            font-size: 12px;
             font-weight: root.selected ? 600 : 400;
             vertical-alignment: center;
-            overflow: elide;
-            horizontal-stretch: 1;
         }
-        if root.item.tag != "": Label { text: root.item.tag; vertical-alignment: center; }
+        if root.item.tag != "": Text {
+            text: root.item.tag;
+            color: Theme.muted;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
     }
-    if fs.has-focus: Rectangle {
-        border-width: 1px;
-        border-color: Theme.accent;
-    }
+    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
     fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
         key-pressed(e) => {
             if e.text == " " || e.text == "\n" { FansPage.pick-curve(root.index); return accept; }
-            if e.text == Key.DownArrow && root.index < FansPage.curves.length - 1 {
+            if (e.text == Key.RightArrow || e.text == Key.DownArrow) && root.index < FansPage.curves.length - 1 {
                 FansPage.pick-curve(root.index + 1);
                 return accept;
             }
-            if e.text == Key.UpArrow && root.index > 0 {
+            if (e.text == Key.LeftArrow || e.text == Key.UpArrow) && root.index > 0 {
                 FansPage.pick-curve(root.index - 1);
                 return accept;
             }
@@ -602,70 +804,112 @@ component CurvePick inherits Rectangle {
     }
 }
 
-component PickColumn inherits VerticalLayout {
-    in property <length> most: 194px;
+component Chip inherits Rectangle {
+    in property <string> text;
+    height: 22px;
+    min-width: t.preferred-width + 16px;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    t := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: Theme.text;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Top inherits VerticalLayout {
+    padding: 12px;
+    padding-left: 16px;
+    padding-right: 16px;
     spacing: 8px;
-    alignment: start;
-    if FansPage.curves.length > 0: Rectangle {
-        height: clamp(FansPage.curves.length * 32px + 2px, 194px, root.most);
-        border-width: 1px;
-        border-color: Theme.line;
-        accessible-role: radio-group;
-        accessible-label: I18n.t("Curves");
-        Scroll {
-            x: 1px;
-            y: 1px;
-            width: parent.width - 2px;
-            height: parent.height - 2px;
-            content-height: picks.preferred-height;
-            picks := VerticalLayout {
-                alignment: start;
-                for item[i] in FansPage.curves: CurvePick {
-                    item: item;
-                    index: i;
-                    selected: i == FansPage.chosen;
-                }
+    HorizontalLayout {
+        spacing: 8px;
+        min-height: 28px;
+        if FansPage.curves.length > 0 && FansPage.curve-tabs: HorizontalLayout {
+            spacing: -1px;
+            accessible-role: radio-group;
+            accessible-label: I18n.t("Curves");
+            for item[i] in FansPage.curves: CurvePick {
+                item: item;
+                index: i;
+                selected: i == FansPage.chosen;
+            }
+        }
+        if FansPage.curves.length > 0 && !FansPage.curve-tabs: VerticalLayout {
+            alignment: center;
+            KeySelect {
+                width: 220px;
+                key: "pick:" + FansPage.chosen;
+                options: FansPage.curve-names;
+                index: FansPage.chosen;
+                label: I18n.t("Curves");
+                selected(i) => { FansPage.pick-curve(i); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Act { text: I18n.t("Add"); small: true; key: "add-curve"; clicked => { FansPage.add-curve(); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if FansPage.has-curve: HorizontalLayout {
+            spacing: 6px;
+            Label { text: I18n.t("Used by"); }
+            if FansPage.used-by.length == 0: Label { text: I18n.t("No fan"); }
+            for u in FansPage.used-by: VerticalLayout {
+                alignment: center;
+                Chip { text: u; }
             }
         }
     }
-    if FansPage.curves.length == 0: Hint { text: I18n.t("No curves yet. A curve sets a fan's duty from a temperature."); }
-    if !FansPage.asking: HorizontalLayout {
+    if FansPage.has-curve: HorizontalLayout {
         spacing: 8px;
-        alignment: start;
-        Act { text: I18n.t("Add"); key: "add-curve"; clicked => { FansPage.add-curve(); } }
-        Act { text: I18n.t("Duplicate"); key: "copy-curve"; enabled: FansPage.has-curve; clicked => { FansPage.copy-curve(); } }
-        Act { text: I18n.t("Delete"); key: "delete-curve"; enabled: FansPage.has-curve; clicked => { FansPage.ask-delete(); } }
+        Label { width: 112px; text: I18n.t("Name"); }
+        Entry {
+            horizontal-stretch: 1;
+            key: "name";
+            value: FansPage.name;
+            label: I18n.t("Name");
+            mono: false;
+            invalid: FansPage.name-problem != "";
+        }
+        if !FansPage.asking: Act { text: I18n.t("Duplicate"); small: true; key: "copy-curve"; clicked => { FansPage.copy-curve(); } }
+        if !FansPage.asking: Act { text: I18n.t("Delete"); small: true; key: "delete-curve"; clicked => { FansPage.ask-delete(); } }
     }
-    if FansPage.asking: Rectangle {
-        border-width: 1px;
-        border-color: Theme.stroke;
-        accessible-role: groupbox;
-        accessible-label: I18n.t("Confirm deleting the curve");
-        FocusScope {
-            focus-on-click: false;
-            focus-on-tab-navigation: false;
-            key-pressed(e) => {
-                if e.text == Key.Escape { FansPage.cancel-delete(); return accept; }
-                reject
+    if FansPage.asking: FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(e) => {
+            if e.text == Key.Escape { FansPage.cancel-delete(); return accept; }
+            reject
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            accessible-role: groupbox;
+            accessible-label: I18n.t("Confirm deleting the curve");
+            Rectangle { width: 112px; }
+            Text {
+                text: FansPage.ask-text;
+                color: Theme.text;
+                font-size: 12px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
             }
             VerticalLayout {
-                padding: 12px;
-                spacing: 4px;
-                Text {
-                    text: FansPage.ask-text;
-                    color: Theme.text;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    padding-top: 4px;
-                    Act { text: I18n.t("Delete curve"); key: "ask-yes"; clicked => { FansPage.confirm-delete(); } }
-                    Act { text: I18n.t("Cancel"); key: "ask-no"; clicked => { FansPage.cancel-delete(); } }
-                }
+                alignment: center;
+                Act { text: I18n.t("Yes"); label: I18n.t("Delete curve"); small: true; key: "ask-yes"; clicked => { FansPage.confirm-delete(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                Act { text: I18n.t("No"); small: true; key: "ask-no"; clicked => { FansPage.cancel-delete(); } }
             }
         }
     }
+    if FansPage.name-problem != "": Problem { text: FansPage.name-problem; }
 }
 
 component Handle inherits Rectangle {
@@ -688,21 +932,21 @@ component Handle inherits Rectangle {
     accessible-action-decrement => { FansPage.point-key(root.index, Key.DownArrow, false); }
     forward-focus: fs;
     if fs.has-focus: Rectangle {
-        x: 3px;
-        y: 3px;
-        width: 18px;
-        height: 18px;
+        x: 2px;
+        y: 2px;
+        width: 20px;
+        height: 20px;
         border-width: 2px;
-        border-color: Theme.accent;
+        border-color: Theme.text;
     }
     Rectangle {
-        x: 7px;
-        y: 7px;
-        width: 10px;
-        height: 10px;
-        border-width: 2px;
-        border-color: fs.has-focus ? Theme.accent : Theme.text;
-        background: fs.has-focus ? Theme.accent : root.p.on ? Theme.text : Theme.field;
+        x: 8px;
+        y: 8px;
+        width: 8px;
+        height: 8px;
+        border-width: 1px;
+        border-color: Theme.bg;
+        background: root.p.on || fs.has-focus ? Theme.accent : Theme.text;
     }
     fs := FocusScope {
         focus-on-click: false;
@@ -849,19 +1093,6 @@ component Graph inherits Rectangle {
 component Shape inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
-    VerticalLayout {
-        spacing: 8px;
-        Label { text: I18n.t("Name"); }
-        Entry {
-            key: "name";
-            value: FansPage.name;
-            label: I18n.t("Name");
-            mono: false;
-            invalid: FansPage.name-problem != "";
-        }
-    }
-    if FansPage.name-problem != "": Problem { text: FansPage.name-problem; }
-    Sub { text: I18n.t("Points"); }
     Graph { }
     Text {
         text: FansPage.now-text;
@@ -870,28 +1101,35 @@ component Shape inherits VerticalLayout {
         wrap: word-wrap;
     }
     Hint { text: I18n.t("Drag a point to move it, or click the line to add one. With a point focused, the arrow keys move it and Delete removes it."); }
+}
+
+component Points inherits VerticalLayout {
+    spacing: 4px;
+    alignment: start;
+    Caps { caps: I18n.t("Points"); height: 20px; }
     VerticalLayout {
         spacing: 4px;
         accessible-role: table;
         accessible-label: I18n.t("Points");
         HorizontalLayout {
-            spacing: 12px;
+            spacing: 6px;
             alignment: start;
-            Rectangle { width: 20px; }
-            Label { width: 64px + 4px + 20px; text: I18n.t("Temperature"); }
-            Label { width: 64px + 4px + 20px; text: I18n.t("Duty"); }
+            Rectangle { width: 16px; }
+            Label { width: 64px + 4px + 22px; text: I18n.t("Temperature"); overflow: elide; }
+            Label { width: 56px + 4px + 14px; text: I18n.t("Duty"); overflow: elide; }
         }
         for p[i] in FansPage.points: HorizontalLayout {
-            spacing: 12px;
+            spacing: 6px;
             alignment: start;
-            height: 32px;
+            height: 28px;
             Text {
-                width: 20px;
+                width: 16px;
                 text: i + 1;
                 color: p.on ? Theme.accent : Theme.muted;
                 font-family: Theme.mono;
                 font-size: 12px;
                 font-weight: p.on ? 600 : 400;
+                horizontal-alignment: right;
                 vertical-alignment: center;
                 accessible-role: none;
             }
@@ -903,22 +1141,23 @@ component Shape inherits VerticalLayout {
                     value: p.temp;
                     label: p.temp-label;
                 }
-                Label { width: 20px; text: "°C"; vertical-alignment: center; }
+                Unit { width: 22px; text: "°C"; }
             }
             HorizontalLayout {
                 spacing: 4px;
                 Entry {
-                    width: 64px;
+                    width: 56px;
                     key: "duty:" + i;
                     value: p.duty;
                     label: p.duty-label;
                 }
-                Label { width: 20px; text: "%"; vertical-alignment: center; }
+                Unit { width: 14px; text: "%"; }
             }
             VerticalLayout {
                 alignment: center;
                 Act {
-                    text: I18n.t("Remove");
+                    width: 26px;
+                    text: "×";
                     label: p.remove-label;
                     small: true;
                     key: "remove:" + i;
@@ -934,6 +1173,7 @@ component Shape inherits VerticalLayout {
         padding-top: 4px;
         Act {
             text: I18n.t("Add point");
+            small: true;
             key: "add-point";
             enabled: FansPage.can-add-point;
             clicked => { FansPage.add-point(); }
@@ -945,8 +1185,9 @@ component Check inherits Rectangle {
     in property <FanChoice> item;
     in property <int> index;
     property <int> serial: FansPage.focus-serial;
+    property <bool> kb;
     changed serial => { if FansPage.focus-target == "sensor:" + root.index { fs.focus(); } }
-    min-height: 32px;
+    min-height: 28px;
     background: ta.has-hover ? Theme.hover : transparent;
     accessible-role: checkbox;
     accessible-checkable: true;
@@ -962,9 +1203,9 @@ component Check inherits Rectangle {
             Rectangle {
                 width: 16px;
                 height: 16px;
-                background: root.item.checked ? Theme.accent : Theme.field;
+                background: root.item.checked ? Theme.text : Theme.field;
                 border-width: 1px;
-                border-color: fs.has-focus || root.item.checked ? Theme.accent : Theme.stroke;
+                border-color: root.item.checked ? Theme.text : Theme.stroke;
                 if root.item.checked: Path {
                     x: 3px;
                     y: 4px;
@@ -973,7 +1214,7 @@ component Check inherits Rectangle {
                     viewbox-width: 10;
                     viewbox-height: 8;
                     commands: "M 1 4 L 4 7 L 9 1";
-                    stroke: Theme.on-accent;
+                    stroke: Theme.bg;
                     stroke-width: 2px;
                 }
             }
@@ -981,7 +1222,8 @@ component Check inherits Rectangle {
         Text {
             text: root.item.name;
             color: Theme.text;
-            wrap: word-wrap;
+            font-size: 12px;
+            overflow: elide;
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
@@ -989,15 +1231,14 @@ component Check inherits Rectangle {
             text: root.item.value;
             color: root.item.none ? Theme.muted : Theme.text;
             font-family: root.item.none ? "" : Theme.mono;
+            font-size: 12px;
+            horizontal-alignment: right;
             vertical-alignment: center;
         }
     }
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.line;
-    }
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
     fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
         key-pressed(e) => {
             if e.text == " " { FansPage.toggle-sensor(root.item.id); return accept; }
             reject
@@ -1013,9 +1254,9 @@ component Check inherits Rectangle {
 }
 
 component Inputs inherits VerticalLayout {
-    spacing: 8px;
+    spacing: 6px;
     alignment: start;
-    Sub { text: I18n.t("Sensors"); }
+    Caps { caps: I18n.t("Sensors"); height: 20px; }
     if FansPage.choice-rows.length == 0: Hint { text: I18n.t("The service reports no sensors to choose from."); }
     if FansPage.choice-rows.length > 0: VerticalLayout {
         accessible-role: groupbox;
@@ -1033,165 +1274,56 @@ component Inputs inherits VerticalLayout {
     }
     Hint { text: I18n.t("The hottest of the chosen sensors drives the curve. If one of them stops reading, the fans on this curve run at full speed."); }
     if FansPage.sensors-problem != "": Problem { text: FansPage.sensors-problem; }
-    HorizontalLayout {
-        spacing: 12px;
-        Text {
-            text: I18n.t("Hysteresis (°C)");
-            color: Theme.text;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            wrap: word-wrap;
-        }
+    Row {
+        label: I18n.t("Hysteresis (°C)");
         Entry {
-            width: 72px;
+            width: 64px;
             key: "hyst";
             value: FansPage.hyst;
             label: I18n.t("Hysteresis (°C)");
             invalid: FansPage.hyst-problem != "";
         }
+        Unit { text: "°C"; horizontal-stretch: 1; }
     }
     Hint { text: I18n.t("How far the temperature must fall before the duty drops."); }
     if FansPage.hyst-problem != "": Problem { text: FansPage.hyst-problem; }
 }
 
-component Editor inherits VerticalLayout {
-    if FansPage.editor-wide: HorizontalLayout {
-        spacing: 16px;
-        alignment: start;
-        Shape { width: FansPage.shape-w; }
-        Inputs { horizontal-stretch: 1; }
+component Body inherits VerticalLayout {
+    padding: 16px;
+    padding-top: 4px;
+    alignment: start;
+    if !FansPage.has-curve: VerticalLayout {
+        spacing: 8px;
+        Hint { text: I18n.t("No curves yet. A curve sets a fan's duty from a temperature."); }
     }
-    if !FansPage.editor-wide: VerticalLayout {
+    if FansPage.has-curve && FansPage.editor-wide: HorizontalLayout {
+        spacing: 16px;
+        Shape { horizontal-stretch: 1; }
+        VerticalLayout {
+            width: 262px;
+            spacing: 16px;
+            alignment: start;
+            Points { }
+            Inputs { }
+        }
+    }
+    if FansPage.has-curve && !FansPage.editor-wide: VerticalLayout {
         spacing: 16px;
         Shape { }
+        Points { }
         Inputs { }
     }
 }
 
-component CurvesBox inherits Frame {
-    title: I18n.t("Curves");
-    if FansPage.curve-wide: HorizontalLayout {
-        spacing: 16px;
-        PickColumn { width: 260px; most: 386px; }
-        if FansPage.has-curve: Editor { horizontal-stretch: 1; }
-        if !FansPage.has-curve: Rectangle { horizontal-stretch: 1; }
-    }
-    if !FansPage.curve-wide: VerticalLayout {
-        spacing: 16px;
-        PickColumn { }
-        if FansPage.has-curve: Editor { }
-    }
-}
-
-component Head inherits VerticalLayout {
-    spacing: 4px;
-    HorizontalLayout {
-        spacing: 12px;
-        alignment: start;
-        min-height: 24px;
-        HorizontalLayout {
-            spacing: 0;
-            accessible-role: AccessibleRole.text;
-            accessible-label: I18n.t("Fan service") + " " + FansPage.word + " " + FansPage.version;
-            Text {
-                text: I18n.t("Fan service");
-                color: Theme.muted;
-                vertical-alignment: center;
-            }
-            Rectangle { width: 12px; }
-            VerticalLayout {
-                alignment: center;
-                Mark { state: FansPage.service; }
-            }
-            Rectangle { width: 6px; }
-            Text {
-                text: FansPage.word;
-                color: Theme.text;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-            if FansPage.version != "": Text {
-                text: "   " + FansPage.version;
-                color: Theme.muted;
-                font-family: Theme.mono;
-                font-size: 12px;
-                vertical-alignment: center;
-            }
-        }
-        if FansPage.show-start: Act {
-            text: I18n.t("Start for this session");
-            primary: true;
-            small: true;
-            key: "start";
-            enabled: !FansPage.busy;
-            clicked => { FansPage.service-action("start"); }
-        }
-        if FansPage.show-stop: Act {
-            text: I18n.t("Stop");
-            small: true;
-            key: "stop";
-            enabled: !FansPage.busy;
-            clicked => { FansPage.service-action("stop"); }
-        }
-    }
-    if FansPage.detail != "": Hint { text: FansPage.detail; }
-}
-
-component Notice inherits Rectangle {
-    border-width: 1px;
-    border-color: Theme.line;
-    Rectangle {
-        x: 0;
-        width: 3px;
-        background: Theme.stroke;
-    }
-    HorizontalLayout {
-        padding: 8px;
-        padding-left: 12px;
-        padding-right: 12px;
-        Text {
-            text: I18n.t("FoxDen cannot drive this PC's fan headers yet, because the hardware helper is not built.") + " " + I18n.t("Temperatures are real where the service can read them.");
-            color: Theme.text;
-            font-size: 12px;
-            wrap: word-wrap;
-        }
-    }
-}
-
 component Bar inherits Rectangle {
+    height: 48px;
     background: Theme.panel;
-    Rectangle {
-        y: 0;
-        height: 1px;
-        background: Theme.line;
-    }
+    Rule { y: 0; background: FansPage.dirty ? Theme.accent : Theme.line; }
     HorizontalLayout {
-        padding: 8px;
         padding-left: 16px;
         padding-right: 16px;
-        spacing: 16px;
-        HorizontalLayout {
-            spacing: 8px;
-            Act {
-                text: I18n.t("Apply");
-                primary: true;
-                key: "apply";
-                enabled: FansPage.can-apply;
-                clicked => { FansPage.apply(); }
-            }
-            Act {
-                text: I18n.t("Revert");
-                key: "revert";
-                enabled: FansPage.can-revert;
-                clicked => { FansPage.revert(); }
-            }
-            Act {
-                text: I18n.t("Undo edit");
-                key: "undo";
-                enabled: FansPage.can-undo;
-                clicked => { FansPage.undo(); }
-            }
-        }
+        spacing: 8px;
         HorizontalLayout {
             spacing: 8px;
             horizontal-stretch: 1;
@@ -1207,18 +1339,70 @@ component Bar inherits Rectangle {
             }
             Text {
                 text: FansPage.save-text;
-                color: FansPage.dirty ? Theme.text : Theme.muted;
+                color: FansPage.dirty ? Theme.accent : Theme.muted;
                 font-size: 12px;
                 font-weight: FansPage.dirty ? 600 : 400;
                 vertical-alignment: center;
-                wrap: word-wrap;
+                overflow: elide;
                 horizontal-stretch: 1;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Act {
+                text: I18n.t("Undo edit");
+                small: true;
+                key: "undo";
+                enabled: FansPage.can-undo;
+                clicked => { FansPage.undo(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Act {
+                text: I18n.t("Revert");
+                small: true;
+                key: "revert";
+                enabled: FansPage.can-revert;
+                clicked => { FansPage.revert(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Act {
+                text: I18n.t("Apply");
+                primary: true;
+                key: "apply";
+                enabled: FansPage.can-apply;
+                clicked => { FansPage.apply(); }
             }
         }
     }
 }
 
+component Upper inherits VerticalLayout {
+    callback hovered(int, length, length);
+    callback left(int);
+    vertical-stretch: 0;
+    padding: 16px;
+    padding-top: 8px;
+    padding-bottom: 12px;
+    spacing: 8px;
+    Head { }
+    if FansPage.service-problem != "": Problem { text: FansPage.service-problem; }
+    if FansPage.show-notice: Notice { }
+    if FansPage.show-offline: Hint { text: I18n.t("Start the service to see the sensors and fans and to edit curves."); }
+    if FansPage.running && FansPage.tiles.length == 0: Hint { text: I18n.t("The service reports no temperature sensors."); }
+    if FansPage.running && FansPage.tiles.length > 0: Strip {
+        hovered(i, x, y) => { root.hovered(i, x, y); }
+        left(i) => { root.left(i); }
+    }
+}
+
 export component FansPanel inherits Rectangle {
+    property <int> hover: -1;
+    property <length> hx;
+    property <length> hy;
     changed width => { FansPage.resized(self.width); }
     init => { FansPage.resized(self.width); }
     keys := FocusScope {
@@ -1237,61 +1421,97 @@ export component FansPanel inherits Rectangle {
             }
             reject
         }
-        VerticalLayout {
+        if FansPage.wide: VerticalLayout {
+            Upper {
+                hovered(i, x, y) => { root.hover = i; root.hx = x - root.absolute-position.x; root.hy = y - root.absolute-position.y; }
+                left(i) => { if root.hover == i { root.hover = -1; } }
+            }
+            if FansPage.open: Rectangle {
+                vertical-stretch: 1;
+                Rule { y: 0; }
+                HorizontalLayout {
+                    padding-top: 1px;
+                    Scroll {
+                        width: 440px;
+                        content-height: list.preferred-height;
+                        list := FanList { width: parent.width; }
+                    }
+                    Rectangle { width: 1px; background: Theme.line; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        Top { }
+                        Scroll {
+                            vertical-stretch: 1;
+                            content-height: body.preferred-height;
+                            body := Body { width: parent.width; }
+                        }
+                        if FansPage.show-bar: Bar { }
+                    }
+                }
+            }
+            if !FansPage.open: Rectangle { vertical-stretch: 1; }
+            if !FansPage.open && FansPage.show-bar: Bar { }
+        }
+        if !FansPage.wide: VerticalLayout {
             Scroll {
                 vertical-stretch: 1;
-                content-height: body.preferred-height;
-                body := VerticalLayout {
-                    padding: 16px;
-                    spacing: 8px;
+                content-height: page.preferred-height;
+                page := VerticalLayout {
+                    width: parent.width;
                     alignment: start;
-                    Head { }
-                    if FansPage.service-problem != "": Problem { text: FansPage.service-problem; }
-                    if FansPage.show-notice: Notice { }
-                    if FansPage.show-offline: Hint { text: I18n.t("Start the service to see the sensors and fans and to edit curves."); }
-                    if FansPage.open && FansPage.columns == 1: VerticalLayout {
-                        spacing: 16px;
-                        padding-top: 8px;
-                        if FansPage.running: SensorsBox { }
-                        FansBox { }
-                        CurvesBox { }
+                    Upper {
+                        hovered(i, x, y) => { root.hover = i; root.hx = x - root.absolute-position.x; root.hy = y - root.absolute-position.y; }
+                        left(i) => { if root.hover == i { root.hover = -1; } }
                     }
-                    if FansPage.open && FansPage.columns == 2: VerticalLayout {
-                        spacing: 16px;
-                        padding-top: 8px;
-                        if FansPage.running: SensorsBox { }
-                        HorizontalLayout {
-                            spacing: 16px;
-                            VerticalLayout {
-                                alignment: start;
-                                FansBox { width: FansPage.fans-w; }
-                            }
-                            VerticalLayout {
-                                alignment: start;
-                                CurvesBox { width: FansPage.curves-w; }
-                            }
-                        }
-                    }
-                    if FansPage.open && FansPage.columns == 3: VerticalLayout {
-                        spacing: 16px;
-                        padding-top: 8px;
-                        HorizontalLayout {
-                            spacing: 16px;
-                            alignment: start;
-                            if FansPage.running: VerticalLayout {
-                                alignment: start;
-                                SensorsBox { width: FansPage.sensors-w; }
-                            }
-                            VerticalLayout {
-                                alignment: start;
-                                FansBox { width: FansPage.fans-w; }
-                            }
-                        }
-                        CurvesBox { }
+                    if FansPage.open: VerticalLayout {
+                        Rule { }
+                        FanList { }
+                        Rule { }
+                        Top { }
+                        Body { }
                     }
                 }
             }
             if FansPage.show-bar: Bar { }
+        }
+    }
+    if root.hover >= 0 && root.hover < FansPage.tiles.length && !FansPage.tiles[root.hover].more: Rectangle {
+        x: min(root.hx, root.width - self.width - 8px);
+        y: root.hy + 52px;
+        width: 236px;
+        height: 78px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.stroke;
+        Text {
+            x: 8px;
+            y: 6px;
+            width: parent.width - 16px;
+            height: 16px;
+            text: FansPage.tiles[root.hover].name;
+            color: Theme.muted;
+            font-size: 11px;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+        Text {
+            x: 8px;
+            y: 6px;
+            width: parent.width - 16px;
+            height: 16px;
+            text: I18n.t("Last 5 minutes");
+            color: Theme.muted;
+            font-size: 11px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Image {
+            x: 8px;
+            y: 28px;
+            width: parent.width - 16px;
+            height: 42px;
+            image-fit: fill;
+            source: FansPage.tiles[root.hover].graph;
         }
     }
 }
