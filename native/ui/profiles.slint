@@ -1,8 +1,10 @@
-import { Theme, I18n, Cut, Heading, Hint, Button, Scroll } from "widgets.slint";
+import { Theme, I18n, Cut, Heading, Hint, Button, Scroll, Drop } from "widgets.slint";
 
 export global ProfilesPage {
     in property <[string]> profiles;
     in property <string> active-profile;
+    in property <int> active-index: -1;
+    in-out property <bool> manage-open;
     in-out property <string> new-name;
     in-out property <string> new-problem;
     // The name a second Save replaces.
@@ -318,7 +320,7 @@ export component ProfilesPanel inherits Rectangle {
             padding: 16px;
             spacing: 8px;
             Heading { text: I18n.t("New profile"); }
-            Label { text: I18n.t("Save current effect and brightness as"); }
+            Label { text: I18n.t("Save the effect, layers, device effects and brightness as"); }
             HorizontalLayout {
                 spacing: 8px;
                 name-field := NameInput {
@@ -359,4 +361,66 @@ export component ProfilesPanel inherits Rectangle {
     }
     if ProfilesPage.name-open: NameSheet { width: root.width; height: root.height; }
     if ProfilesPage.json-open: JsonSheet { width: root.width; height: root.height; }
+}
+
+export component ProfileMenu inherits HorizontalLayout {
+    spacing: 8px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    Text { text: I18n.t("Lighting profile"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    VerticalLayout {
+        alignment: center;
+        Drop {
+            width: 180px;
+            h: 28px;
+            steps: false;
+            label: I18n.t("Lighting profile");
+            count: ProfilesPage.profiles.length;
+            index: ProfilesPage.active-index;
+            value: ProfilesPage.active-index >= 0 ? ProfilesPage.profiles[ProfilesPage.active-index] : I18n.t("Unsaved");
+            dashed: ProfilesPage.active-index < 0;
+            text-of(i) => { ProfilesPage.profiles[i] }
+            pick(i) => { ProfilesPage.load(ProfilesPage.profiles[i]); }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button { height: 28px; text: I18n.t("Manage"); clicked => { ProfilesPage.manage-open = true; } }
+    }
+}
+
+export component ProfileSheet inherits Rectangle {
+    background: #00000099;
+    TouchArea { clicked => { ProfilesPage.manage-open = false; } }
+    FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape { ProfilesPage.manage-open = false; return accept; }
+            reject
+        }
+        Rectangle {
+            x: (root.width - self.width) / 2;
+            y: max(16px, (root.height - self.height) / 2);
+            width: min(480px, root.width - 32px);
+            height: min(root.height - 32px, 560px);
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.stroke;
+            TouchArea { }
+            VerticalLayout {
+                padding: 1px;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 8px;
+                    height: 44px;
+                    Heading { text: I18n.t("Lighting profiles"); vertical-alignment: center; horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        Button { height: 28px; text: I18n.t("Close"); init => { self.focus(); } clicked => { ProfilesPage.manage-open = false; } }
+                    }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                ProfilesPanel { }
+            }
+        }
+    }
 }

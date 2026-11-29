@@ -309,5 +309,11 @@ pub fn apply(w: &AppWindow, _app: &AppHandle, view: &mut View) {
             .unwrap_or_default(),
         |m| g.set_profiles(m),
     );
-    g.set_active_profile(s(&snap["active_profile"]));
+    let active = s(&snap["active_profile"]);
+    let at = snap["profiles"]
+        .as_array()
+        .and_then(|l| l.iter().position(|p| s(p) == active))
+        .map_or(-1, |i| i as i32);
+    g.set_active_index(at);
+    g.set_active_profile(active);
 }
