@@ -1,4 +1,4 @@
-import { Theme, I18n, Button, Slider, CanvasLabel } from "widgets.slint";
+import { Theme, I18n, Button, Slider, CanvasLabel, Drop } from "widgets.slint";
 import { DevicesPage, Mark, Tag, Small, Check, Exact, Problem, InfoSheet } from "devices.slint";
 import { EffectsPage } from "effects.slint";
 import { SettingsPage } from "settings.slint";
@@ -68,7 +68,6 @@ export component Stage inherits Rectangle {
     out property <length> canvas-width: stage-canvas.width;
     out property <length> canvas-height: stage-canvas.height;
     in property <bool> wide;
-    property <bool> grid-open;
     property <bool> alt;
     property <string> note-now: StagePage.note;
     changed note-now => {
@@ -153,24 +152,29 @@ export component Stage inherits Rectangle {
                 spacing: 12px;
                 Check {
                     y: 6px;
+                    horizontal-stretch: 0;
                     text: I18n.t("Snap to grid");
                     on: StagePage.snap;
                     accessible-description: I18n.t("Hold Alt while dragging to ignore the grid");
                     toggled(v) => { StagePage.set-snap(v); }
                 }
-                grid-pick := Small {
-                    y: 6px;
-                    min-width: 64px;
-                    text: ["2.5%", "5%", "10%"][StagePage.grid] + "  ▾";
-                    accessible-role: combobox;
-                    accessible-label: I18n.t("Grid size");
-                    accessible-value: ["2.5%", "5%", "10%"][StagePage.grid];
-                    accessible-expandable: true;
-                    accessible-expanded: root.grid-open;
-                    clicked => { root.grid-open = !root.grid-open; }
+                VerticalLayout {
+                    alignment: center;
+                    Drop {
+                        width: 80px;
+                        h: 24px;
+                        font: 12px;
+                        steps: false;
+                        label: I18n.t("Grid size");
+                        count: 3;
+                        index: StagePage.grid;
+                        value: ["2.5%", "5%", "10%"][StagePage.grid];
+                        text-of(i) => { ["2.5%", "5%", "10%"][i] }
+                        pick(i) => { StagePage.set-grid(i); }
+                    }
                 }
-                Check { y: 6px; text: I18n.t("Labels"); on: StagePage.show-labels; toggled(v) => { StagePage.set-labels(v); } }
-                Check { y: 6px; text: I18n.t("Shapes"); on: StagePage.shapes; toggled(v) => { StagePage.set-shapes(v); } }
+                Check { y: 6px; horizontal-stretch: 0; text: I18n.t("Labels"); on: StagePage.show-labels; toggled(v) => { StagePage.set-labels(v); } }
+                Check { y: 6px; horizontal-stretch: 0; text: I18n.t("Shapes"); on: StagePage.shapes; toggled(v) => { StagePage.set-shapes(v); } }
                 Text {
                     horizontal-stretch: 1;
                     min-width: 0;
@@ -256,7 +260,6 @@ export component Stage inherits Rectangle {
                 pointer-event(e) => {
                     root.alt = e.modifiers.alt;
                     if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
-                        root.grid-open = false;
                         keys.focus();
                         StagePage.canvas-down(self.mouse-x, self.mouse-y);
                     }
@@ -336,43 +339,6 @@ export component Stage inherits Rectangle {
             y: 4px;
             width: parent.width - 16px;
             text: StagePage.problem;
-        }
-    }
-
-    if root.grid-open: Rectangle {
-        x: grid-pick.absolute-position.x - root.absolute-position.x;
-        y: 44px + 30px;
-        width: max(grid-pick.width, 80px);
-        height: 3 * 28px + 2px;
-        background: Theme.raised;
-        border-width: 1px;
-        border-color: Theme.stroke;
-        VerticalLayout {
-            padding: 1px;
-            for option[i] in ["2.5%", "5%", "10%"]: Rectangle {
-                height: 28px;
-                background: item.has-hover ? Theme.hover : transparent;
-                accessible-role: list-item;
-                accessible-label: option;
-                accessible-item-selectable: true;
-                accessible-item-selected: i == StagePage.grid;
-                Rectangle { x: 0; width: 3px; background: i == StagePage.grid ? Theme.accent : transparent; }
-                Text {
-                    x: 9px;
-                    height: parent.height;
-                    text: option;
-                    color: i == StagePage.grid ? Theme.text : Theme.muted;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                }
-                item := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
-                        root.grid-open = false;
-                        StagePage.set-grid(i);
-                    }
-                }
-            }
         }
     }
 
