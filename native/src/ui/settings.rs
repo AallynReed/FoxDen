@@ -1121,11 +1121,12 @@ pub fn prompt_update(app: &AppHandle) {
 /// Changelog entries as rows: a version line, then each section's heading and items.
 fn log_rows(app: &AppHandle, entries: &[Value]) -> Vec<ChangeRow> {
     let row = |kind: &str, text: String| ChangeRow { kind: kind.into(), text: text.into() };
+    let lang = crate::i18n::current();
     let mut rows = Vec::new();
     for e in entries {
         rows.push(row("version", format!("{}  ·  {}", s(&e["version"]), s(&e["date"]))));
         for (key, label) in crate::changelog::SECTIONS {
-            let items = e[key].as_array().into_iter().flatten().filter_map(Value::as_str);
+            let items = crate::changelog::items(e, key, &lang).into_iter();
             let mut items = items.peekable();
             if items.peek().is_some() {
                 rows.push(row("heading", tr(app, label).to_uppercase()));

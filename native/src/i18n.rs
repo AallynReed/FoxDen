@@ -24,6 +24,10 @@ pub fn language(choice: &str) -> String {
     pick(&windows_language()).unwrap_or("en").to_string()
 }
 
+pub fn current() -> String {
+    language(&lock(&CHOICE).clone())
+}
+
 /// Any Portuguese gets Portugal's; Chinese splits by script.
 fn pick(tag: &str) -> Option<&'static str> {
     let t = tag.to_lowercase();
