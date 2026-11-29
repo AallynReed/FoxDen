@@ -645,8 +645,8 @@ fn fill(
         if name == "kind" {
             continue;
         }
-        let Some(p) = info.iter().find(|p| p.name == name) else {
-            let names: Vec<&str> = info.iter().map(|p| p.name).collect();
+        let Some(p) = info.iter().find(|p| p.name == name.as_str()) else {
+            let names: Vec<&str> = info.iter().map(|p| p.name.as_ref()).collect();
             return Err(format!("{kind} has no parameter \"{name}\". It takes: {}.", names.join(", ")));
         };
         let control = serde_json::to_value(&p.control).unwrap_or_default();

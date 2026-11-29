@@ -1,6 +1,10 @@
 use crate::{AUDIO_BANDS, Color, Inputs};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::f32::consts::{PI, TAU};
+
+/// Text that is fixed for built-in effects and owned for custom ones.
+pub type Text = Cow<'static, str>;
 
 /// A pure function of canvas position, time and inputs, so it flows across devices.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -101,6 +105,39 @@ pub enum Effect {
         charging: bool,
         charging_color: Color,
     },
+    Snowfall(Particles),
+    Rain(Particles),
+    Embers(Particles),
+    Fireflies(Particles),
+    Meteors(Particles),
+    Bubbles(Particles),
+    /// An effect written in the effect language, by its saved name.
+    Custom {
+        name: String,
+        #[serde(default)]
+        params: serde_json::Map<String, serde_json::Value>,
+    },
+}
+
+/// How particles look and move. The effect kind says what they are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Particles {
+    pub colors: crate::Colors,
+    pub color: Color,
+    pub second: Color,
+    /// Behind the particles; see-through when used as a layer.
+    pub background: Color,
+    /// Share of the most particles at once, 0..=1.
+    pub density: f32,
+    pub min_speed: f32,
+    pub max_speed: f32,
+    pub size: f32,
+    /// Sideways push, negative to the left.
+    pub drift: f32,
+    pub wobble: f32,
+    /// Particles pile up on the lowest LEDs.
+    #[serde(default)]
+    pub settle: bool,
 }
 
 /// A colour shown at a point: °C for Temperature, percent for Battery.
@@ -140,7 +177,7 @@ pub enum Control {
     Color,
     Toggle,
     Choice {
-        options: Vec<&'static str>,
+        options: Vec<Text>,
     },
     /// A set of keyboard keys.
     Keys,
@@ -160,15 +197,15 @@ pub enum Control {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ParamInfo {
     /// Field name in the serialised effect.
-    pub name: &'static str,
-    pub label: &'static str,
+    pub name: Text,
+    pub label: Text,
     pub control: Control,
 }
 
 /// One catalogue entry. The UI builds its controls from these.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EffectInfo {
-    pub label: &'static str,
+    pub label: Text,
     pub default: Effect,
     pub params: Vec<ParamInfo>,
 }
@@ -191,24 +228,24 @@ pub(crate) fn range(
     step: f32,
 ) -> ParamInfo {
     ParamInfo {
-        name,
-        label,
+        name: name.into(),
+        label: label.into(),
         control: Control::Range { min, max, step },
     }
 }
 
 pub(crate) fn color(name: &'static str, label: &'static str) -> ParamInfo {
     ParamInfo {
-        name,
-        label,
+        name: name.into(),
+        label: label.into(),
         control: Control::Color,
     }
 }
 
 pub(crate) fn toggle(name: &'static str, label: &'static str) -> ParamInfo {
     ParamInfo {
-        name,
-        label,
+        name: name.into(),
+        label: label.into(),
         control: Control::Toggle,
     }
 }
@@ -282,17 +319,17 @@ impl Effect {
         let background = || color("background", "Background");
         vec![
             EffectInfo {
-                label: "None",
+                label: "None".into(),
                 default: Effect::None,
                 params: vec![],
             },
             EffectInfo {
-                label: "Rainbow wave",
+                label: "Rainbow wave".into(),
                 default: Effect::default(),
                 params: vec![speed(), scale(), angle()],
             },
             EffectInfo {
-                label: "Gradient",
+                label: "Gradient".into(),
                 default: Effect::Gradient {
                     from: ORANGE,
                     to: VIOLET,
@@ -302,12 +339,12 @@ impl Effect {
                 params: vec![color("from", "From"), color("to", "To"), speed(), scale()],
             },
             EffectInfo {
-                label: "Spectrum cycle",
+                label: "Spectrum cycle".into(),
                 default: Effect::Cycle { speed: 1.0 },
                 params: vec![speed()],
             },
             EffectInfo {
-                label: "Breathing",
+                label: "Breathing".into(),
                 default: Effect::Breathing {
                     color: ORANGE,
                     speed: 1.0,
@@ -315,12 +352,12 @@ impl Effect {
                 params: vec![main(), speed()],
             },
             EffectInfo {
-                label: "Static",
+                label: "Static".into(),
                 default: Effect::Static { color: ORANGE },
                 params: vec![main()],
             },
             EffectInfo {
-                label: "Wave",
+                label: "Wave".into(),
                 default: Effect::Wave {
                     color: CYAN,
                     background: NAVY,
@@ -331,7 +368,7 @@ impl Effect {
                 params: vec![main(), background(), speed(), width(), angle()],
             },
             EffectInfo {
-                label: "Comet",
+                label: "Comet".into(),
                 default: Effect::Comet {
                     color: ORANGE,
                     background: Color::BLACK,
@@ -348,7 +385,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Sparkle",
+                label: "Sparkle".into(),
                 default: Effect::Sparkle {
                     color: WHITE,
                     background: NAVY,
@@ -363,7 +400,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Plasma",
+                label: "Plasma".into(),
                 default: Effect::Plasma {
                     speed: 1.0,
                     scale: 1.0,
@@ -371,7 +408,7 @@ impl Effect {
                 params: vec![speed(), scale()],
             },
             EffectInfo {
-                label: "Fire",
+                label: "Fire".into(),
                 default: Effect::Fire {
                     speed: 1.0,
                     intensity: 1.0,
@@ -379,7 +416,7 @@ impl Effect {
                 params: vec![speed(), range("intensity", "Intensity", 0.2, 2.0, 0.05)],
             },
             EffectInfo {
-                label: "Ripple",
+                label: "Ripple".into(),
                 default: Effect::Ripple {
                     color: CYAN,
                     background: NAVY,
@@ -396,7 +433,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Radial rainbow",
+                label: "Radial rainbow".into(),
                 default: Effect::RadialRainbow {
                     speed: 1.0,
                     repeats: 1.0,
@@ -409,7 +446,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Colour shift",
+                label: "Colour shift".into(),
                 default: Effect::ColorShift {
                     first: ORANGE,
                     second: VIOLET,
@@ -426,7 +463,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Audio spectrum",
+                label: "Audio spectrum".into(),
                 default: Effect::AudioSpectrum {
                     color: ORANGE,
                     rainbow: true,
@@ -439,7 +476,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Audio pulse",
+                label: "Audio pulse".into(),
                 default: Effect::AudioPulse {
                     color: ORANGE,
                     sensitivity: 1.0,
@@ -452,7 +489,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Screen ambience",
+                label: "Screen ambience".into(),
                 default: Effect::ScreenAmbience {
                     saturation: 1.0,
                     brightness: 1.0,
@@ -463,7 +500,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Temperature",
+                label: "Temperature".into(),
                 default: Effect::Temperature {
                     sensor: "cpu/package".into(),
                     stops: [(40.0, CYAN), (60.0, GREEN), (75.0, ORANGE), (85.0, RED)]
@@ -472,13 +509,13 @@ impl Effect {
                 },
                 params: vec![
                     ParamInfo {
-                        name: "sensor",
-                        label: "Sensor",
+                        name: "sensor".into(),
+                        label: "Sensor".into(),
                         control: Control::Sensor,
                     },
                     ParamInfo {
-                        name: "stops",
-                        label: "Stages",
+                        name: "stops".into(),
+                        label: "Stages".into(),
                         control: Control::Stops {
                             unit: "°C",
                             max: 150.0,
@@ -487,7 +524,7 @@ impl Effect {
                 ],
             },
             EffectInfo {
-                label: "Battery",
+                label: "Battery".into(),
                 default: Effect::Battery {
                     device: String::new(),
                     stops: [(10.0, RED), (30.0, ORANGE), (60.0, YELLOW), (100.0, GREEN)]
@@ -498,13 +535,13 @@ impl Effect {
                 },
                 params: vec![
                     ParamInfo {
-                        name: "device",
-                        label: "Device",
+                        name: "device".into(),
+                        label: "Device".into(),
                         control: Control::Battery,
                     },
                     ParamInfo {
-                        name: "stops",
-                        label: "Stages",
+                        name: "stops".into(),
+                        label: "Stages".into(),
                         control: Control::Stops {
                             unit: "%",
                             max: 100.0,
@@ -530,9 +567,58 @@ impl Effect {
         matches!(self, Effect::ScreenAmbience { .. })
     }
 
+    /// The particles of a particle effect.
+    pub fn particles(&self) -> Option<(crate::particles::Style, &Particles)> {
+        use crate::particles::Style;
+        Some(match self {
+            Effect::Snowfall(p) => (Style::Snow, p),
+            Effect::Rain(p) => (Style::Rain, p),
+            Effect::Embers(p) => (Style::Embers, p),
+            Effect::Fireflies(p) => (Style::Fireflies, p),
+            Effect::Meteors(p) => (Style::Meteors, p),
+            Effect::Bubbles(p) => (Style::Bubbles, p),
+            _ => return None,
+        })
+    }
+
+    /// Draws the LEDs of `pass` into `out`, one colour and coverage each. Effects that keep
+    /// nothing between frames are drawn fully; particles leave the background out on a layer.
+    pub fn draw(
+        &self,
+        scratch: &mut crate::Scratch,
+        pass: &crate::Pass,
+        layer: bool,
+        out: &mut Vec<(Color, f32)>,
+    ) {
+        out.clear();
+        if let Some((style, p)) = self.particles() {
+            crate::particles::draw(style, p, scratch, pass, out);
+            if !layer {
+                for o in out.iter_mut() {
+                    *o = (p.background.lerp(o.0, o.1), 1.0);
+                }
+            }
+            return;
+        }
+        out.extend(pass.covered.iter().map(|&i| {
+            let (x, y) = pass.leds.pos[i];
+            (self.sample(x, y, pass.t, pass.inputs), 1.0)
+        }));
+    }
+
     /// `x`, `y` in 0..=1 on the canvas (`y` = 1 is the bottom), `t` in seconds.
     pub fn sample(&self, x: f32, y: f32, t: f32, inputs: &Inputs) -> Color {
+        if let Some((_, p)) = self.particles() {
+            return p.background;
+        }
         match *self {
+            Effect::Snowfall(_)
+            | Effect::Rain(_)
+            | Effect::Embers(_)
+            | Effect::Fireflies(_)
+            | Effect::Meteors(_)
+            | Effect::Bubbles(_)
+            | Effect::Custom { .. } => Color::BLACK,
             Effect::Temperature {
                 ref sensor,
                 ref stops,
@@ -778,7 +864,7 @@ mod tests {
             let json = serde_json::to_value(&info.default).unwrap();
             for p in &info.params {
                 assert!(
-                    json.get(p.name).is_some(),
+                    json.get(p.name.as_ref()).is_some(),
                     "{} has no field {}",
                     info.label,
                     p.name
@@ -794,7 +880,7 @@ mod tests {
             let fields = json.as_object().unwrap();
             assert_eq!(fields.len() - 1, info.params.len(), "{}", info.label);
             for p in &info.params {
-                let value = &fields[p.name];
+                let value = &fields[p.name.as_ref()];
                 match p.control {
                     Control::Range { min, max, step } => {
                         let v = value.as_f64().unwrap() as f32;
@@ -953,7 +1039,7 @@ mod tests {
                     min as f64, max as f64, 0.0, -1.0, 1.0e-9, -1.0e6, 1.0e6, 1.0e39,
                 ] {
                     let mut json = json.clone();
-                    json[p.name] = v.into();
+                    json[p.name.as_ref()] = v.into();
                     let e: Effect = serde_json::from_value(json).unwrap();
                     for (x, y, t) in [
                         (0.0, 0.0, 0.0),

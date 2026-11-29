@@ -1,7 +1,7 @@
-use crate::effect::{along, band, color, hash, range, smooth, toggle};
+use crate::effect::{Text, along, band, color, hash, range, smooth, toggle};
 use crate::{
-    Batteries, Color, Control, Device, DeviceKind, Effect, Inputs, KeyTable, ParamInfo, Press,
-    battery_low, key_at,
+    Batteries, Color, Control, Device, DeviceKind, Effect, Inputs, KeyTable, ParamInfo, Pass, Press,
+    Scratch, battery_low, key_at,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -136,7 +136,7 @@ pub enum Post {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct PostInfo {
-    pub label: &'static str,
+    pub label: Text,
     pub default: Post,
     pub params: Vec<ParamInfo>,
 }
@@ -207,7 +207,62 @@ pub struct Layer {
     /// For `When::BatteryLow`: percent at or under which it counts as low.
     #[serde(default = "low_default")]
     pub low: f32,
+    /// Where on the canvas the layer shows.
+    #[serde(default)]
+    pub mask: Mask,
+    #[serde(default)]
+    pub mask_invert: bool,
+    /// Something live driving the opacity or a parameter.
+    #[serde(default)]
+    pub modulation: Option<Modulation>,
     pub effect: LayerEffect,
+}
+
+/// The part of the canvas a layer is limited to.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Mask {
+    #[default]
+    None,
+    /// `[x, y, w, h]` on the canvas, softened over `feather`.
+    Region { rect: [f32; 4], feather: f32 },
+    /// From hidden at `from` to shown at `to`, measured along `angle` degrees.
+    Gradient { angle: f32, from: f32, to: f32 },
+    /// Windows virtual-key codes.
+    Keys { keys: Vec<u32> },
+    Devices { devices: Vec<String> },
+    /// Some LEDs of one device, such as a zone.
+    Leds { device: String, leds: Vec<u32> },
+}
+
+/// A live value that moves a layer's opacity or one of its parameters between `min` and `max`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Modulation {
+    pub source: Source,
+    /// "opacity" or the name of a number parameter of the layer's effect.
+    pub target: String,
+    pub min: f32,
+    pub max: f32,
+    /// Seconds to ease toward a new value.
+    #[serde(default)]
+    pub smooth: f32,
+}
+
+/// Where a modulation reads its 0..=1 value.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Source {
+    /// Overall loudness.
+    Audio,
+    /// One of the audio bands, 0 lowest.
+    Band { band: usize },
+    Beat,
+    /// A temperature mapped from `low` to `high` °C.
+    Sensor { sensor: String, low: f32, high: f32 },
+    /// The average brightness of another layer last frame.
+    Layer { index: usize },
+    /// A battery's percent, or the lowest one when empty.
+    Battery { device: String },
 }
 
 fn low_default() -> f32 {
@@ -226,6 +281,9 @@ impl Layer {
             apps: Vec::new(),
             battery: String::new(),
             low: low_default(),
+            mask: Mask::None,
+            mask_invert: false,
+            modulation: None,
             effect,
         }
     }
@@ -301,9 +359,11 @@ const VIOLET: Color = Color(150, 60, 255);
 
 fn choice(name: &'static str, label: &'static str, options: Vec<&'static str>) -> ParamInfo {
     ParamInfo {
-        name,
-        label,
-        control: Control::Choice { options },
+        name: name.into(),
+        label: label.into(),
+        control: Control::Choice {
+            options: options.into_iter().map(Text::from).collect(),
+        },
     }
 }
 
@@ -392,6 +452,32 @@ pub fn mix(base: Color, over: Color, k: f32, blend: Blend) -> Color {
 }
 
 impl Post {
+    /// True for layers that change what is under them rather than draw over it.
+    pub fn is_filter(&self) -> bool {
+        false
+    }
+
+    /// The new colour of each LED of `pass`, worked out from `below`, which holds every LED.
+    pub fn filter(
+        &self,
+        _scratch: &mut Scratch,
+        pass: &Pass,
+        below: &[Color],
+        out: &mut Vec<Color>,
+    ) {
+        out.clear();
+        out.extend(pass.covered.iter().map(|&i| below[i]));
+    }
+
+    /// The colour and coverage of each LED of `pass`.
+    pub fn draw(&self, _scratch: &mut Scratch, pass: &Pass, out: &mut Vec<(Color, f32)>) {
+        out.clear();
+        out.extend(pass.covered.iter().map(|&i| {
+            let (x, y) = pass.leds.pos[i];
+            self.render(x, y, pass.t, pass.inputs)
+        }));
+    }
+
     pub fn catalog() -> Vec<PostInfo> {
         let colors = || {
             choice(
@@ -419,7 +505,7 @@ impl Post {
         };
         vec![
             PostInfo {
-                label: "Key ghosting",
+                label: "Key ghosting".into(),
                 default: Post::PressGhost {
                     colors: Colors::Single,
                     color: WHITE,
@@ -440,7 +526,7 @@ impl Post {
                 ],
             },
             PostInfo {
-                label: "Key ripple",
+                label: "Key ripple".into(),
                 default: Post::PressRipple {
                     colors: Colors::Single,
                     color: ORANGE,
@@ -463,7 +549,7 @@ impl Post {
                 ],
             },
             PostInfo {
-                label: "Key splash",
+                label: "Key splash".into(),
                 default: Post::PressSplash {
                     colors: Colors::Single,
                     color: CYAN,
@@ -475,7 +561,7 @@ impl Post {
                 params: vec![colors(), main(), second(), speed(), fade(), curve()],
             },
             PostInfo {
-                label: "Key crosshair",
+                label: "Key crosshair".into(),
                 default: Post::PressCross {
                     colors: Colors::Single,
                     color: WHITE,
@@ -498,7 +584,7 @@ impl Post {
                 ],
             },
             PostInfo {
-                label: "Glitter",
+                label: "Glitter".into(),
                 default: Post::Glitter {
                     colors: Colors::Single,
                     color: WHITE,
@@ -515,7 +601,7 @@ impl Post {
                 ],
             },
             PostInfo {
-                label: "Scanline",
+                label: "Scanline".into(),
                 default: Post::Scanline {
                     color: WHITE,
                     speed: 1.0,
@@ -532,7 +618,7 @@ impl Post {
                 ],
             },
             PostInfo {
-                label: "Breathe",
+                label: "Breathe".into(),
                 default: Post::Breathe {
                     speed: 1.0,
                     depth: 0.7,
@@ -540,7 +626,7 @@ impl Post {
                 params: vec![speed(), range("depth", "Depth", 0.0, 1.0, 0.05)],
             },
             PostInfo {
-                label: "Beat flash",
+                label: "Beat flash".into(),
                 default: Post::BeatFlash {
                     color: WHITE,
                     sensitivity: 1.5,
@@ -548,7 +634,7 @@ impl Post {
                 params: vec![main(), range("sensitivity", "Sensitivity", 0.2, 5.0, 0.05)],
             },
             PostInfo {
-                label: "Chosen keys",
+                label: "Chosen keys".into(),
                 default: Post::KeyLights {
                     color: ORANGE,
                     keys: vec![0x57, 0x41, 0x53, 0x44],
@@ -556,18 +642,18 @@ impl Post {
                 params: vec![
                     main(),
                     ParamInfo {
-                        name: "keys",
-                        label: "Keys",
+                        name: "keys".into(),
+                        label: "Keys".into(),
                         control: Control::Keys,
                     },
                 ],
             },
             PostInfo {
-                label: "Key colours",
+                label: "Key colours".into(),
                 default: Post::KeyColours { map: Vec::new() },
                 params: vec![ParamInfo {
-                    name: "map",
-                    label: "Key colours",
+                    name: "map".into(),
+                    label: "Key colours".into(),
                     control: Control::KeyColours,
                 }],
             },
@@ -814,7 +900,7 @@ mod tests {
             let fields = json.as_object().unwrap();
             assert_eq!(fields.len() - 1, info.params.len(), "{}", info.label);
             for p in &info.params {
-                let value = &fields[p.name];
+                let value = &fields[p.name.as_ref()];
                 match &p.control {
                     Control::Range { min, max, step } => {
                         let v = value.as_f64().unwrap() as f32;
@@ -833,14 +919,14 @@ mod tests {
                     Control::Sensor | Control::Battery => assert!(value.is_string()),
                     Control::Choice { options } => {
                         assert!(
-                            options.contains(&value.as_str().unwrap()),
+                            options.iter().any(|o| o == value.as_str().unwrap()),
                             "{} {}",
                             info.label,
                             p.name
                         );
                         for o in options {
                             let mut v = json.clone();
-                            v[p.name] = serde_json::json!(o);
+                            v[p.name.as_ref()] = serde_json::json!(o);
                             serde_json::from_value::<Post>(v).unwrap();
                         }
                     }
@@ -1208,7 +1294,7 @@ mod tests {
                 let mut json = serde_json::to_value(&info.default).unwrap();
                 for p in &info.params {
                     if matches!(p.control, Control::Range { .. }) {
-                        json[p.name] = serde_json::json!(if v.is_finite() { v } else { 1.0e30 });
+                        json[p.name.as_ref()] = serde_json::json!(if v.is_finite() { v } else { 1.0e30 });
                     }
                 }
                 let e: Post = serde_json::from_value(json).unwrap();
