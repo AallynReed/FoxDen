@@ -151,11 +151,21 @@ Section "Virtual microphone (VB-CABLE by VB-Audio)" Vmic
     ${If} $0 != 0
       DetailPrint "VB-CABLE was not installed ($0); it can be installed later from FoxDen's Audio tab"
     ${EndIf}
+    ; VB-Audio asks for a restart after every install of VB-CABLE.
+    ReadRegDWORD $1 HKLM "SOFTWARE\FoxDen\RestartPending" "VBCABLE"
+    ${If} $1 = 1
+      SetRebootFlag true
+    ${EndIf}
   ${EndIf}
 SectionEnd
 
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${Vmic} "VB-CABLE, a virtual audio cable by VB-Audio Software, installed unchanged for FoxDen's virtual microphone. It is donationware: if you find it useful, support it at vb-audio.com/Cable."
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
 Section "Uninstall"
   SetShellVarContext all
+  ReadRegDWORD $2 HKLM "SOFTWARE\FoxDen" "VirtualMicInstalled"
   !insertmacro NSIS_HOOK_PREUNINSTALL
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /T /IM foxden.exe'
   nsExec::Exec '"$SYSDIR\taskkill.exe" /F /IM foxden-mcp.exe'
@@ -171,4 +181,13 @@ Section "Uninstall"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\FoxDen.lnk"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"
+  ; VB-Audio asks for a restart after removing VB-CABLE too.
+  ${If} $UpdateMode <> 1
+    ReadRegDWORD $1 HKLM "SOFTWARE\FoxDen\RestartPending" "VBCABLE"
+    ${If} $2 = 1
+    ${AndIf} $1 = 1
+      MessageBox MB_YESNO|MB_ICONQUESTION "VB-CABLE was removed. Restart Windows now to finish?" /SD IDNO IDNO +2
+      Reboot
+    ${EndIf}
+  ${EndIf}
 SectionEnd

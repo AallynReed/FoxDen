@@ -11,8 +11,10 @@ Files and asks for administrator rights once. `installer-hooks.nsh` then:
 
 ## VB-CABLE
 
-FoxDen ships VB-Audio's VB-CABLE (donationware, redistributed with permission) for the virtual
-microphone. The pack goes unchanged into `vbcable` in the install folder, under the same locked
+FoxDen ships VB-Audio's VB-CABLE (donationware, bundled with Vincent Burel's written permission of
+1 December 2026) for the virtual microphone. Users must be able to see it is VB-Audio's product and to
+donate: the component, the app and `THIRD_PARTY_NOTICES.txt` name VB-Audio and link to
+https://vb-audio.com/Cable/. The pack goes unchanged into `vbcable` in the install folder, under the same locked
 permissions as the rest; `foxden-service.exe vcable` refuses a setup anyone else could change.
 
 The optional "Virtual microphone (VB-CABLE by VB-Audio)" component, checked by default, runs
@@ -20,10 +22,13 @@ The optional "Virtual microphone (VB-CABLE by VB-Audio)" component, checked by d
 the same command with a UAC prompt, never through the service, so VB-Audio's setup and the saving
 and restoring of the default devices happen in the user's session. It skips VB-Audio's setup when
 VB-CABLE is already present (hardware id `VBAudioVACWDM`) and only renames its endpoints;
-otherwise it runs `VBCABLE_Setup_x64.exe -i -h` and records `VirtualMicInstalled` under
-`HKLM\SOFTWARE\FoxDen`. A failure only shows in the install log, and FoxDen's install still
+otherwise it runs `VBCABLE_Setup_x64.exe -h -i -H`, VB-Audio's silent install, and records
+`VirtualMicInstalled` under `HKLM\SOFTWARE\FoxDen`. A non-zero exit code is a failure (VB-CABLE in use,
+or no administrator rights). VB-Audio asks for a restart after every install and removal, so each run
+of their setup sets the volatile `HKLM\SOFTWARE\FoxDen\RestartPending` key; the installer then offers
+a restart and the app shows "Restart Windows to finish" until Windows restarts. A failure only shows in the install log, and FoxDen's install still
 succeeds. Updates (`/UPDATE`) never install it; the app's Install button does it later.
-Uninstalling runs `vcable remove`, which removes VB-CABLE (`-u -h`) only when that value says
+Uninstalling runs `vcable remove`, which removes VB-CABLE (`-h -u -H`) only when that value says
 FoxDen installed it.
 
 ## Releases

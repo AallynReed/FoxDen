@@ -448,6 +448,8 @@ pub struct VmicView {
     ours: bool,
     /// Both endpoints are up; until then Windows may need a restart.
     ready: bool,
+    /// VB-Audio's setup ran since Windows started, and VB-Audio asks for a restart after it.
+    restart: bool,
     /// The recording endpoint's name, as apps list it.
     name: Option<String>,
     playing: bool,
@@ -503,6 +505,7 @@ impl Vmic {
             installed: status.driver,
             ours: status.ours,
             ready: status.ready(),
+            restart: status.restart,
             name: status.mic.map(|e| e.name),
             playing: self.playing.is_some(),
             error,
@@ -1527,6 +1530,10 @@ fn vmic_action(action: &str) -> Result<(), String> {
     let exe = crate::modules::install_dir()?.join("foxden-service.exe");
     match crate::modules::run_elevated(&exe, &format!("vcable {action}")) {
         Ok(0) => Ok(()),
+        Ok(3) if action == "install" => {
+            Err("VB-CABLE could not be installed. Close apps that use it, then try again.".into())
+        }
+        Ok(3) => Err("VB-CABLE could not be removed. Close apps that use it, then try again.".into()),
         Ok(code) => Err(format!("VB-CABLE {action} failed (exit code {code})")),
         Err(e) if e == crate::modules::DECLINED => Err("Windows admin permission was declined".into()),
         Err(e) => Err(e),

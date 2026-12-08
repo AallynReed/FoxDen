@@ -18,7 +18,6 @@ pub fn act(action: &str) -> Result<String, String> {
     match action {
         "install" => Ok(match vc::install(&files()?)? {
             Installed::Reused => "VB-CABLE was already installed; it is used as it is",
-            Installed::Ready => "VB-CABLE installed",
             Installed::Reboot => "VB-CABLE installed; restart Windows to finish",
         }
         .into()),

@@ -1467,7 +1467,7 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
         g.set_vmic_on(l.mixer["config"]["virtual_mic"].as_bool().unwrap_or(false));
         let state = if !v["installed"].as_bool().unwrap_or(false) {
             "Not installed"
-        } else if !v["ready"].as_bool().unwrap_or(false) {
+        } else if !v["ready"].as_bool().unwrap_or(false) || v["restart"].as_bool().unwrap_or(false) {
             "Restart Windows to finish"
         } else if v["ours"].as_bool().unwrap_or(false) {
             "Installed by FoxDen"

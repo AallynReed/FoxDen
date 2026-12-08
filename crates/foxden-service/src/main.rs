@@ -134,7 +134,12 @@ fn main() -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("foxden-service: {e}");
-            ExitCode::FAILURE
+            // The app tells VB-Audio's own failure apart from FoxDen's.
+            if e.starts_with(foxden_vcable::SETUP_FAILED) {
+                ExitCode::from(3)
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }

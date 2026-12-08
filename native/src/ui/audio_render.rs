@@ -318,7 +318,7 @@ fn mic(g: &AudioPage, app: &AppHandle, s: &St) {
 
     let v = &s.mix["vmic"];
     let installed = v["installed"].as_bool().unwrap_or(false);
-    let ready = v["ready"].as_bool().unwrap_or(false);
+    let ready = v["ready"].as_bool().unwrap_or(false) && !v["restart"].as_bool().unwrap_or(false);
     let on = cfg["virtual_mic"].as_bool().unwrap_or(false);
     if !g.get_sheet_open() {
         g.set_vmic(on);

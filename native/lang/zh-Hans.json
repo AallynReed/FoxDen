@@ -1535,6 +1535,8 @@
  "VB-Audio's setup is missing from FoxDen's folder. Reinstall FoxDen to put it back.": "FoxDen 文件夹中缺少 VB-Audio 的安装程序。重新安装 FoxDen 即可恢复。",
  "VB-Audio's setup ran but VB-CABLE is not there": "VB-Audio 的安装程序已运行，但未找到 VB-CABLE",
  "VB-CABLE": "VB-CABLE",
+ "VB-CABLE could not be installed. Close apps that use it, then try again.": "无法安装 VB-CABLE。请关闭正在使用它的应用，然后重试。",
+ "VB-CABLE could not be removed. Close apps that use it, then try again.": "无法移除 VB-CABLE。请关闭正在使用它的应用，然后重试。",
  "VB-CABLE installed": "VB-CABLE 已安装",
  "VB-CABLE is not installed.": "未安装 VB-CABLE。",
  "VB-CABLE was not installed by FoxDen, so it stays": "VB-CABLE 不是由 FoxDen 安装的，因此会保留",

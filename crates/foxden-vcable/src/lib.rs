@@ -26,8 +26,9 @@ use windows::Win32::System::Com::{
     STGM_READWRITE,
 };
 use windows::Win32::System::Registry::{
-    HKEY_LOCAL_MACHINE, REG_DWORD, RRF_RT_REG_DWORD, RegDeleteKeyValueW, RegGetValueW,
-    RegSetKeyValueW,
+    HKEY, HKEY_LOCAL_MACHINE, KEY_WRITE, REG_DWORD, REG_OPTION_VOLATILE, RRF_RT_REG_DWORD,
+    RegCloseKey, RegCreateKeyExW, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    RegSetValueExW,
 };
 use windows::Win32::System::Variant::VT_LPWSTR;
 use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR, w};
@@ -35,6 +36,8 @@ use windows::core::{GUID, HRESULT, IUnknown, Interface, PCWSTR, w};
 pub const HARDWARE_ID: &str = "VBAudioVACWDM";
 pub const SETUP: &str = "VBCABLE_Setup_x64.exe";
 pub const DONATE: &str = "https://vb-audio.com/Cable/";
+/// Starts every error from VB-Audio's setup exiting with a failure code.
+pub const SETUP_FAILED: &str = "VB-Audio's setup failed";
 const BASE: &str = "FoxDen VB-Cable";
 const MIC: &str = "Microphone";
 const FEED: &str = "Mic feed";
@@ -90,6 +93,8 @@ pub struct Status {
     pub mic: Option<Endpoint>,
     /// The playback endpoint FoxDen plays the mic into.
     pub feed: Option<Endpoint>,
+    /// FoxDen ran VB-Audio's setup since Windows started, so Windows must restart.
+    pub restart: bool,
 }
 
 impl Status {
@@ -115,6 +120,7 @@ pub fn status() -> Status {
         ours: ours(),
         mic,
         feed,
+        restart: restart_pending(),
     }
 }
 
@@ -381,6 +387,48 @@ pub fn files_dir(exe_dir: &Path) -> PathBuf {
 
 const KEY: windows::core::PCWSTR = w!(r"SOFTWARE\FoxDen");
 const VALUE: windows::core::PCWSTR = w!("VirtualMicInstalled");
+/// A volatile key, so Windows drops it when it restarts. The installer reads it too.
+const PENDING_KEY: windows::core::PCWSTR = w!(r"SOFTWARE\FoxDen\RestartPending");
+const PENDING_VALUE: windows::core::PCWSTR = w!("VBCABLE");
+
+/// Whether VB-Audio's setup ran since Windows started.
+pub fn restart_pending() -> bool {
+    let mut v = 0u32;
+    let mut len = 4u32;
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            PENDING_KEY,
+            PENDING_VALUE,
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut v as *mut u32 as *mut c_void),
+            Some(&mut len),
+        )
+    };
+    read == ERROR_SUCCESS && v == 1
+}
+
+fn set_restart_pending() {
+    let mut key = HKEY::default();
+    unsafe {
+        if RegCreateKeyExW(
+            HKEY_LOCAL_MACHINE,
+            PENDING_KEY,
+            None,
+            PCWSTR::null(),
+            REG_OPTION_VOLATILE,
+            KEY_WRITE,
+            None,
+            &mut key,
+            None,
+        ) == ERROR_SUCCESS
+        {
+            let _ = RegSetValueExW(key, PENDING_VALUE, None, REG_DWORD, Some(&1u32.to_le_bytes()));
+            let _ = RegCloseKey(key);
+        }
+    }
+}
 
 /// Whether FoxDen installed VB-CABLE, as recorded in the machine's registry.
 pub fn ours() -> bool {
@@ -423,20 +471,29 @@ fn set_ours(on: bool) -> Result<()> {
     }
 }
 
+/// Runs VB-Audio's setup with the command line VB-Audio gives for a silent install or removal.
 fn run_setup(dir: &Path, flag: &str) -> Result<()> {
     let setup = dir.join(SETUP);
     if !setup.exists() {
         return Err(format!("{} is missing", setup.display()));
     }
     let mut child = Command::new(&setup)
-        .args([flag, "-h"])
+        .args(["-h", flag, "-H"])
         .current_dir(dir)
         .spawn()
         .map_err(|e| format!("cannot start VB-Audio's setup: {e}"))?;
     let start = Instant::now();
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => return Ok(()),
+            Ok(Some(done)) => {
+                set_restart_pending();
+                return match done.code() {
+                    Some(0) => Ok(()),
+                    code => Err(format!(
+                        "{SETUP_FAILED} ({code:?}): VB-CABLE may be in use by a player, FoxDen or the sound control panel, or setup lacked administrator rights"
+                    )),
+                };
+            }
             Ok(None) if start.elapsed() > SETUP_TIMEOUT => {
                 let _ = child.kill();
                 return Err("VB-Audio's setup did not finish".into());
@@ -462,9 +519,7 @@ fn wait_for(what: impl Fn() -> bool) -> bool {
 pub enum Installed {
     /// It was already there and is kept as it is.
     Reused,
-    /// FoxDen installed it and the endpoints are up.
-    Ready,
-    /// FoxDen installed it; the endpoints appear after a restart.
+    /// FoxDen installed it; VB-Audio asks for a restart after every install.
     Reboot,
 }
 
@@ -482,12 +537,11 @@ pub fn install(dir: &Path) -> Result<Installed> {
         return Err("VB-Audio's setup ran but VB-CABLE is not there".into());
     }
     set_ours(true)?;
-    if !wait_for(|| status().ready()) {
-        return Ok(Installed::Reboot);
+    if wait_for(|| status().ready()) {
+        let _ = restore(&before);
+        rename()?;
     }
-    let _ = restore(&before);
-    rename()?;
-    Ok(Installed::Ready)
+    Ok(Installed::Reboot)
 }
 
 /// Removes VB-CABLE only if FoxDen installed it. Returns whether it ran the uninstall.

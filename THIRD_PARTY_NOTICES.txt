@@ -97,6 +97,6 @@ VB-CABLE by Vincent Burel, VB-Audio Software.
 Copyright (c) V.Burel 2010-2024. All rights reserved.
 https://vb-audio.com/Cable/
 
-VB-CABLE is donationware, redistributed with permission. FoxDen ships
+VB-CABLE is donationware, redistributed with VB-Audio's permission. FoxDen ships
 VB-Audio's driver pack unchanged in its vbcable folder, with VB-Audio's
 readme.txt and licence. Donations are welcome at https://vb-audio.com/Cable/.

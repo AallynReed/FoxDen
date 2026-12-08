@@ -1535,6 +1535,8 @@
  "VB-Audio's setup is missing from FoxDen's folder. Reinstall FoxDen to put it back.": "Das Setup von VB-Audio fehlt in FoxDens Ordner. Installiere FoxDen neu, um es wiederherzustellen.",
  "VB-Audio's setup ran but VB-CABLE is not there": "Das Setup von VB-Audio lief, aber VB-CABLE ist nicht da",
  "VB-CABLE": "VB-CABLE",
+ "VB-CABLE could not be installed. Close apps that use it, then try again.": "VB-CABLE konnte nicht installiert werden. Schließe Apps, die es verwenden, und versuche es erneut.",
+ "VB-CABLE could not be removed. Close apps that use it, then try again.": "VB-CABLE konnte nicht entfernt werden. Schließe Apps, die es verwenden, und versuche es erneut.",
  "VB-CABLE installed": "VB-CABLE installiert",
  "VB-CABLE is not installed.": "VB-CABLE ist nicht installiert.",
  "VB-CABLE was not installed by FoxDen, so it stays": "VB-CABLE wurde nicht von FoxDen installiert und bleibt daher",

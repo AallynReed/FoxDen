@@ -2096,7 +2096,7 @@ fn audio_of(v: &Value) -> Value {
         "auto_assign": config["auto_assign"], "auto_assign_skips": config["no_auto"],
         "virtual_mic": {
             "on": config["virtual_mic"], "installed": v["vmic"]["installed"], "ready": v["vmic"]["ready"],
-            "installed_by_foxden": v["vmic"]["ours"], "playing": v["vmic"]["playing"],
+            "restart_needed": v["vmic"]["restart"], "installed_by_foxden": v["vmic"]["ours"], "playing": v["vmic"]["playing"],
         },
         "channels": channels, "outputs": v["outputs"], "inputs": v["inputs"], "apps_with_sound": apps,
         "sound_profiles": profiles, "eq_filters": filters, "eq_presets": EQ_PRESETS,
