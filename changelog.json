@@ -1,5 +1,153 @@
 [
  {
+  "version": "0.23.2",
+  "date": "2026-12-08",
+  "changed": [
+   "VB-CABLE installs and removals ask for a Windows restart, as VB-Audio advises",
+   "The installer credits VB-CABLE to VB-Audio, with a link to donate"
+  ],
+  "fixed": [
+   "A failed VB-CABLE install or removal now says so"
+  ],
+  "i18n": {
+   "cs": {
+    "changed": [
+     "Instalace a odebrání VB-CABLE žádají o restart Windows, jak doporučuje VB-Audio",
+     "Instalátor uvádí VB-CABLE jako dílo VB-Audio s odkazem na dar"
+    ],
+    "fixed": [
+     "Neúspěšná instalace nebo odebrání VB-CABLE se nyní ohlásí"
+    ]
+   },
+   "de": {
+    "changed": [
+     "Installieren und Entfernen von VB-CABLE fordern einen Windows-Neustart an, wie VB-Audio es empfiehlt",
+     "Der Installer nennt VB-Audio als Urheber von VB-CABLE, mit einem Link zum Spenden"
+    ],
+    "fixed": [
+     "Ein fehlgeschlagenes Installieren oder Entfernen von VB-CABLE wird jetzt gemeldet"
+    ]
+   },
+   "es": {
+    "changed": [
+     "Instalar y quitar VB-CABLE pide reiniciar Windows, como recomienda VB-Audio",
+     "El instalador atribuye VB-CABLE a VB-Audio, con un enlace para donar"
+    ],
+    "fixed": [
+     "Una instalación o eliminación fallida de VB-CABLE ahora se indica"
+    ]
+   },
+   "fr": {
+    "changed": [
+     "L'installation et la suppression de VB-CABLE demandent un redémarrage de Windows, comme le conseille VB-Audio",
+     "Le programme d'installation crédite VB-Audio pour VB-CABLE, avec un lien pour faire un don"
+    ],
+    "fixed": [
+     "Un échec d'installation ou de suppression de VB-CABLE est maintenant signalé"
+    ]
+   },
+   "it": {
+    "changed": [
+     "Installare e rimuovere VB-CABLE richiede il riavvio di Windows, come consiglia VB-Audio",
+     "Il programma di installazione attribuisce VB-CABLE a VB-Audio, con un link per donare"
+    ],
+    "fixed": [
+     "Un'installazione o rimozione di VB-CABLE non riuscita ora viene segnalata"
+    ]
+   },
+   "ja": {
+    "changed": [
+     "VB-Audio の推奨に従い、VB-CABLE のインストールと削除の後に Windows の再起動を求めます",
+     "インストーラーで VB-CABLE が VB-Audio 製であることを示し、寄付へのリンクを表示します"
+    ],
+    "fixed": [
+     "VB-CABLE のインストールや削除に失敗したときに表示するようにしました"
+    ]
+   },
+   "ko": {
+    "changed": [
+     "VB-Audio 권장에 따라 VB-CABLE 설치 및 제거 후 Windows 재시작을 요청합니다",
+     "설치 프로그램에서 VB-CABLE이 VB-Audio 제품임을 밝히고 후원 링크를 표시합니다"
+    ],
+    "fixed": [
+     "VB-CABLE 설치 또는 제거에 실패하면 이제 알려 줍니다"
+    ]
+   },
+   "nl": {
+    "changed": [
+     "Installeren en verwijderen van VB-CABLE vraagt om een herstart van Windows, zoals VB-Audio aanraadt",
+     "Het installatieprogramma vermeldt VB-Audio als maker van VB-CABLE, met een link om te doneren"
+    ],
+    "fixed": [
+     "Een mislukte installatie of verwijdering van VB-CABLE wordt nu gemeld"
+    ]
+   },
+   "pl": {
+    "changed": [
+     "Instalacja i usuwanie VB-CABLE prosi o ponowne uruchomienie Windows, zgodnie z zaleceniem VB-Audio",
+     "Instalator wskazuje VB-Audio jako autora VB-CABLE i podaje link do darowizny"
+    ],
+    "fixed": [
+     "Nieudana instalacja lub usunięcie VB-CABLE jest teraz zgłaszane"
+    ]
+   },
+   "pt-PT": {
+    "changed": [
+     "Instalar e remover o VB-CABLE pede o reinício do Windows, como a VB-Audio recomenda",
+     "O instalador atribui o VB-CABLE à VB-Audio, com uma ligação para doar"
+    ],
+    "fixed": [
+     "Uma instalação ou remoção falhada do VB-CABLE é agora indicada"
+    ]
+   },
+   "ru": {
+    "changed": [
+     "Установка и удаление VB-CABLE просят перезагрузить Windows, как советует VB-Audio",
+     "Установщик указывает VB-Audio как автора VB-CABLE и даёт ссылку для пожертвования"
+    ],
+    "fixed": [
+     "Неудачная установка или удаление VB-CABLE теперь сообщается"
+    ]
+   },
+   "tr": {
+    "changed": [
+     "VB-CABLE yükleme ve kaldırma işlemleri, VB-Audio'nun önerdiği gibi Windows'u yeniden başlatmayı ister",
+     "Yükleyici VB-CABLE'ın VB-Audio'ya ait olduğunu belirtir ve bağış bağlantısı verir"
+    ],
+    "fixed": [
+     "Başarısız bir VB-CABLE yükleme veya kaldırma işlemi artık bildiriliyor"
+    ]
+   },
+   "uk": {
+    "changed": [
+     "Встановлення та видалення VB-CABLE просять перезапустити Windows, як радить VB-Audio",
+     "Інсталятор зазначає VB-Audio як автора VB-CABLE і дає посилання для пожертви"
+    ],
+    "fixed": [
+     "Невдале встановлення або видалення VB-CABLE тепер повідомляється"
+    ]
+   },
+   "zh-Hans": {
+    "changed": [
+     "按 VB-Audio 的建议，安装和移除 VB-CABLE 后会提示重启 Windows",
+     "安装程序注明 VB-CABLE 出自 VB-Audio，并附捐赠链接"
+    ],
+    "fixed": [
+     "VB-CABLE 安装或移除失败时现在会提示"
+    ]
+   },
+   "zh-Hant": {
+    "changed": [
+     "依 VB-Audio 的建議，安裝和移除 VB-CABLE 後會提示重新啟動 Windows",
+     "安裝程式註明 VB-CABLE 出自 VB-Audio，並附捐款連結"
+    ],
+    "fixed": [
+     "VB-CABLE 安裝或移除失敗時現在會提示"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.23.1",
   "date": "2026-11-29",
   "added": [
