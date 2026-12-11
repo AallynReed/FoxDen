@@ -471,7 +471,7 @@ mod tests {
 
     #[test]
     fn the_client_has_tls() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         assert!(client(Duration::from_secs(1)).is_ok());
     }
 }

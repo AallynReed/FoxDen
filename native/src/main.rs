@@ -110,7 +110,7 @@ fn main() {
         return;
     }
     report::catch_crashes();
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name("software".into())

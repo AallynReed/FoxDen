@@ -97,10 +97,10 @@ pub fn create(app: &AppHandle) {
         });
     }));
     let handle = app.clone();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
         let app = handle.clone();
         let _ = slint::invoke_from_event_loop(move || on_menu(&app, event.id().as_ref()));
-    }));
+    })));
 }
 
 pub fn refresh(app: &AppHandle, snapshot: &Snapshot) {
