@@ -1,5 +1,89 @@
 [
  {
+  "version": "0.23.3",
+  "date": "2026-12-11",
+  "fixed": [
+   "Updated libraries to their latest versions, including security fixes"
+  ],
+  "i18n": {
+   "cs": {
+    "fixed": [
+     "Knihovny aktualizovány na nejnovější verze, včetně bezpečnostních oprav"
+    ]
+   },
+   "de": {
+    "fixed": [
+     "Bibliotheken auf die neuesten Versionen aktualisiert, einschließlich Sicherheitskorrekturen"
+    ]
+   },
+   "es": {
+    "fixed": [
+     "Bibliotecas actualizadas a sus últimas versiones, con correcciones de seguridad"
+    ]
+   },
+   "fr": {
+    "fixed": [
+     "Bibliothèques mises à jour vers leurs dernières versions, avec des correctifs de sécurité"
+    ]
+   },
+   "it": {
+    "fixed": [
+     "Librerie aggiornate alle ultime versioni, con correzioni di sicurezza"
+    ]
+   },
+   "ja": {
+    "fixed": [
+     "ライブラリを最新バージョンに更新しました(セキュリティ修正を含む)"
+    ]
+   },
+   "ko": {
+    "fixed": [
+     "라이브러리를 최신 버전으로 업데이트했습니다(보안 수정 포함)"
+    ]
+   },
+   "nl": {
+    "fixed": [
+     "Bibliotheken bijgewerkt naar de nieuwste versies, inclusief beveiligingsoplossingen"
+    ]
+   },
+   "pl": {
+    "fixed": [
+     "Biblioteki zaktualizowane do najnowszych wersji, w tym z poprawkami bezpieczeństwa"
+    ]
+   },
+   "pt-PT": {
+    "fixed": [
+     "Bibliotecas atualizadas para as versões mais recentes, incluindo correções de segurança"
+    ]
+   },
+   "ru": {
+    "fixed": [
+     "Библиотеки обновлены до последних версий, включая исправления безопасности"
+    ]
+   },
+   "tr": {
+    "fixed": [
+     "Kütüphaneler, güvenlik düzeltmeleri dahil en son sürümlerine güncellendi"
+    ]
+   },
+   "uk": {
+    "fixed": [
+     "Бібліотеки оновлено до останніх версій, включно з виправленнями безпеки"
+    ]
+   },
+   "zh-Hans": {
+    "fixed": [
+     "已将库更新到最新版本,包括安全修复"
+    ]
+   },
+   "zh-Hant": {
+    "fixed": [
+     "已將函式庫更新至最新版本,包括安全性修正"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.23.2",
   "date": "2026-12-08",
   "changed": [
