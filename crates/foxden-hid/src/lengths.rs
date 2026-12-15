@@ -58,7 +58,7 @@ pub fn round(n: usize, step: usize, min: usize, max: usize) -> usize {
     let step = step.max(1);
     let lo = min.div_ceil(step) * step;
     let hi = (max.max(min) / step * step).max(lo);
-    ((n + step / 2) / step * step).clamp(lo, hi)
+    (n.saturating_add(step / 2) / step * step).clamp(lo, hi)
 }
 
 /// What a driver calls when it opens: the zone's count, noted as resizable.

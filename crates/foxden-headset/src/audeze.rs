@@ -10,7 +10,7 @@ use crate::{Found, Reading};
 
 pub const VID: u16 = 0x3329;
 const MAXWELL: [u16; 2] = [0x4B19, 0x4B18];
-const MAXWELL_2: [u16; 2] = [0x4B29, 0x4B28];
+const MAXWELL_2: [u16; 3] = [0x4B29, 0x4B28, 0x4BA9];
 
 pub fn model(pid: u16) -> Option<Model> {
     let name = if MAXWELL.contains(&pid) {

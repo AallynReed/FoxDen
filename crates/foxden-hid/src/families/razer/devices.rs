@@ -7,7 +7,7 @@ use foxden_core::DeviceKind;
 pub const VID: u16 = 0x1532;
 
 /// The Razer device list, in order.
-pub static MODELS: [Model; 254] = [
+pub static MODELS: [Model; 255] = [
     Model {
         name: "Razer BlackWidow 2019",
         pid: 0x0241,
@@ -216,6 +216,17 @@ pub static MODELS: [Model; 254] = [
         rows: 6,
         cols: 22,
         zones: &[(6, 22)],
+    },
+    Model {
+        name: "Razer Reclusa X Mini 65%",
+        pid: 0x02E3,
+        kind: DeviceKind::Keyboard,
+        matrix: Matrix::Extended,
+        tid: 0x1F,
+        led_id: 0x05,
+        rows: 5,
+        cols: 16,
+        zones: &[(5, 16)],
     },
     Model {
         name: "Razer Blackwidow V4 TKL (Wired)",
@@ -2806,7 +2817,7 @@ pub static MODELS: [Model; 254] = [
 ];
 
 /// One entry per `REGISTER_HID_DETECTOR*` line, Windows branch of the Nommo lines.
-pub static DETECTORS: [Detector; 256] = [
+pub static DETECTORS: [Detector; 257] = [
     Detector {
         name: "Razer Blackwidow 2019",
         vid: VID,
@@ -2982,6 +2993,15 @@ pub static DETECTORS: [Detector; 256] = [
         name: "Razer Blackwidow V4 X",
         vid: VID,
         pid: 0x0293,
+        interface: Some(0x02),
+        usage_page: Some(0x0001),
+        usage: Some(0x0002),
+        open: chroma::open,
+    },
+    Detector {
+        name: "Razer Reclusa X Mini 65%",
+        vid: VID,
+        pid: 0x02E3,
         interface: Some(0x02),
         usage_page: Some(0x0001),
         usage: Some(0x0002),

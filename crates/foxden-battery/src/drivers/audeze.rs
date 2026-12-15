@@ -15,6 +15,7 @@ const MODELS: &[(u16, bool, &str)] = &[
     (0x4B18, false, "Audeze Maxwell"),
     (0x4B29, false, "Audeze Maxwell 2"),
     (0x4B28, false, "Audeze Maxwell 2"),
+    (0x4BA9, false, "Audeze Maxwell 2"),
 ];
 /// A headset reads 0% for a while after power-on.
 const POWER_ON: Duration = Duration::from_secs(90);
