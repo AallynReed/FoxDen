@@ -1,5 +1,89 @@
 [
  {
+  "version": "0.24.3",
+  "date": "2026-12-15",
+  "fixed": [
+   "Strong noise removal takes up memory only while it is in use; before, it stayed loaded after being turned off"
+  ],
+  "i18n": {
+   "cs": {
+    "fixed": [
+     "Silné odstranění šumu zabírá paměť, jen když se používá; dřív v ní zůstávalo i po vypnutí"
+    ]
+   },
+   "de": {
+    "fixed": [
+     "Die starke Rauschentfernung belegt nur noch Arbeitsspeicher, während sie benutzt wird; bisher blieb sie auch nach dem Ausschalten geladen"
+    ]
+   },
+   "es": {
+    "fixed": [
+     "La eliminación de ruido fuerte solo ocupa memoria mientras se usa; antes seguía cargada después de desactivarla"
+    ]
+   },
+   "fr": {
+    "fixed": [
+     "La suppression du bruit forte n'occupe de la mémoire que lorsqu'elle est utilisée ; avant, elle restait chargée après sa désactivation"
+    ]
+   },
+   "it": {
+    "fixed": [
+     "La rimozione del rumore forte occupa memoria solo mentre è in uso; prima restava caricata anche dopo averla disattivata"
+    ]
+   },
+   "ja": {
+    "fixed": [
+     "強力なノイズ除去は使用中だけメモリを使うようになりました。以前はオフにした後も読み込まれたままでした"
+    ]
+   },
+   "ko": {
+    "fixed": [
+     "강한 노이즈 제거가 사용 중일 때만 메모리를 차지합니다. 이전에는 끈 뒤에도 메모리에 남아 있었습니다"
+    ]
+   },
+   "nl": {
+    "fixed": [
+     "Sterke ruisverwijdering gebruikt alleen geheugen zolang ze in gebruik is; eerder bleef ze geladen nadat ze was uitgezet"
+    ]
+   },
+   "pl": {
+    "fixed": [
+     "Mocne usuwanie szumu zajmuje pamięć tylko wtedy, gdy jest używane; wcześniej pozostawało w pamięci także po wyłączeniu"
+    ]
+   },
+   "pt-PT": {
+    "fixed": [
+     "A remoção de ruído forte só ocupa memória enquanto está a ser usada; antes continuava carregada depois de desligada"
+    ]
+   },
+   "ru": {
+    "fixed": [
+     "Сильное удаление шума занимает память, только пока используется; раньше оно оставалось в памяти и после выключения"
+    ]
+   },
+   "tr": {
+    "fixed": [
+     "Güçlü gürültü giderme yalnızca kullanılırken bellek kaplar; önceden kapatıldıktan sonra da bellekte kalıyordu"
+    ]
+   },
+   "uk": {
+    "fixed": [
+     "Сильне видалення шуму займає пам'ять, лише поки використовується; раніше воно залишалося в пам'яті й після вимкнення"
+    ]
+   },
+   "zh-Hans": {
+    "fixed": [
+     "强力降噪仅在使用时占用内存；以前关闭后仍会留在内存中"
+    ]
+   },
+   "zh-Hant": {
+    "fixed": [
+     "強力降噪僅在使用時佔用記憶體；以前關閉後仍會留在記憶體中"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.24.2",
   "date": "2026-12-15",
   "fixed": [
