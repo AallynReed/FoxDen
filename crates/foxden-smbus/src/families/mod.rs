@@ -5,6 +5,7 @@ use crate::i2c::Detect;
 
 pub(crate) mod boards;
 mod dram;
+pub(crate) use dram::is_dram_smbus;
 
 pub fn all() -> Vec<Detect> {
     [dram::all(), boards::all()].concat()

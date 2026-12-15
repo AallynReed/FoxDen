@@ -31,26 +31,38 @@ const MAX_BLOCK: usize = 3;
 /// Reads one 16-bit ENE register.
 fn reg_read(ctx: &Ctx, dev: u8, reg: u16) -> u8 {
     let bus = lock(&ctx.bus);
-    let _ = bus.write_word_data(dev, 0x00, reg.swap_bytes());
-    bus.read_byte_data(dev, 0x81).unwrap_or(0xFF)
+    let mut value = 0xFF;
+    bus.hold(&mut || {
+        if bus.write_word_data(dev, 0x00, reg.swap_bytes()).is_ok() {
+            value = bus.read_byte_data(dev, 0x81).unwrap_or(0xFF);
+        }
+    });
+    value
 }
 
 /// Writes one 16-bit ENE register.
 fn reg_write(ctx: &Ctx, dev: u8, reg: u16, val: u8) {
     let bus = lock(&ctx.bus);
-    let _ = bus.write_word_data(dev, 0x00, reg.swap_bytes());
-    let _ = bus.write_byte_data(dev, 0x01, val);
+    bus.hold(&mut || {
+        if bus.write_word_data(dev, 0x00, reg.swap_bytes()).is_ok() {
+            let _ = bus.write_byte_data(dev, 0x01, val);
+        }
+    });
 }
 
 /// Writes a block from a 16-bit ENE register, falling back to byte writes.
 fn reg_write_block(ctx: &Ctx, dev: u8, reg: u16, data: &[u8]) {
     let bus = lock(&ctx.bus);
-    let _ = bus.write_word_data(dev, 0x00, reg.swap_bytes());
-    if bus.write_block_data(dev, 0x03, data).is_err() {
-        for &b in data {
-            let _ = bus.write_byte_data(dev, 0x01, b);
+    bus.hold(&mut || {
+        if bus.write_word_data(dev, 0x00, reg.swap_bytes()).is_err() {
+            return;
         }
-    }
+        if bus.write_block_data(dev, 0x03, data).is_err() {
+            for &b in data {
+                let _ = bus.write_byte_data(dev, 0x01, b);
+            }
+        }
+    });
 }
 
 fn c_str(buf: &[u8]) -> &[u8] {

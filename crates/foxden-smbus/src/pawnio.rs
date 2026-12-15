@@ -108,7 +108,10 @@ impl Bus {
             size,
         ];
         input.extend(
-            data.as_chunks::<8>().0.iter().map(|b| u64::from_le_bytes(*b)),
+            data.as_chunks::<8>()
+                .0
+                .iter()
+                .map(|b| u64::from_le_bytes(*b)),
         );
         let out = self.lock.run(|| {
             let module = guard(&self.module);
@@ -221,6 +224,12 @@ impl crate::i2c::SmBus for Bus {
     fn info(&self) -> &crate::i2c::BusInfo {
         &self.info
     }
+    fn hold(&self, f: &mut dyn FnMut()) {
+        // Without the lock the transfers inside fail one by one, as they would alone.
+        if self.lock.run(&mut *f).is_err() {
+            f();
+        }
+    }
     fn write_quick(&self, addr: u8) -> Result<(), String> {
         Bus::write_quick(self, addr)
     }
@@ -277,7 +286,10 @@ mod tests {
 
     const NACK: &str = "A device which does not exist was specified. (os error 433)";
 
-    fn run(results: &[Result<u8, &str>], reopen_ok: bool) -> (Result<u8, String>, usize, bool, bool) {
+    fn run(
+        results: &[Result<u8, &str>],
+        reopen_ok: bool,
+    ) -> (Result<u8, String>, usize, bool, bool) {
         let mut left = results.iter();
         let mut tries = 0;
         let (mut paused, mut reopened) = (false, false);
@@ -289,7 +301,11 @@ mod tests {
             || paused = true,
             || {
                 reopened = true;
-                if reopen_ok { Ok(()) } else { Err("not now".into()) }
+                if reopen_ok {
+                    Ok(())
+                } else {
+                    Err("not now".into())
+                }
             },
         );
         (out, tries, paused, reopened)
@@ -307,7 +323,10 @@ mod tests {
 
     #[test]
     fn a_stuck_bus_is_tried_on_a_fresh_module() {
-        assert_eq!(run(&[Err(NACK), Err(NACK), Ok(3)], true), (Ok(3), 3, true, true));
+        assert_eq!(
+            run(&[Err(NACK), Err(NACK), Ok(3)], true),
+            (Ok(3), 3, true, true)
+        );
         let (out, tries, ..) = run(&[Err(NACK), Err(NACK), Err(NACK)], true);
         assert_eq!((out, tries), (Err(NACK.into()), 3));
     }

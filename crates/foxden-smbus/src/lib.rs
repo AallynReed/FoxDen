@@ -17,7 +17,9 @@ pub fn probe() -> Result<Vec<Box<dyn Backend>>, String> {
     let mut found = Vec::new();
     // Corsair memory talks to the bus directly; the other families go through the common interface.
     for (bus, own) in Bus::open_all()?.into_iter().zip(Bus::open_all()?) {
-        found.extend(corsair::probe(Arc::new(Mutex::new(own))));
+        if families::is_dram_smbus(i2c::SmBus::info(&own)) {
+            found.extend(corsair::probe(Arc::new(Mutex::new(own))));
+        }
         let shared: i2c::SharedBus = Arc::new(Mutex::new(Box::new(bus) as Box<dyn i2c::SmBus>));
         for detect in families::all() {
             found.extend(detect(&shared));

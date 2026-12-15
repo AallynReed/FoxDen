@@ -118,6 +118,9 @@ impl Module {
 
     /// Calls a module function with 64-bit arguments, returning up to `outputs` 64-bit results.
     pub fn execute(&self, name: &str, input: &[u64], outputs: usize) -> Result<Vec<u64>, String> {
+        if name.len() > FN_NAME_LENGTH {
+            return Err(format!("{name}: the function name is too long"));
+        }
         let mut request = vec![0u8; FN_NAME_LENGTH];
         request[..name.len()].copy_from_slice(name.as_bytes());
         for value in input {

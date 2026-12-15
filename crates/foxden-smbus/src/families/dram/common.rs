@@ -17,7 +17,7 @@ pub fn delay(ms: u64) {
 /// Whether DRAM can sit on this bus.
 pub fn is_dram_smbus(info: &BusInfo) -> bool {
     const INTEL: &[u16] = &[
-        0x3A30, 0xA123, 0x2085, 0xA2A3, 0xA323, 0x06A3, 0xA3A3, 0x43A3, 0x7AA3, 0x7A23, 0x7F23,
+        0xA123, 0x2085, 0xA2A3, 0xA323, 0x06A3, 0xA3A3, 0x43A3, 0x7AA3, 0x7A23, 0x7F23,
     ];
     (info.pci_vendor == 0x1022 && info.pci_device == 0x790B)
         || (info.pci_vendor == 0x8086 && INTEL.contains(&info.pci_device))
@@ -92,14 +92,31 @@ impl<'a> Io<'a> {
     }
 
     /// The ENE-style indirect register write used by Crucial and T-Force: pointer word, then value.
+    /// The value is only sent once the pointer write went through, with the bus held for both.
     pub fn ene_write(&self, dev: u8, reg: u16, val: u8) {
-        self.write_word_data(dev, 0x00, reg.swap_bytes());
-        self.write_byte_data(dev, 0x01, val);
+        let r = self.raw(|b| {
+            let mut r = Ok(());
+            b.hold(&mut || {
+                r = b
+                    .write_word_data(dev, 0x00, reg.swap_bytes())
+                    .and_then(|_| b.write_byte_data(dev, 0x01, val));
+            });
+            r
+        });
+        self.ack(r);
     }
 
     pub fn ene_read(&self, dev: u8, reg: u16) -> u8 {
-        self.write_word_data(dev, 0x00, reg.swap_bytes());
-        self.read_byte_data(dev, 0x81) as u8
+        let r = self.raw(|b| {
+            let mut r = Ok(0xFF);
+            b.hold(&mut || {
+                r = b
+                    .write_word_data(dev, 0x00, reg.swap_bytes())
+                    .and_then(|_| b.read_byte_data(dev, 0x81));
+            });
+            r
+        });
+        self.int(r) as u8
     }
 }
 

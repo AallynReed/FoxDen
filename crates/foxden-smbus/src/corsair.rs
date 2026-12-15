@@ -244,7 +244,11 @@ fn send(bus: &Bus, stick: &Stick, colors: &[Color]) -> Result<(), String> {
         return Ok(());
     }
     let packet = direct_packet(colors, stick.reverse);
-    bus.write_block(stick.addr, REG_COLOR_BLOCK_1, &packet[..packet.len().min(32)])?;
+    bus.write_block(
+        stick.addr,
+        REG_COLOR_BLOCK_1,
+        &packet[..packet.len().min(32)],
+    )?;
     if packet.len() > 32 {
         bus.write_block(stick.addr, REG_COLOR_BLOCK_2, &packet[32..])?;
     }

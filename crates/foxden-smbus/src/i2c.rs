@@ -18,6 +18,10 @@ pub type Result<T> = std::result::Result<T, String>;
 
 pub trait SmBus: Send {
     fn info(&self) -> &BusInfo;
+    /// Runs `f` with other programs kept off the bus, for transfers that only work together.
+    fn hold(&self, f: &mut dyn FnMut()) {
+        f()
+    }
     fn write_quick(&self, addr: u8) -> Result<()>;
     fn read_byte(&self, addr: u8) -> Result<u8>;
     fn write_byte(&self, addr: u8, value: u8) -> Result<()>;

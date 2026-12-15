@@ -105,50 +105,37 @@ fn ddr4_available(io: &Io, addr: u8) -> bool {
     io.read_byte_data(addr, 0x00) == 0x23
 }
 
-/// DDR5DirectAccessor::isAvailable
+/// Whether an SPD5118 hub answers here. Its identity registers read the same on every page, so
+/// nothing is written to a device that has not said what it is.
 fn ddr5_available(io: &Io, addr: u8) -> bool {
-    let mut retry = true;
-    loop {
-        delay(IO_DELAY);
-        let magic = io.read_byte_data(addr, 0x00);
-        delay(IO_DELAY);
-        let sensor = io.read_byte_data(addr, 0x01);
-        delay(IO_DELAY);
-        if magic < 0 || sensor < 0 {
-            return false;
-        }
-        if magic == 0x51 && (sensor & 0xEF) == 0x08 {
-            return true;
-        }
-        let page = io.read_byte_data(addr, DDR5_VIRTUAL_PAGE);
-        delay(IO_DELAY);
-        if retry && page > 0 && page < (2048 >> 7) {
-            io.write_byte_data(addr, DDR5_VIRTUAL_PAGE, 0);
-            delay(IO_DELAY);
-            retry = false;
-        } else {
-            return false;
-        }
-    }
+    delay(IO_DELAY);
+    let magic = io.read_byte_data(addr, 0x00);
+    delay(IO_DELAY);
+    let sensor = io.read_byte_data(addr, 0x01);
+    delay(IO_DELAY);
+    magic == 0x51 && sensor >= 0 && (sensor & 0xEF) == 0x08
 }
 
-/// SPDDetector: the slot's memory type when it holds DDR4 or DDR5.
+/// SPDDetector: the slot's memory type when it holds DDR4 or DDR5. With the type unknown, the
+/// module is only read until its own SPD names it.
 fn detect(io: &Io, addr: u8, mem_type: u8) -> Option<u8> {
-    let ddr4ish = [RESERVED, DDR4, DDR4E, LPDDR4, LPDDR4X].contains(&mem_type);
-    let ddr5ish = [RESERVED, DDR5, LPDDR5].contains(&mem_type);
-    let mut acc = if ddr4ish && ddr4_available(io, addr) {
-        Accessor::new(Kind::Ddr4, addr)
-    } else if ddr5ish && ddr5_available(io, addr) {
-        Accessor::new(Kind::Ddr5, addr)
-    } else if mem_type == RESERVED {
+    const DDR4S: [u8; 4] = [DDR4, DDR4E, LPDDR4, LPDDR4X];
+    const DDR5S: [u8; 2] = [DDR5, LPDDR5];
+    let unknown = mem_type == RESERVED;
+    if (unknown || DDR5S.contains(&mem_type)) && ddr5_available(io, addr) {
+        return Some(clamp(Accessor::new(Kind::Ddr5, addr).memory_type(io)));
+    }
+    let named = if unknown {
         let value = io.read_byte_data(addr, 0x02);
-        let ok =
-            value >= 0 && [DDR4, DDR4E, LPDDR4, LPDDR4X, DDR5, LPDDR5].contains(&(value as u8));
-        return ok.then_some(value as u8);
+        let ok = value >= 0 && (DDR4S.contains(&(value as u8)) || DDR5S.contains(&(value as u8)));
+        Some(ok.then_some(value as u8)?)
     } else {
-        return None;
+        None
     };
-    Some(clamp(acc.memory_type(io)))
+    if DDR4S.contains(&named.unwrap_or(mem_type)) && ddr4_available(io, addr) {
+        return Some(clamp(Accessor::new(Kind::Ddr4, addr).memory_type(io)));
+    }
+    named
 }
 
 /// One occupied slot, its JEDEC id read once and cached.
@@ -226,22 +213,23 @@ pub mod tests {
         let mut seen = false;
         for a in 0x50..0x58u8 {
             if used.contains(&a) {
+                if !seen {
+                    ops.extend(unknown_probe(a));
+                }
                 ops.extend(ddr4_found(a));
                 seen = true;
             } else if seen {
                 ops.extend(ddr4_empty(a));
             } else {
-                ops.extend(reserved_empty(a));
+                ops.extend(unknown_probe(a));
             }
         }
         ops
     }
 
-    fn reserved_empty(a: u8) -> Vec<Op> {
+    /// The reads that ask a slot of unknown type what it holds.
+    fn unknown_probe(a: u8) -> Vec<Op> {
         vec![
-            Wb(0x36, 0),
-            Sleep(1),
-            Rbd(a, 0),
             Sleep(1),
             Rbd(a, 0),
             Sleep(1),
@@ -280,12 +268,9 @@ pub mod tests {
         let ops = take();
         let mut want = Vec::new();
         for a in [0x50, 0x51] {
-            want.extend(reserved_empty(a));
+            want.extend(unknown_probe(a));
         }
         want.extend([
-            Wb(0x36, 0),
-            Sleep(1),
-            Rbd(0x52, 0),
             Sleep(1),
             Rbd(0x52, 0),
             Sleep(1),
@@ -308,43 +293,24 @@ pub mod tests {
         assert_eq!(ops, want);
     }
 
-    // DDR5DirectAccessor::isAvailable resets a hub left on another page, once
     #[test]
-    fn ddr5_hub_on_wrong_page_is_reset() {
+    fn a_device_that_names_no_memory_type_is_never_written() {
         let sim = Sim {
             hook: Some(Box::new(|op| match op {
-                Rbd(0x50, 0) => Some(Ok(0x51)),
-                Rbd(0x50, 1) => Some(Ok(0x00)),
-                Rbd(0x50, 0x0B) => Some(Ok(3)),
-                Rbd(0x50, _) | Wbd(0x50, ..) | Wb(..) => Some(Ok(0)),
+                Rbd(_, 0) => Some(Ok(0x92)),
+                Rbd(_, 2) => Some(Ok(0x0B)),
+                Rbd(_, _) => Some(Ok(3)),
                 _ => Some(Err("nack".into())),
             })),
             ..Default::default()
         };
         let bus = bus(sim);
-        let io = Io::new(&bus);
-        assert!(!ddr5_available(&io, 0x50));
-        assert_eq!(
-            take(),
-            vec![
-                Sleep(1),
-                Rbd(0x50, 0),
-                Sleep(1),
-                Rbd(0x50, 1),
-                Sleep(1),
-                Rbd(0x50, 0x0B),
-                Sleep(1),
-                Wbd(0x50, 0x0B, 0),
-                Sleep(1),
-                Sleep(1),
-                Rbd(0x50, 0),
-                Sleep(1),
-                Rbd(0x50, 1),
-                Sleep(1),
-                Rbd(0x50, 0x0B),
-                Sleep(1),
-            ]
-        );
+        let (slots, t) = scan(&Io::new(&bus));
+        assert!(slots.is_empty());
+        assert_eq!(t, RESERVED);
+        let ops = take();
+        assert!(ops.iter().all(|op| matches!(op, Sleep(_) | Rbd(..))));
+        assert_eq!(ops.len(), 8 * 6);
     }
 
     // DDR4Accessor::jedec_id wraps: a blank SPD reads 0xFF7E, which Patriot Viper Steel registers

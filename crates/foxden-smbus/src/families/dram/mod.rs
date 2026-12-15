@@ -7,6 +7,7 @@ use common::Io;
 use spd::{DDR4, DDR5, Slot};
 
 mod common;
+pub(crate) use common::is_dram_smbus;
 mod corsair_vengeance;
 mod crucial;
 #[cfg(test)]
