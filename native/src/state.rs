@@ -1277,6 +1277,7 @@ mod tests {
                 "auto_update",
                 "autostart",
                 "battery_alerts",
+                "battery_icon",
                 "battery_tray",
                 "close_conflicts",
                 "close_to_tray",

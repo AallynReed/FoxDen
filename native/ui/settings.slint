@@ -1,4 +1,5 @@
 import { Theme, I18n, Cut, Heading, Hint, Button, Slider, Toggle, Select, Scroll } from "widgets.slint";
+import { ColourRow } from "devices.slint";
 
 export struct ChangeRow {
     kind: string,
@@ -51,6 +52,22 @@ export struct Strip {
     leds: string,
 }
 
+export struct IconColour {
+    label: string,
+    c: color,
+    hex: string,
+}
+
+export struct IconDevice {
+    name: string,
+    index: int,
+}
+
+export struct IconSample {
+    icon: image,
+    label: string,
+}
+
 export global SettingsPage {
     in property <[string]> languages;
     in property <int> language-index;
@@ -70,6 +87,27 @@ export global SettingsPage {
     in property <string> changelog-title;
     callback open-logs();
     callback open-battery();
+
+    // The battery tray icon's look.
+    in property <int> icon-style;
+    in property <int> icon-inside;
+    in property <bool> icon-symbols;
+    in property <[string]> icon-kinds;
+    in property <[IconDevice]> icon-devices;
+    callback set-icon-symbol(int, int);
+    in property <bool> icon-bar;
+    in property <bool> icon-mark;
+    in property <bool> icon-tint;
+    in property <int> icon-by;
+    in property <[IconColour]> icon-colours;
+    in property <int> icon-low;
+    in property <int> icon-critical;
+    in property <bool> icon-light;
+    in property <[IconSample]> icon-samples;
+    callback open-icon();
+    callback set-icon(string, int);
+    callback set-icon-colour(int, color);
+    callback reset-icon();
 
     in property <bool> lighting;
     in property <bool> fans;
@@ -479,7 +517,7 @@ component Lead inherits Rectangle {
 
 component FeaturesSec inherits Group {
     title: I18n.t("Features");
-    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0) + (d.hit ? 1 : 0) + (e.hit ? 1 : 0) + (f.hit ? 1 : 0) + (h.hit ? 1 : 0);
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0) + (d.hit ? 1 : 0) + (e.hit ? 1 : 0) + (f.hit ? 1 : 0) + (h.hit ? 1 : 0) + (k.hit ? 1 : 0);
     a := Row {
         label: I18n.t("Lighting");
         whole: root.whole || b.hit;
@@ -525,7 +563,7 @@ component FeaturesSec inherits Group {
     e := Row {
         label: I18n.t("Batteries");
         hint: I18n.t("Shows wireless devices' battery levels in the tray.");
-        whole: root.whole || f.hit || h.hit;
+        whole: root.whole || f.hit || h.hit || k.hit;
         Toggle { label: I18n.t("Batteries"); on: SettingsPage.battery-tray; toggled(v) => { SettingsPage.set-flag("battery_tray", v); } }
     }
     f := Row {
@@ -538,6 +576,13 @@ component FeaturesSec inherits Group {
             on: SettingsPage.battery-alerts;
             toggled(v) => { SettingsPage.set-flag("battery_alerts", v); }
         }
+    }
+    k := Row {
+        label: I18n.t("Battery icons");
+        hint: I18n.t("Sets how the battery icons in the tray look.");
+        sub: true;
+        whole: root.whole || e.hit;
+        Button { text: I18n.t("Customise"); enabled: SettingsPage.battery-tray; clicked => { SettingsPage.open-icon(); } }
     }
     h := Row {
         label: I18n.t("Battery history");
@@ -1154,6 +1199,156 @@ export component Sheet inherits Rectangle {
     }
 }
 
+component MarkRow inherits Row {
+    in property <int> value;
+    callback moved(int);
+    whole: true;
+    Slider {
+        width: 128px;
+        label: root.label;
+        value: root.value;
+        minimum: 1;
+        maximum: 60;
+        step: 1;
+        changed(v) => { root.moved(round(v)); }
+    }
+    Text {
+        width: 40px;
+        text: root.value + "%";
+        color: Theme.text;
+        font-family: Theme.mono;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+component IconStrip inherits Rectangle {
+    height: 64px;
+    background: SettingsPage.icon-light ? #eeeeee : #1c1c1c;
+    border-width: 1px;
+    border-color: Theme.line;
+    accessible-role: groupbox;
+    accessible-label: I18n.t("Preview");
+    HorizontalLayout {
+        for p in SettingsPage.icon-samples: Rectangle {
+            horizontal-stretch: 1;
+            accessible-role: image;
+            accessible-label: p.label;
+            Image {
+                x: (parent.width - self.width) / 2;
+                y: 22px - self.height / 2;
+                width: p.icon.width * 1phx;
+                height: p.icon.height * 1phx;
+                source: p.icon;
+            }
+            Text {
+                y: 42px;
+                width: parent.width;
+                text: p.label;
+                color: SettingsPage.icon-light ? #4a4a4a : #b8b8b8;
+                font-size: 11px;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component IconLook inherits VerticalLayout {
+    Row {
+        label: I18n.t("Style");
+        whole: true;
+        Seg {
+            label: I18n.t("Style");
+            options: [I18n.t("Number"), I18n.t("Icon"), I18n.t("Battery"), I18n.t("Ring")];
+            index: SettingsPage.icon-style;
+            picked(i) => { SettingsPage.set-icon("style", i); }
+        }
+    }
+    Row {
+        label: I18n.t("Inside");
+        cond: SettingsPage.icon-style >= 2;
+        whole: true;
+        Seg {
+            label: I18n.t("Inside");
+            options: SettingsPage.icon-style == 3 ? [I18n.t("Number"), I18n.t("Icon"), I18n.t("Nothing")] : [I18n.t("Number"), I18n.t("Nothing")];
+            index: SettingsPage.icon-style == 3 ? SettingsPage.icon-inside : SettingsPage.icon-inside == 2 ? 1 : 0;
+            picked(i) => { SettingsPage.set-icon("inside", SettingsPage.icon-style == 3 ? i : i * 2); }
+        }
+    }
+    if SettingsPage.icon-symbols: VerticalLayout {
+        for d[i] in SettingsPage.icon-devices: Row {
+            label: d.name;
+            sub: true;
+            whole: true;
+            Select {
+                width: 210px;
+                label: d.name;
+                options: SettingsPage.icon-kinds;
+                index: d.index;
+                selected(p) => { SettingsPage.set-icon-symbol(i, p); }
+            }
+        }
+    }
+    Row {
+        label: I18n.t("Level bar");
+        cond: SettingsPage.icon-style <= 1;
+        whole: true;
+        Toggle { label: I18n.t("Level bar"); on: SettingsPage.icon-bar; toggled(v) => { SettingsPage.set-icon("bar", v ? 1 : 0); } }
+    }
+    Row {
+        label: I18n.t("Charging mark");
+        hint: SettingsPage.icon-style <= 1 ? I18n.t("Shows a bolt beside the number or icon while charging.") : I18n.t("Shows a bolt inside while charging.");
+        whole: true;
+        Toggle { label: I18n.t("Charging mark"); on: SettingsPage.icon-mark; toggled(v) => { SettingsPage.set-icon("charging_mark", v ? 1 : 0); } }
+    }
+    Row {
+        label: I18n.t("Coloured number or icon");
+        cond: SettingsPage.icon-style <= 1 || (SettingsPage.icon-style == 3 && SettingsPage.icon-inside != 2);
+        whole: true;
+        Toggle { label: I18n.t("Coloured number or icon"); on: SettingsPage.icon-tint; toggled(v) => { SettingsPage.set-icon("color_mark", v ? 1 : 0); } }
+    }
+    Row {
+        label: I18n.t("Colours");
+        whole: true;
+        Seg {
+            label: I18n.t("Colours");
+            options: [I18n.t("By level"), I18n.t("One colour"), I18n.t("By device")];
+            index: SettingsPage.icon-by;
+            picked(i) => { SettingsPage.set-icon("color_by", i); }
+        }
+    }
+    for by in [0, 1, 2]: VerticalLayout {
+        if by == SettingsPage.icon-by: VerticalLayout {
+            padding-left: 32px;
+            padding-right: 12px;
+            padding-top: 8px;
+            padding-bottom: 8px;
+            spacing: 8px;
+            for c[i] in SettingsPage.icon-colours: ColourRow {
+                label: c.label;
+                c: c.c;
+                hex: c.hex;
+                picked(col) => { SettingsPage.set-icon-colour(i, col); }
+            }
+            if SettingsPage.icon-colours.length == 0: Hint { text: I18n.t("No battery readings yet."); }
+        }
+    }
+    MarkRow {
+        label: I18n.t("Low at");
+        cond: SettingsPage.icon-by == 0;
+        hint: I18n.t("Low battery notifications keep their own levels.");
+        value: SettingsPage.icon-low;
+        moved(v) => { SettingsPage.set-icon("low_at", v); }
+    }
+    MarkRow {
+        label: I18n.t("Critical at");
+        cond: SettingsPage.icon-by == 0;
+        value: SettingsPage.icon-critical;
+        moved(v) => { SettingsPage.set-icon("critical_at", v); }
+    }
+}
+
 export component SettingsSheets inherits Rectangle {
     if SettingsPage.sheet != "": Rectangle {
         width: root.width;
@@ -1205,6 +1400,25 @@ export component SettingsSheets inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     Button { text: I18n.t("Close"); init => { self.focus(); } clicked => { SettingsPage.close-sheet(); } }
+                }
+            }
+            if SettingsPage.sheet == "battery-icon": Sheet {
+                parent-width: root.width;
+                wide: 560px;
+                x: (root.width - self.width) / 2;
+                y: max(16px, (root.height - self.preferred-height) / 2);
+                title: I18n.t("Battery icons");
+                IconStrip { }
+                looks := Scroll {
+                    height: min(root.height - 222px, look.preferred-height);
+                    content-height: look.preferred-height;
+                    look := IconLook { x: 0; width: looks.view-width; }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Button { text: I18n.t("Close"); primary: true; init => { self.focus(); } clicked => { SettingsPage.close-sheet(); } }
+                    Button { text: I18n.t("Reset to defaults"); clicked => { SettingsPage.reset-icon(); } }
                 }
             }
             if SettingsPage.sheet == "vmic": Sheet {

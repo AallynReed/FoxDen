@@ -59,6 +59,7 @@ pub struct Settings {
     pub battery_tray: bool,
     /// A notification when a wireless device's battery runs low.
     pub battery_alerts: bool,
+    pub battery_icon: crate::battery_icon::BatteryIcon,
     /// Lets AI assistants use FoxDen through foxden-mcp.exe.
     pub ai_access: bool,
 }
@@ -91,6 +92,7 @@ impl Default for Settings {
             send_reports: false,
             battery_tray: true,
             battery_alerts: true,
+            battery_icon: Default::default(),
             ai_access: false,
         }
     }
@@ -647,6 +649,19 @@ mod tests {
         save(&dir, &config).unwrap();
         assert_eq!(load(&dir), config);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_bad_battery_icon_value_keeps_the_rest() {
+        let c: Config = serde_json::from_value(serde_json::json!({
+            "settings": { "fps": 45, "battery_icon": { "style": "ring", "low": "red", "low_at": 40, "devices": { "m": [1, 2, 3] } } }
+        }))
+        .unwrap();
+        let icon = c.settings.battery_icon;
+        assert_eq!(c.settings.fps, 45);
+        assert_eq!(icon.style, crate::battery_icon::Style::Ring);
+        assert_eq!(icon.low, crate::battery_icon::BatteryIcon::default().low);
+        assert_eq!((icon.low_at, icon.devices["m"]), (40, [1, 2, 3]));
     }
 
     #[test]

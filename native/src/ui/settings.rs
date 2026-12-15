@@ -7,9 +7,11 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use tauri::{AppHandle, Manager};
 
 use super::{
-    AppWindow, ChangeRow, NetCard, NetField, NetFound, SettingsPage, StagePage, StateRow, Strip, View,
+    AppWindow, ChangeRow, IconColour, IconDevice, IconSample, NetCard, NetField, NetFound, SettingsPage, StagePage, StateRow, Strip, View,
     edit_settings, fill, jobs, report, s, shared, tr, with_view, with_win,
 };
+
+use crate::battery_icon::{self, BatteryIcon, ColorBy, Face, Inside, SYMBOLS, Style};
 
 pub const LANGS: [(&str, &str); 16] = [
     ("en", "English"),
@@ -195,6 +197,7 @@ const ATTACHMENT_MOST: u64 = 16 * 1024 * 1024;
 
 #[derive(Default)]
 struct Local {
+    icon_faces: Vec<Face>,
     net_found: Vec<Value>,
     net_status: String,
     net_searching: bool,
@@ -459,6 +462,7 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     bind_network(w, app);
     bind_strips(w, app);
     bind_vmic(w, app);
+    bind_icon(w, app);
     bind_conflicts(w, app);
     bind_updates(w, app);
     bind_feedback(w, app);
@@ -750,6 +754,166 @@ fn net_problems(w: &AppWindow) {
             .collect()
     });
     fill(g.get_net_problems(), rows, |m| g.set_net_problems(m));
+}
+
+fn edit_icon(app: &AppHandle, change: impl FnOnce(&mut BatteryIcon)) {
+    let mut icon = crate::state::lock(&shared(app)).config.settings.battery_icon.clone();
+    change(&mut icon);
+    edit_settings(app, |s| s["battery_icon"] = json!(icon));
+}
+
+/// Every device seen with a battery: key, name and type.
+fn icon_devices(icon: &BatteryIcon) -> Vec<(String, String, foxden_battery::Kind)> {
+    let mut out = crate::battery::present();
+    let seen = crate::battery_history::devices().into_iter();
+    let chosen = icon.devices.keys().chain(icon.symbols.keys()).map(|k| (k.clone(), k.clone()));
+    for (key, name) in seen.chain(chosen) {
+        if !out.iter().any(|d| d.0 == key) {
+            let kind = foxden_battery::util::guess_kind(&name);
+            out.push((key, name, kind));
+        }
+    }
+    out.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+    out
+}
+
+fn bind_icon(w: &AppWindow, app: &AppHandle) {
+    let g = w.global::<SettingsPage>();
+    let a = app.clone();
+    g.on_open_icon(move || {
+        local(|l| l.icon_faces.clear());
+        with_win(|w| w.global::<SettingsPage>().set_sheet("battery-icon".into()));
+        redraw(&a);
+    });
+    let a = app.clone();
+    g.on_set_icon(move |key, n| {
+        edit_icon(&a, |i| {
+            let level = n.clamp(1, 60) as u8;
+            match key.as_str() {
+                "style" => i.style = [Style::Number, Style::Icon, Style::Battery, Style::Ring][n.clamp(0, 3) as usize],
+                "color_by" => i.color_by = [ColorBy::Level, ColorBy::Single, ColorBy::Device][n.clamp(0, 2) as usize],
+                "inside" => i.inside = [Inside::Number, Inside::Icon, Inside::Nothing][n.clamp(0, 2) as usize],
+                "bar" => i.bar = n != 0,
+                "charging_mark" => i.charging_mark = n != 0,
+                "color_mark" => i.color_mark = n != 0,
+                "low_at" => {
+                    i.low_at = level;
+                    i.critical_at = i.critical_at.min(level);
+                }
+                "critical_at" => {
+                    i.critical_at = level;
+                    i.low_at = i.low_at.max(level);
+                }
+                _ => {}
+            }
+        });
+    });
+    let a = app.clone();
+    g.on_set_icon_colour(move |n, c| {
+        let c = [c.red(), c.green(), c.blue()];
+        edit_icon(&a, |i| match (i.color_by, n) {
+            (ColorBy::Level, 0) => i.normal = c,
+            (ColorBy::Level, 1) => i.low = c,
+            (ColorBy::Level, 2) => i.critical = c,
+            (ColorBy::Level, _) => i.charging = c,
+            (ColorBy::Single, _) => i.single = c,
+            (ColorBy::Device, n) => {
+                if let Some((key, ..)) = icon_devices(i).into_iter().nth(n as usize) {
+                    i.devices.insert(key, c);
+                }
+            }
+        });
+    });
+    let a = app.clone();
+    g.on_set_icon_symbol(move |n, pick| {
+        edit_icon(&a, |i| {
+            let Some((key, ..)) = icon_devices(i).into_iter().nth(n as usize) else { return };
+            match SYMBOLS.get((pick - 1).max(0) as usize) {
+                Some((s, _)) if pick > 0 => i.symbols.insert(key, *s),
+                _ => i.symbols.remove(&key),
+            };
+        });
+    });
+    let a = app.clone();
+    g.on_reset_icon(move || edit_icon(&a, |i| *i = BatteryIcon::default()));
+}
+
+fn show_icon(app: &AppHandle, g: &SettingsPage, saved: &Value) {
+    let icon: BatteryIcon = serde_json::from_value(saved.clone()).unwrap_or_default();
+    let devices = icon_devices(&icon);
+    let colours: Vec<(String, [u8; 3])> = match icon.color_by {
+        ColorBy::Level => vec![
+            (tr(app, "Normal"), icon.normal),
+            (tr(app, "Low"), icon.low),
+            (tr(app, "Critical"), icon.critical),
+            (tr(app, "Charging"), icon.charging),
+        ],
+        ColorBy::Single => vec![(tr(app, "Colour"), icon.single)],
+        ColorBy::Device => devices.iter().map(|(k, name, _)| (name.clone(), icon.device_color(k))).collect(),
+    };
+    let rows = colours
+        .into_iter()
+        .map(|(label, [r, gr, b])| IconColour {
+            label: label.into(),
+            c: slint::Color::from_rgb_u8(r, gr, b),
+            hex: format!("#{r:02X}{gr:02X}{b:02X}").into(),
+        })
+        .collect();
+    fill(g.get_icon_colours(), rows, |m| g.set_icon_colours(m));
+    g.set_icon_style(icon.style as i32);
+    g.set_icon_by(icon.color_by as i32);
+    g.set_icon_inside(icon.inside as i32);
+    g.set_icon_symbols(icon.has_symbol());
+    let mut kinds: Vec<SharedString> = vec![tr(app, "Automatic").into()];
+    kinds.extend(SYMBOLS.iter().map(|(_, label)| SharedString::from(tr(app, label))));
+    fill(g.get_icon_kinds(), kinds, |m| g.set_icon_kinds(m));
+    let picks = devices
+        .iter()
+        .map(|(key, name, _)| IconDevice {
+            name: name.into(),
+            index: icon.symbols.get(key).and_then(|p| SYMBOLS.iter().position(|s| s.0 == *p)).map_or(0, |i| i as i32 + 1),
+        })
+        .collect();
+    fill(g.get_icon_devices(), picks, |m| g.set_icon_devices(m));
+    g.set_icon_bar(icon.bar);
+    g.set_icon_mark(icon.charging_mark);
+    g.set_icon_tint(icon.color_mark);
+    g.set_icon_low(icon.low_at.into());
+    g.set_icon_critical(icon.critical_at.into());
+
+    let light = battery_icon::light_taskbar();
+    g.set_icon_light(light);
+    let sample = |(key, _, kind): &(String, String, foxden_battery::Kind), p: u8, charging| {
+        icon.face(key, *kind, p.to_string(), Some(p), charging, light)
+    };
+    let any = [(String::new(), String::new(), foxden_battery::Kind::Mouse)];
+    let shown = if devices.is_empty() { &any[..] } else { &devices[..] };
+    let samples: Vec<(String, Face)> = if devices.is_empty() || icon.color_by != ColorBy::Device {
+        [(100, false), (64, false), (icon.low_at, false), (icon.critical_at, false), (64, true)]
+            .into_iter()
+            .zip(shown.iter().cycle())
+            .map(|((p, charging), d)| {
+                let label = if charging { tr(app, "Charging") } else { format!("{p}%") };
+                (label, sample(d, p, charging))
+            })
+            .collect()
+    } else {
+        devices.iter().take(6).map(|d| (d.1.clone(), sample(d, 64, false))).collect()
+    };
+    let faces: Vec<Face> = samples.iter().map(|s| s.1.clone()).collect();
+    if local(|l| std::mem::replace(&mut l.icon_faces, faces.clone()) == faces) {
+        return;
+    }
+    let size = battery_icon::icon_size();
+    let rows: Vec<IconSample> = samples
+        .into_iter()
+        .map(|(label, face)| {
+            let (px, n) = face.render(size);
+            let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&px, n, n);
+            IconSample { icon: slint::Image::from_rgba8(buf), label: label.into() }
+        })
+        .collect();
+    g.set_icon_samples(ModelRc::new(VecModel::from(rows)));
 }
 
 fn bind_strips(w: &AppWindow, app: &AppHandle) {
@@ -1433,6 +1597,9 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
     g.set_fans(flag("fans_module", true));
     g.set_battery_tray(flag("battery_tray", true));
     g.set_battery_alerts(flag("battery_alerts", true));
+    if g.get_sheet() == "battery-icon" {
+        show_icon(app, &g, &settings["battery_icon"]);
+    }
     g.set_native_drivers(flag("native_drivers", true));
     g.set_net_enabled(flag("network_enabled", false));
     g.set_net_discover(settings["network"]["discover"].as_bool().unwrap_or(false));

@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use foxden_battery::Battery;
+use foxden_battery::{Battery, Kind};
 use foxden_core::{Batteries, BatteryLevel};
 use serde::Serialize;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter};
 use tauri_plugin_notification::NotificationExt;
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
+use crate::battery_icon::{self as icon, BatteryIcon, Face};
 use crate::state::{Shared, lock};
 
 const EVERY: Duration = Duration::from_secs(60);
@@ -27,6 +28,8 @@ pub struct Reading {
     name: String,
     percent: Option<u8>,
     charging: bool,
+    #[serde(skip)]
+    kind: Kind,
 }
 
 static READINGS: Mutex<Vec<Reading>> = Mutex::new(Vec::new());
@@ -40,17 +43,7 @@ thread_local! {
 #[derive(Clone, PartialEq)]
 struct Shown {
     tip: String,
-    text: String,
-    bar: Option<u8>,
-    tint: Tint,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Tint {
-    Normal,
-    Charging,
-    Low,
-    Critical,
+    face: Face,
 }
 
 pub fn spawn(app: AppHandle, shared: Shared) {
@@ -72,11 +65,16 @@ pub fn spawn(app: AppHandle, shared: Shared) {
         let mut logged: HashMap<String, String> = HashMap::new();
         let mut shown: HashMap<String, Shown> = HashMap::new();
         let mut last: Option<Instant> = None;
+        let mut look = BatteryIcon::default();
         let mut plugs = crate::state::Plugs::new();
         let mut plugged = foxden_battery::hid::fingerprint();
         plugs.moved();
         loop {
-            let on = lock(&shared).config.settings.battery_tray;
+            let (on, wanted_look) = {
+                let s = lock(&shared);
+                (s.config.settings.battery_tray, s.config.settings.battery_icon.clone())
+            };
+            let restyled = std::mem::replace(&mut look, wanted_look) != look;
             // A cable plugged in or pulled out shows up as a changed HID list: look again right away.
             let replugged = plugs.moved() && {
                 let now = foxden_battery::hid::fingerprint();
@@ -105,12 +103,10 @@ pub fn spawn(app: AppHandle, shared: Shared) {
                         let _ = app.notification().builder().title(title).body(body).show();
                     }
                 }
-                let wanted = known
-                    .iter()
-                    .map(|(k, (b, _))| (k.clone(), show(b)))
-                    .collect();
-                sync(&app, &mut shown, wanted);
+                sync(&app, &mut shown, show_all(&known, &look));
                 last = Some(now);
+            } else if restyled {
+                sync(&app, &mut shown, show_all(&known, &look));
             }
             thread::sleep(TICK);
         }
@@ -267,6 +263,7 @@ fn readings(known: &HashMap<String, (Battery, Instant)>) -> Vec<Reading> {
             name: b.name.clone(),
             percent: rough_percent(b),
             charging: b.charging && !b.full,
+            kind: b.kind,
         })
         .collect();
     out.sort_by(|a, b| (a.percent, &a.name).cmp(&(b.percent, &b.name)));
@@ -297,12 +294,22 @@ fn publish(app: &AppHandle, shared: &Shared, known: &HashMap<String, (Battery, I
     }
 }
 
+/// The devices with a battery right now: key, name and type.
+pub fn present() -> Vec<(String, String, Kind)> {
+    get_batteries().into_iter().map(|r| (r.key, r.name, r.kind)).collect()
+}
+
 #[tauri::command]
 pub fn get_batteries() -> Vec<Reading> {
     READINGS.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
-fn show(b: &Battery) -> Shown {
+fn show_all(known: &HashMap<String, (Battery, Instant)>, look: &BatteryIcon) -> HashMap<String, Shown> {
+    let light = icon::light_taskbar();
+    known.iter().map(|(k, (b, _))| (k.clone(), show(b, look, light))).collect()
+}
+
+fn show(b: &Battery, look: &BatteryIcon, light: bool) -> Shown {
     // Devices with only a few steps show a word, with a bar near that step.
     let bar = rough_percent(b);
     let text = match (b.percent, b.level.as_str()) {
@@ -311,12 +318,6 @@ fn show(b: &Battery) -> Shown {
         (None, "Low" | "Critical") => "LOW".into(),
         (None, l) if !l.is_empty() => l.chars().take(3).collect(),
         _ => "?".into(),
-    };
-    let tint = match bar {
-        _ if b.charging && !b.full => Tint::Charging,
-        Some(p) if p <= 10 => Tint::Critical,
-        Some(p) if p <= 25 => Tint::Low,
-        _ => Tint::Normal,
     };
     let level = match b.percent {
         Some(p) => format!("{p}%"),
@@ -344,9 +345,7 @@ fn show(b: &Battery) -> Shown {
     }
     Shown {
         tip: tip.chars().take(127).collect(),
-        text,
-        bar,
-        tint,
+        face: look.face(&b.key, b.kind, text, bar, b.charging && !b.full, light),
     }
 }
 
@@ -375,9 +374,8 @@ fn sync(app: &AppHandle, shown: &mut HashMap<String, Shown>, wanted: HashMap<Str
             for k in gone {
                 icons.remove(&k);
             }
-            let light = icon::light_taskbar();
             for (k, s) in changed {
-                let (rgba, size) = icon::render(&s.text, s.bar, s.tint, light);
+                let (rgba, size) = s.face.render(icon::icon_size());
                 let Ok(image) = Icon::from_rgba(rgba, size, size) else {
                     continue;
                 };
@@ -431,191 +429,6 @@ fn guid(key: &str) -> u128 {
     }
     // Version 8 (custom) and the RFC variant, so it is a well-formed GUID.
     (h & !(0xF << 76) & !(0x3 << 62)) | (0x8 << 76) | (0x2 << 62)
-}
-
-mod icon {
-    use super::Tint;
-    use windows_sys::Win32::Graphics::Gdi::{
-        ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS,
-        CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH,
-        DIB_RGB_COLORS, DeleteDC, DeleteObject, FW_BOLD, GdiFlush, OUT_DEFAULT_PRECIS,
-        SelectObject, SetBkMode, SetTextCharacterExtra, SetTextColor, TRANSPARENT, TextOutW,
-    };
-    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-    use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SM_CXSMICON};
-
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(Some(0)).collect()
-    }
-
-    pub fn light_taskbar() -> bool {
-        let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        let name = wide("SystemUsesLightTheme");
-        let mut v = 0u32;
-        let mut size = 4u32;
-        let ok = unsafe {
-            RegGetValueW(
-                HKEY_CURRENT_USER,
-                key.as_ptr(),
-                name.as_ptr(),
-                RRF_RT_REG_DWORD,
-                std::ptr::null_mut(),
-                &mut v as *mut u32 as _,
-                &mut size,
-            )
-        };
-        ok == 0 && v == 1
-    }
-
-    fn icon_size() -> u32 {
-        unsafe {
-            let tray = FindWindowW(wide("Shell_TrayWnd").as_ptr(), std::ptr::null());
-            let dpi = if tray.is_null() {
-                0
-            } else {
-                GetDpiForWindow(tray)
-            };
-            let dpi = if dpi == 0 { GetDpiForSystem() } else { dpi };
-            GetSystemMetricsForDpi(SM_CXSMICON, dpi).clamp(16, 64) as u32
-        }
-    }
-
-    /// White-on-black glyph coverage of `text` at `px`, in a `w`×`h` buffer.
-    fn glyphs(text: &str, px: i32, w: i32, h: i32) -> Vec<u8> {
-        let mut out = vec![0u8; (w * h) as usize];
-        unsafe {
-            let dc = CreateCompatibleDC(std::ptr::null_mut());
-            let mut bi: BITMAPINFO = std::mem::zeroed();
-            bi.bmiHeader = BITMAPINFOHEADER {
-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: w,
-                biHeight: -h,
-                biPlanes: 1,
-                biBitCount: 32,
-                biCompression: BI_RGB,
-                ..std::mem::zeroed()
-            };
-            let mut bits = std::ptr::null_mut();
-            let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
-            if bmp.is_null() || bits.is_null() {
-                DeleteDC(dc);
-                return out;
-            }
-            let old = SelectObject(dc, bmp);
-            let face = wide("Segoe UI");
-            let font = CreateFontW(
-                -px,
-                0,
-                0,
-                0,
-                FW_BOLD as i32,
-                0,
-                0,
-                0,
-                DEFAULT_CHARSET as u32,
-                OUT_DEFAULT_PRECIS as u32,
-                CLIP_DEFAULT_PRECIS as u32,
-                ANTIALIASED_QUALITY as u32,
-                DEFAULT_PITCH as u32,
-                face.as_ptr(),
-            );
-            let old_font = SelectObject(dc, font);
-            SetBkMode(dc, TRANSPARENT as i32);
-            SetTextColor(dc, 0x00FF_FFFF);
-            SetTextCharacterExtra(dc, if text.chars().count() >= 3 { -1 } else { 0 });
-            let t: Vec<u16> = text.encode_utf16().collect();
-            TextOutW(dc, 2, 0, t.as_ptr(), t.len() as i32);
-            GdiFlush();
-            let px = std::slice::from_raw_parts(bits as *const u32, (w * h) as usize);
-            for (o, p) in out.iter_mut().zip(px) {
-                *o = (*p & 0xFF) as u8;
-            }
-            SelectObject(dc, old_font);
-            DeleteObject(font);
-            SelectObject(dc, old);
-            DeleteObject(bmp);
-            DeleteDC(dc);
-        }
-        out
-    }
-
-    fn bounds(mask: &[u8], w: i32) -> Option<(i32, i32, i32, i32)> {
-        let mut b: Option<(i32, i32, i32, i32)> = None;
-        for (i, &a) in mask.iter().enumerate() {
-            if a == 0 {
-                continue;
-            }
-            let (x, y) = (i as i32 % w, i as i32 / w);
-            b = Some(match b {
-                None => (x, y, x, y),
-                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
-            });
-        }
-        b
-    }
-
-    /// The icon as straight-alpha RGBA, and its side length.
-    pub fn render(text: &str, bar: Option<u8>, tint: Tint, light: bool) -> (Vec<u8>, u32) {
-        let s = icon_size() as i32;
-        let bar_h = (s / 8).max(2);
-        let text_h = s - bar_h - 1;
-        let (w, h) = (s * 3, s * 2);
-        let mut best = None;
-        for px in (6..=text_h * 2).rev() {
-            let mask = glyphs(text, px, w, h);
-            let Some(b) = bounds(&mask, w) else { break };
-            if b.2 - b.0 < s && b.3 - b.1 < text_h {
-                best = Some((mask, b));
-                break;
-            }
-        }
-        let ink = if light {
-            [0u8, 0, 0]
-        } else {
-            [255u8, 255, 255]
-        };
-        let fill = match tint {
-            Tint::Charging => [0x3D, 0xA5, 0xF4],
-            Tint::Critical => [0xE5, 0x39, 0x35],
-            Tint::Low => [0xF5, 0xA6, 0x23],
-            Tint::Normal => [0x4C, 0xAF, 0x50],
-        };
-        let mut out = vec![0u8; (s * s * 4) as usize];
-        let mut put = |x: i32, y: i32, c: [u8; 3], a: u8| {
-            if x < 0 || y < 0 || x >= s || y >= s || a == 0 {
-                return;
-            }
-            let i = ((y * s + x) * 4) as usize;
-            out[i..i + 4].copy_from_slice(&[c[0], c[1], c[2], a]);
-        };
-        if let Some((mask, (x0, y0, x1, y1))) = best {
-            let (gw, gh) = (x1 - x0 + 1, y1 - y0 + 1);
-            let (ox, oy) = ((s - gw) / 2, (text_h - gh) / 2);
-            let text_ink = if tint == Tint::Critical { fill } else { ink };
-            for y in 0..gh {
-                for x in 0..gw {
-                    put(
-                        ox + x,
-                        oy + y,
-                        text_ink,
-                        mask[((y0 + y) * w + x0 + x) as usize],
-                    );
-                }
-            }
-        }
-        let filled = bar.map_or(0, |p| ((p as i32 * s + 50) / 100).max((p > 0) as i32));
-        for y in s - bar_h..s {
-            for x in 0..s {
-                if x < filled {
-                    put(x, y, fill, 255);
-                } else {
-                    put(x, y, ink, 70);
-                }
-            }
-        }
-        (out, s as u32)
-    }
 }
 
 #[cfg(test)]
@@ -765,9 +578,9 @@ mod tests {
             via: "USB cable".into(),
             ..device("m", Some(42))
         };
-        let s = show(&b);
-        assert_eq!(s.text, "42");
-        assert_eq!(s.tint, Tint::Charging);
+        let look = BatteryIcon::default();
+        let s = show(&b, &look, false);
+        assert_eq!(s.face, look.face("m", Kind::Other, "42".into(), Some(42), true, false));
         assert_eq!(s.tip, "Mouse: 42%, charging\nUSB cable");
     }
 }
