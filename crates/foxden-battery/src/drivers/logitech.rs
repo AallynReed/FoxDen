@@ -418,9 +418,11 @@ impl Link {
             return (None, Kind::Other);
         };
         let mut name = Vec::new();
+        let mut missed = false;
         if let Some(&len) = self.call(idx, f, 0, &[]).as_deref().and_then(|p| p.first()) {
             while name.len() < len as usize {
                 let Some(chunk) = self.call(idx, f, 1, &[name.len() as u8]) else {
+                    missed = true;
                     break;
                 };
                 let before = name.len();
@@ -440,14 +442,23 @@ impl Link {
             .and_then(|p| p.first().map(|&t| kind_of_type(t)));
         let name = String::from_utf8_lossy(&name).trim().to_string();
         (
-            (!name.is_empty()).then(|| display_name(&name)),
+            (!missed && !name.is_empty()).then(|| display_name(&name)),
             kind.unwrap_or_default(),
         )
     }
 
-    fn identity(&self, idx: u8) -> Option<(String, String)> {
-        let f = self.feature(idx, DEVICE_INFO)?;
-        identity(&self.call(idx, f, 0, &[])?)
+    /// The unit and model ids; the outer `None` means no reply came, the inner that it has none.
+    fn identity(&self, idx: u8) -> Option<Option<(String, String)>> {
+        let wait = Duration::from_millis(500);
+        let ask = |feature, params: &[u8]| self.send(idx, feature, SW_ID, params, false, wait);
+        let f = match ask(0x00, &DEVICE_INFO.to_be_bytes())? {
+            Ok(p) => p.first().copied().unwrap_or(0),
+            Err(_) => 0,
+        };
+        if f == 0 {
+            return Some(None);
+        }
+        Some(ask(f, &[])?.ok().and_then(|p| identity(&p)))
     }
 }
 
@@ -465,6 +476,38 @@ fn remembered(pid: u16, idx: u8, read: Option<(String, String)>) -> Option<(Stri
         }
         None => map.get(&(pid, idx)).cloned(),
     }
+}
+
+/// Polls a device may go without an identity or name before it is listed without one.
+const PATIENCE: u8 = 3;
+static MISSES: Mutex<Option<HashMap<(u16, u8), u8>>> = Mutex::new(None);
+
+/// True while a device whose identity or name never arrived should wait for the next poll, since
+/// listing it now would give it a second key or a wrong name until they come.
+fn wait_for_reply(pid: u16, idx: u8) -> bool {
+    let mut known = MISSES.lock().unwrap_or_else(|e| e.into_inner());
+    let n = known.get_or_insert_with(HashMap::new).entry((pid, idx)).or_default();
+    *n = n.saturating_add(1);
+    *n <= PATIENCE
+}
+
+/// Names and types by unit id, so a missed read never renames a device.
+type Names = HashMap<String, (Option<String>, Kind)>;
+static NAMES: Mutex<Option<Names>> = Mutex::new(None);
+
+fn last_known(unit: &str, name: Option<String>, kind: Kind) -> (Option<String>, Kind) {
+    let mut known = NAMES.lock().unwrap_or_else(|e| e.into_inner());
+    let last = known
+        .get_or_insert_with(HashMap::new)
+        .entry(unit.to_string())
+        .or_default();
+    if name.is_some() {
+        last.0 = name;
+    }
+    if kind != Kind::Other {
+        last.1 = kind;
+    }
+    last.clone()
 }
 
 /// One receiver, cable or Bluetooth link. Returns true when it reported or deduplicated a device.
@@ -505,9 +548,16 @@ fn poll_link(
             Some(Ok(p)) if p.first().is_some_and(|&v| v >= 2) => {
                 let (name, kind) = link.name_and_kind(idx);
                 let reading = link.battery_20(idx, pid);
-                let ident = reading
-                    .as_ref()
-                    .and_then(|_| remembered(pid, idx, link.identity(idx)));
+                if reading.is_none() {
+                    continue;
+                }
+                let read = (0..3).find_map(|_| link.identity(idx));
+                let missed = read.is_none();
+                let ident = remembered(pid, idx, read.flatten());
+                if missed && ident.is_none() && wait_for_reply(pid, idx) {
+                    any = true;
+                    continue;
+                }
                 (reading, name, kind, ident)
             }
             Some(Err(0x01)) => (link.battery_10(idx), None, Kind::Other, None),
@@ -522,6 +572,20 @@ fn poll_link(
             continue;
         }
 
+        let (name, kind) = match &ident {
+            Some((unit, _)) => match last_known(unit, name, kind) {
+                (None, _) => {
+                    let (name, kind) = link.name_and_kind(idx);
+                    last_known(unit, name, kind)
+                }
+                known => known,
+            },
+            None => (name, kind),
+        };
+        let unnamed = name.is_none() && (idx != DIRECT || main.product.is_empty());
+        if unnamed && ident.is_some() && wait_for_reply(pid, idx) {
+            continue;
+        }
         let name = name.unwrap_or_else(|| {
             if idx == DIRECT && !main.product.is_empty() {
                 main.product.clone()
@@ -861,6 +925,22 @@ mod tests {
         assert!(is_bluetooth(
             r"\\?\HID#{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&02046d_PID&b023#9&1&0000#{x}"
         ));
+    }
+
+    #[test]
+    fn a_device_that_never_answers_is_listed_in_the_end() {
+        let waits: Vec<bool> = (0..5).map(|_| wait_for_reply(0xFFF1, 1)).collect();
+        assert_eq!(waits, [true, true, true, false, false]);
+        assert!(wait_for_reply(0xFFF1, 2));
+    }
+
+    #[test]
+    fn a_missed_read_keeps_the_name_and_type() {
+        let name = || Some("Logitech G515 LS TKL".to_string());
+        assert_eq!(last_known("T1", None, Kind::Other), (None, Kind::Other));
+        assert_eq!(last_known("T1", name(), Kind::Keyboard), (name(), Kind::Keyboard));
+        assert_eq!(last_known("T1", None, Kind::Other), (name(), Kind::Keyboard));
+        assert_eq!(last_known("T2", None, Kind::Other), (None, Kind::Other));
     }
 
     #[test]
