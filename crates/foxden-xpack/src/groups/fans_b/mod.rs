@@ -8,7 +8,10 @@ mod cm_psu;
 mod commander_duo;
 mod commander_pro;
 mod coolit;
+mod corsair_psu;
 mod modern;
+mod msi_psu;
+mod nzxt_psu;
 mod platinum;
 mod thermaltake;
 mod util;
@@ -56,6 +59,21 @@ pub fn fan_ids() -> Vec<(u16, u16, &'static str)> {
             .iter()
             .map(|&(pid, name)| (cm_psu::VID, pid, name)),
     );
+    v.extend(
+        corsair_psu::IDS
+            .iter()
+            .map(|&(pid, name)| (corsair_psu::VID, pid, name)),
+    );
+    v.extend(
+        msi_psu::IDS
+            .iter()
+            .map(|&(pid, name)| (msi_psu::VID, pid, name)),
+    );
+    v.extend(
+        nzxt_psu::IDS
+            .iter()
+            .map(|&(pid, name)| (nzxt_psu::VID, pid, name)),
+    );
     v
 }
 
@@ -75,6 +93,12 @@ fn family(info: &Info) -> Option<(Make, String)> {
         Some((platinum::hub, platinum::key(info)))
     } else if cm_psu::wants(info) {
         Some((cm_psu::hub, cm_psu::key(info)))
+    } else if corsair_psu::wants(info) {
+        Some((corsair_psu::hub, corsair_psu::key(info)))
+    } else if msi_psu::wants(info) {
+        Some((msi_psu::hub, msi_psu::key(info)))
+    } else if nzxt_psu::wants(info) {
+        Some((nzxt_psu::hub, nzxt_psu::key(info)))
     } else {
         None
     }

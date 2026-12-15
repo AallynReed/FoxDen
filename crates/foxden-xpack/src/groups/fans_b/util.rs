@@ -103,3 +103,65 @@ pub fn u16le(b: &[u8], i: usize) -> Option<u16> {
 pub fn u16be(b: &[u8], i: usize) -> Option<u16> {
     Some(u16::from(*b.get(i)?) << 8 | u16::from(*b.get(i + 1)?))
 }
+
+/// A PMBus LINEAR11 value: five bits of signed exponent over eleven bits of signed mantissa.
+pub fn linear11(v: u16) -> f32 {
+    let exp = i32::from((v as i16) >> 11);
+    let mant = ((v & 0x7FF) as i16) << 5 >> 5;
+    f32::from(mant) * 2f32.powi(exp)
+}
+
+/// Where a reply that starts with `head` begins: first byte, or after a leading report id 0.
+pub fn reply_at(r: &[u8], head: &[u8]) -> Option<usize> {
+    if r.starts_with(head) {
+        Some(0)
+    } else if r.first() == Some(&0) && r[1..].starts_with(head) {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+pub mod fake {
+    use crate::hid::{Io, padded};
+    use std::sync::{Arc, Mutex};
+
+    pub type Sent = Arc<Mutex<Vec<Vec<u8>>>>;
+
+    /// Answers every write with what `reply` makes of it, and keeps the writes.
+    struct Scripted {
+        sent: Sent,
+        reply: fn(&[u8]) -> Vec<u8>,
+        owed: Option<Vec<u8>>,
+    }
+
+    pub fn scripted(reply: fn(&[u8]) -> Vec<u8>) -> (Sent, Box<dyn Io>) {
+        let sent = Sent::default();
+        let io = Scripted {
+            sent: sent.clone(),
+            reply,
+            owed: None,
+        };
+        (sent, Box::new(io))
+    }
+
+    impl Io for Scripted {
+        fn write(&mut self, data: &[u8], len: usize) -> Result<(), String> {
+            let p = padded(data, len);
+            self.owed = Some((self.reply)(&p));
+            self.sent.lock().unwrap().push(p);
+            Ok(())
+        }
+        fn feature(&mut self, _: &[u8], _: usize) -> Result<(), String> {
+            Ok(())
+        }
+        fn get_feature(&mut self, _: u8, _: usize) -> Result<Vec<u8>, String> {
+            Ok(Vec::new())
+        }
+        fn read(&mut self, _: usize, _: i32) -> Result<Vec<u8>, String> {
+            Ok(self.owed.take().unwrap_or_default())
+        }
+        fn sleep(&mut self, _: u64) {}
+    }
+}
