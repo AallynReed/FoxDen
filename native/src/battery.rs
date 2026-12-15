@@ -61,9 +61,9 @@ pub fn spawn(app: AppHandle, shared: Shared) {
             button_state: MouseButtonState::Up,
             ..
         } = event
-            && id.as_ref().starts_with(PREFIX)
+            && let Some(key) = id.as_ref().strip_prefix(PREFIX)
         {
-            crate::tray::show_window(app);
+            crate::ui::open_battery(app, key);
         }
     });
     crate::state::spawn_named("foxden-battery", move || {
@@ -93,6 +93,7 @@ pub fn spawn(app: AppHandle, shared: Shared) {
                 crate::priority::set_batteries(&polled);
                 merge(&mut known, polled, now);
                 publish(&app, &shared, &known);
+                crate::battery_history::record(&heard(&known, now));
                 for line in log_changes(&mut logged, &known) {
                     crate::log::info("battery", line);
                 }
@@ -235,6 +236,15 @@ fn merge(known: &mut HashMap<String, (Battery, Instant)>, polled: Vec<Battery>, 
         let grace = Duration::from_secs(b.grace_secs.into()).max(EVERY * 2);
         now.duration_since(*seen) < grace
     });
+}
+
+/// The devices that answered this poll with a percentage: key, name, per cent, charging.
+fn heard(known: &HashMap<String, (Battery, Instant)>, now: Instant) -> Vec<(String, String, u8, bool)> {
+    known
+        .iter()
+        .filter(|(_, (_, seen))| *seen == now)
+        .filter_map(|(k, (b, _))| Some((k.clone(), b.name.clone(), b.percent?, b.charging && !b.full)))
+        .collect()
 }
 
 /// The percentage, or one near the step of a device that only reports a few.
@@ -677,6 +687,15 @@ mod tests {
         assert!(known.contains_key("m"));
         merge(&mut known, vec![], t + EVERY * 3);
         assert!(known.is_empty());
+    }
+
+    #[test]
+    fn history_takes_only_devices_heard_this_poll() {
+        let mut known = HashMap::new();
+        let t = Instant::now();
+        merge(&mut known, vec![device("a", Some(50)), device("b", Some(70)), device("c", None)], t);
+        merge(&mut known, vec![device("a", Some(49))], t + EVERY);
+        assert_eq!(heard(&known, t + EVERY), [("a".to_string(), "Mouse".to_string(), 49, false)]);
     }
 
     #[test]

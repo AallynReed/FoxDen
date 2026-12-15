@@ -69,6 +69,7 @@ export global SettingsPage {
     in property <[ChangeRow]> changelog;
     in property <string> changelog-title;
     callback open-logs();
+    callback open-battery();
 
     in property <bool> lighting;
     in property <bool> fans;
@@ -478,7 +479,7 @@ component Lead inherits Rectangle {
 
 component FeaturesSec inherits Group {
     title: I18n.t("Features");
-    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0) + (d.hit ? 1 : 0) + (e.hit ? 1 : 0) + (f.hit ? 1 : 0);
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0) + (d.hit ? 1 : 0) + (e.hit ? 1 : 0) + (f.hit ? 1 : 0) + (h.hit ? 1 : 0);
     a := Row {
         label: I18n.t("Lighting");
         whole: root.whole || b.hit;
@@ -524,7 +525,7 @@ component FeaturesSec inherits Group {
     e := Row {
         label: I18n.t("Batteries");
         hint: I18n.t("Shows wireless devices' battery levels in the tray.");
-        whole: root.whole || f.hit;
+        whole: root.whole || f.hit || h.hit;
         Toggle { label: I18n.t("Batteries"); on: SettingsPage.battery-tray; toggled(v) => { SettingsPage.set-flag("battery_tray", v); } }
     }
     f := Row {
@@ -537,6 +538,13 @@ component FeaturesSec inherits Group {
             on: SettingsPage.battery-alerts;
             toggled(v) => { SettingsPage.set-flag("battery_alerts", v); }
         }
+    }
+    h := Row {
+        label: I18n.t("Battery history");
+        hint: I18n.t("Shows each device's battery level over the last 30 days. Clicking a battery icon in the tray opens it too.");
+        sub: true;
+        whole: root.whole || e.hit;
+        Button { text: I18n.t("Open"); clicked => { SettingsPage.open-battery(); } }
     }
 }
 

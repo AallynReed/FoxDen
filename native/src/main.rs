@@ -3,6 +3,7 @@
 mod apps;
 mod autostart;
 mod battery;
+mod battery_history;
 mod commands;
 mod config;
 mod conflicts;

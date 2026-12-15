@@ -2,6 +2,7 @@
 
 pub mod approval;
 pub(crate) mod audio;
+mod battery;
 mod clipboard;
 pub(crate) mod devices;
 mod effects;
@@ -220,6 +221,11 @@ fn build(app: &AppHandle) -> Result<AppWindow, slint::PlatformError> {
         CloseRequestResponse::HideWindow
     });
     Ok(w)
+}
+
+/// Opens the battery history on one device, from its tray icon.
+pub fn open_battery(app: &AppHandle, key: &str) {
+    battery::open(app, key);
 }
 
 pub fn light_theme() -> bool {

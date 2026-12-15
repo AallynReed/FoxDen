@@ -1,0 +1,244 @@
+import { Theme, I18n, Button, Select, Screen } from "widgets.slint";
+import { Seg } from "settings.slint";
+
+export global BatteryPage {
+    in property <[string]> devices;
+    in property <int> device;
+    in-out property <int> range;
+    in property <string> latest;
+    in property <string> lowest;
+    in property <string> highest;
+    in property <string> change;
+    in property <string> left;
+    in property <string> line-path;
+    in property <string> gap-path;
+    in property <string> charge-path;
+    in property <bool> dot-shown;
+    in property <length> dot-x;
+    in property <length> dot-y;
+    in property <bool> empty;
+    in-out property <bool> armed;
+    callback pick-device(int);
+    callback pick-range(int);
+    callback clear();
+    callback graph-size(float, float, float, float);
+}
+
+component Tile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> first;
+    horizontal-stretch: 1;
+    min-width: 0;
+    height: 52px;
+    accessible-role: text;
+    accessible-label: label + ": " + value;
+    if !root.first: Rectangle { x: 0; width: 1px; background: Theme.line; }
+    Text {
+        x: 12px;
+        y: 8px;
+        width: parent.width - 20px;
+        text: root.label;
+        color: Theme.muted;
+        font-size: 12px;
+        overflow: elide;
+    }
+    Text {
+        x: 12px;
+        y: 24px;
+        width: parent.width - 20px;
+        text: root.value;
+        color: Theme.text;
+        font-family: Theme.mono;
+        font-size: 16px;
+        overflow: elide;
+    }
+}
+
+component Graph inherits Rectangle {
+    property <length> x0: 46px;
+    property <length> x1: self.width - 14px;
+    property <length> y0: 12px;
+    property <length> y1: self.height - 26px;
+    function sized() { BatteryPage.graph-size(self.x0 / 1px, self.x1 / 1px, self.y0 / 1px, self.y1 / 1px); }
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.field;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: I18n.t("Battery level over time");
+    changed width => { self.sized(); }
+    changed height => { self.sized(); }
+    init => { self.sized(); }
+    for d in [0, 25, 50, 75, 100]: Rectangle {
+        y: round((root.y1 - d / 100 * (root.y1 - root.y0)) / 1px) * 1px;
+        height: 1px;
+        Rectangle {
+            x: root.x0;
+            width: root.x1 - root.x0;
+            background: Theme.line;
+        }
+        Text {
+            x: 0;
+            y: -8px;
+            width: root.x0 - 6px;
+            height: 16px;
+            text: d + "%";
+            color: Theme.muted;
+            font-family: Theme.mono;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    for t in [0, 1, 2, 3, 4]: Rectangle {
+        x: round((root.x0 + t / 4 * (root.x1 - root.x0)) / 1px) * 1px;
+        y: root.y0;
+        width: 1px;
+        height: root.y1 - root.y0;
+        background: Theme.line;
+        opacity: t == 0 || t == 4 ? 1 : 0.45;
+    }
+    Text {
+        x: root.x0;
+        y: root.height - 21px;
+        text: BatteryPage.range == 0 ? I18n.t("24 hours ago") : BatteryPage.range == 1 ? I18n.t("7 days ago") : I18n.t("30 days ago");
+        color: Theme.muted;
+        font-size: 12px;
+    }
+    Text {
+        x: root.x1 - self.width;
+        y: root.height - 21px;
+        text: I18n.t("Now");
+        color: Theme.muted;
+        font-size: 12px;
+    }
+    if BatteryPage.gap-path != "": Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        commands: BatteryPage.gap-path;
+        stroke: Theme.muted;
+        stroke-width: 1px;
+        stroke-dash-array: [3px, 3px];
+    }
+    if BatteryPage.line-path != "": Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        commands: BatteryPage.line-path;
+        stroke: Theme.text;
+        stroke-width: 2px;
+        stroke-line-join: bevel;
+    }
+    if BatteryPage.charge-path != "": Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        commands: BatteryPage.charge-path;
+        stroke: Theme.accent;
+        stroke-width: 2px;
+        stroke-line-join: bevel;
+    }
+    if BatteryPage.dot-shown: Rectangle {
+        x: BatteryPage.dot-x - 4px;
+        y: BatteryPage.dot-y - 4px;
+        width: 8px;
+        height: 8px;
+        background: Theme.field;
+        border-width: 2px;
+        border-color: Theme.accent;
+    }
+    if BatteryPage.empty: Text {
+        x: root.x0 + 10px;
+        y: root.y0 + 8px;
+        text: BatteryPage.devices.length == 0 ? I18n.t("No battery readings yet.") : I18n.t("No readings in this time.");
+        color: Theme.muted;
+        font-size: 12px;
+    }
+}
+
+export component BatteryWindow inherits Window {
+    title: I18n.t("Battery history");
+    icon: @image-url("../icons/32x32.png");
+    preferred-width: 720px;
+    preferred-height: 440px;
+    min-width: 520px;
+    min-height: 320px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 14px;
+    init => { Screen.width = self.width; Screen.height = self.height; }
+    changed width => { Screen.width = self.width; }
+    changed height => { Screen.height = self.height; }
+
+    VerticalLayout {
+        Rectangle {
+            background: Theme.panel;
+            HorizontalLayout {
+                padding: 8px;
+                padding-left: 12px;
+                padding-right: 12px;
+                spacing: 8px;
+                Select {
+                    width: 260px;
+                    h: 28px;
+                    label: I18n.t("Device");
+                    enabled: BatteryPage.devices.length > 0;
+                    options: BatteryPage.devices;
+                    index: BatteryPage.device;
+                    selected(i) => { BatteryPage.pick-device(i); }
+                }
+                Seg {
+                    label: I18n.t("Time shown");
+                    options: [I18n.t("24 hours"), I18n.t("7 days"), I18n.t("30 days")];
+                    index: BatteryPage.range;
+                    picked(i) => { BatteryPage.pick-range(i); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if BatteryPage.armed: Text { text: I18n.t("Clear history?"); color: Theme.text; vertical-alignment: center; }
+                if BatteryPage.armed: Button {
+                    height: 28px;
+                    text: I18n.t("Yes");
+                    clicked => { BatteryPage.armed = false; BatteryPage.clear(); }
+                }
+                if BatteryPage.armed: Button {
+                    height: 28px;
+                    text: I18n.t("No");
+                    init => { self.focus(); }
+                    clicked => { BatteryPage.armed = false; }
+                }
+                if !BatteryPage.armed: Button {
+                    height: 28px;
+                    enabled: BatteryPage.devices.length > 0;
+                    text: I18n.t("Clear history");
+                    clicked => { BatteryPage.armed = true; }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        Rectangle {
+            background: Theme.panel;
+            HorizontalLayout {
+                Tile { first: true; label: I18n.t("Latest"); value: BatteryPage.latest; }
+                Tile { label: I18n.t("Lowest"); value: BatteryPage.lowest; }
+                Tile { label: I18n.t("Highest"); value: BatteryPage.highest; }
+                Tile { label: I18n.t("Change"); value: BatteryPage.change; }
+                Tile { horizontal-stretch: 2; label: I18n.t("Time left"); value: BatteryPage.left; }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        VerticalLayout {
+            vertical-stretch: 1;
+            padding: 12px;
+            spacing: 8px;
+            Graph { vertical-stretch: 1; }
+            Text {
+                text: I18n.t("Orange is charging. Dashed spans are times without readings.");
+                color: Theme.muted;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

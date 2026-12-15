@@ -470,6 +470,8 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     let a = app.clone();
     g.on_open_logs(move || super::logs::open(&a));
     let a = app.clone();
+    g.on_open_battery(move || super::battery::open(&a, ""));
+    let a = app.clone();
     g.on_rescan(move || {
         let r = crate::commands::rescan(jobs(&a));
         if r.is_ok() {
@@ -1418,6 +1420,7 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
     let choice = settings["language"].as_str().unwrap_or("auto");
     let lang = crate::i18n::language(choice);
     super::logs::set_lang(app, &lang);
+    super::battery::set_lang(app, &lang);
     w.global::<super::I18n>().set_lang(lang.into());
     let mut langs: Vec<SharedString> = vec![tr(app, "Automatic").into()];
     langs.extend(LANGS.iter().map(|l| SharedString::from(l.1)));
