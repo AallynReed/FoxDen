@@ -1,5 +1,105 @@
 [
  {
+  "version": "0.24.2",
+  "date": "2026-12-15",
+  "fixed": [
+   "Wireless Logitech devices keep their name instead of sometimes showing as \"Logitech wireless device\"",
+   "A wireless Logitech device no longer sometimes gets a second battery icon and history after FoxDen starts"
+  ],
+  "i18n": {
+   "cs": {
+    "fixed": [
+     "Bezdrátová zařízení Logitech si drží svůj název a už se občas nezobrazují jako „Logitech wireless device“",
+     "Bezdrátové zařízení Logitech už po spuštění FoxDen občas nedostane druhou ikonu baterie a historii"
+    ]
+   },
+   "de": {
+    "fixed": [
+     "Kabellose Logitech-Geräte behalten ihren Namen und erscheinen nicht mehr manchmal als „Logitech wireless device“",
+     "Ein kabelloses Logitech-Gerät bekommt nach dem Start von FoxDen nicht mehr manchmal ein zweites Akkusymbol und einen zweiten Verlauf"
+    ]
+   },
+   "es": {
+    "fixed": [
+     "Los dispositivos inalámbricos de Logitech conservan su nombre y ya no aparecen a veces como «Logitech wireless device»",
+     "Un dispositivo inalámbrico de Logitech ya no recibe a veces un segundo icono de batería y un segundo historial al iniciar FoxDen"
+    ]
+   },
+   "fr": {
+    "fixed": [
+     "Les appareils sans fil Logitech gardent leur nom et n'apparaissent plus parfois comme « Logitech wireless device »",
+     "Un appareil sans fil Logitech ne reçoit plus parfois une deuxième icône de batterie et un deuxième historique au démarrage de FoxDen"
+    ]
+   },
+   "it": {
+    "fixed": [
+     "I dispositivi wireless Logitech mantengono il loro nome e non appaiono più a volte come \"Logitech wireless device\"",
+     "Un dispositivo wireless Logitech non riceve più a volte una seconda icona della batteria e una seconda cronologia all'avvio di FoxDen"
+    ]
+   },
+   "ja": {
+    "fixed": [
+     "Logitech のワイヤレスデバイスが「Logitech wireless device」と表示されることがある問題を修正し、名前が保たれるようになりました",
+     "FoxDen の起動後に Logitech のワイヤレスデバイスのバッテリーアイコンと履歴が二重になることがある問題を修正しました"
+    ]
+   },
+   "ko": {
+    "fixed": [
+     "Logitech 무선 장치가 가끔 \"Logitech wireless device\"로 표시되지 않고 이름을 유지합니다",
+     "FoxDen 시작 후 Logitech 무선 장치에 배터리 아이콘과 기록이 하나 더 생기는 일이 없어졌습니다"
+    ]
+   },
+   "nl": {
+    "fixed": [
+     "Draadloze Logitech-apparaten houden hun naam en verschijnen niet meer soms als \"Logitech wireless device\"",
+     "Een draadloos Logitech-apparaat krijgt na het starten van FoxDen niet meer soms een tweede batterijpictogram en geschiedenis"
+    ]
+   },
+   "pl": {
+    "fixed": [
+     "Bezprzewodowe urządzenia Logitech zachowują nazwę i nie pojawiają się już czasem jako „Logitech wireless device”",
+     "Bezprzewodowe urządzenie Logitech nie dostaje już czasem drugiej ikony baterii i drugiej historii po uruchomieniu FoxDen"
+    ]
+   },
+   "pt-PT": {
+    "fixed": [
+     "Os dispositivos sem fios da Logitech mantêm o nome e já não aparecem por vezes como \"Logitech wireless device\"",
+     "Um dispositivo sem fios da Logitech já não recebe por vezes um segundo ícone da bateria e um segundo histórico ao iniciar o FoxDen"
+    ]
+   },
+   "ru": {
+    "fixed": [
+     "Беспроводные устройства Logitech сохраняют своё имя и больше не показываются иногда как «Logitech wireless device»",
+     "У беспроводного устройства Logitech после запуска FoxDen больше не появляются иногда второй значок батареи и вторая история"
+    ]
+   },
+   "tr": {
+    "fixed": [
+     "Kablosuz Logitech cihazları adlarını korur ve artık bazen \"Logitech wireless device\" olarak görünmez",
+     "Kablosuz bir Logitech cihazı, FoxDen başladıktan sonra artık bazen ikinci bir pil simgesi ve geçmişi almaz"
+    ]
+   },
+   "uk": {
+    "fixed": [
+     "Бездротові пристрої Logitech зберігають свою назву й більше не показуються іноді як «Logitech wireless device»",
+     "Бездротовий пристрій Logitech після запуску FoxDen більше не отримує іноді другий значок батареї та другу історію"
+    ]
+   },
+   "zh-Hans": {
+    "fixed": [
+     "Logitech 无线设备会保留自己的名称，不再偶尔显示为“Logitech wireless device”",
+     "FoxDen 启动后，Logitech 无线设备不再偶尔出现第二个电池图标和第二份历史记录"
+    ]
+   },
+   "zh-Hant": {
+    "fixed": [
+     "Logitech 無線裝置會保留自己的名稱，不再偶爾顯示為「Logitech wireless device」",
+     "FoxDen 啟動後，Logitech 無線裝置不再偶爾出現第二個電池圖示和第二份歷史記錄"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.24.1",
   "date": "2026-12-15",
   "added": [
