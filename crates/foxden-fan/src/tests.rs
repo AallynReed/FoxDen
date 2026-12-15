@@ -115,6 +115,7 @@ fn rule(fan: &str, curve: &str, ramp: f32) -> FanRule {
         min_duty: 0.0,
         max_duty: 1.0,
         ramp,
+        pump: false,
     }
 }
 
@@ -1023,4 +1024,8 @@ fn a_pump_keeps_its_floor() {
     assert_eq!(duty(&status, 0), PUMP_FLOOR);
     let status = controller.apply(1.0, vec![reading("s0", "s0", 80.0)]);
     assert_eq!(duty(&status, 0), 1.0);
+    assert_eq!(floor("board/fan3", "Fan 3", false), 0.0);
+    assert_eq!(floor("board/fan3", "Fan 3", true), PUMP_FLOOR);
+    assert_eq!(floor("hub/1", "Pump", false), PUMP_FLOOR);
+    assert_eq!(floor("hub/aio1", "Fan", false), AIO_FLOOR);
 }

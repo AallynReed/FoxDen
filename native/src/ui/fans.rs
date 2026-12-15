@@ -229,6 +229,7 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     });
     g.on_toggle_sensor(|id| update(move |st| toggle_sensor(st, &id)));
     g.on_card_curve(|fan, i| update(move |st| card_curve(st, &fan, i)));
+    g.on_toggle_pump(|fan| update(move |st| toggle_pump(st, &fan)));
     g.on_apply(|| update(send));
     g.on_revert(|| update(revert));
     g.on_undo(|| update(undo));
@@ -330,10 +331,6 @@ fn speed(st: &St, rpm: Option<u32>) -> String {
     tf(st, "{0} rpm", &[&grouped])
 }
 
-fn pump(name: &str) -> bool {
-    name.split(|c: char| !c.is_alphanumeric())
-        .any(|w| w.eq_ignore_ascii_case("pump"))
-}
 
 fn source(id: &str) -> &'static str {
     let gpu = id
@@ -871,6 +868,14 @@ fn toggle_sensor(st: &mut St, id: &str) {
     });
 }
 
+fn toggle_pump(st: &mut St, fan: &str) {
+    edit(st, |st| {
+        if let Some(rule) = st.draft.rules.iter_mut().find(|r| r.fan == fan) {
+            rule.pump = !rule.pump;
+        }
+    });
+}
+
 fn card_curve(st: &mut St, fan: &str, i: i32) {
     let name = (i > 0)
         .then(|| st.draft.curves.get(i as usize - 1).map(|c| c.name.clone()))
@@ -888,6 +893,7 @@ fn card_curve(st: &mut St, fan: &str, i: i32) {
                 min_duty: 0.0,
                 max_duty: 1.0,
                 ramp: 0.2,
+                pump: false,
             }),
             (None, None) => {}
         }
@@ -1461,7 +1467,7 @@ fn render(st: &mut St, w: &AppWindow) {
     g.set_show_stop(has_state && state != "stopped");
     g.set_busy(!st.pending.is_empty());
     g.set_service_problem(st.told("service", "").into());
-    g.set_show_notice(has_state && !(running && !st.live.fans.is_empty()));
+    g.set_show_notice(has_state && running && st.live.fans.is_empty());
     g.set_show_offline(has_state && !running && !edited);
     g.set_open(open);
     g.set_running(running);
@@ -1649,7 +1655,9 @@ fn render_fans(st: &mut St, w: &AppWindow) {
         id: id.clone().into(),
         name: tr(st, &name).into(),
         tag: if was == rule { String::new() } else { tr(st, "Edited") }.into(),
-        pump: pump(&name),
+        pump: rule.is_some_and(|r| r.pump) || foxden_fan::pump_named(&id, &name),
+        pump_set: rule.is_some_and(|r| r.pump),
+        pump_named: foxden_fan::pump_named(&id, &name),
         wrong: now.as_ref().map(|n| st.trouble(n)).unwrap_or_default().into(),
         warn: if warn {
             tr(st, "The minimum is above the maximum, which the service does not accept.")
@@ -1838,7 +1846,7 @@ mod tests {
         St {
             draft: FanConfig {
                 curves: vec![Curve { name: "c".into(), sensors: vec!["s".into()], points: vec![(40.0, peak)], hysteresis: 2.0 }],
-                rules: vec![FanRule { fan: "f".into(), curve: "c".into(), min_duty: 0.1, max_duty: max, ramp: 0.1 }],
+                rules: vec![FanRule { fan: "f".into(), curve: "c".into(), min_duty: 0.1, max_duty: max, ramp: 0.1, pump: false }],
             },
             ..St::default()
         }

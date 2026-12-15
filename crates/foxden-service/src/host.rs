@@ -1091,6 +1091,7 @@ pub(crate) mod tests {
             min_duty: 0.0,
             max_duty: 1.0,
             ramp: 1.0,
+            pump: false,
         });
         save_config(&dir, &config).unwrap();
         dir

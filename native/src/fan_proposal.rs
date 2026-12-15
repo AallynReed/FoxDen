@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use foxden_client::{FanState, Service};
-use foxden_fan::{Curve, FanConfig, FanRule, Kind, PUMP_FLOOR, pump_like};
+use foxden_fan::{Curve, FanConfig, FanRule, Kind, floor, pump_like};
 use serde_json::{Value, json};
 
 use crate::state::lock;
@@ -143,7 +143,11 @@ pub fn propose(desk: &Desk, state: &FanState, args: &Value, client: &str, hooks:
         Some(r) if !r.is_empty() => r,
         _ => return Err("reason must be a short non-empty string.".into()),
     };
-    let config = from_percent(args)?;
+    let mut config = from_percent(args)?;
+    // Only the person at the PC says where a pump is.
+    for rule in &mut config.rules {
+        rule.pump = state.config.rules.iter().any(|r| r.fan == rule.fan && r.pump);
+    }
     check(&config, state)?;
     let now = rounded(&state.config);
     if tidy(&config) == tidy(&now) {
@@ -356,6 +360,7 @@ pub fn from_percent(args: &Value) -> Result<FanConfig, String> {
             min_duty: duty("min_duty", 0.0, 0.0)?,
             max_duty: duty("max_duty", 100.0, 0.0)?,
             ramp: duty("ramp", 20.0, 1.0)?,
+            pump: false,
             fan,
             curve,
         });
@@ -385,8 +390,9 @@ pub fn check(config: &FanConfig, state: &FanState) -> Result<(), String> {
             return Err(format!("There is no fan \"{}\". get_fan_config lists them.", rule.fan));
         }
         let name = live.map_or(rule.fan.as_str(), |f| f.name.as_str());
-        if pump_like(&rule.fan, name) && rule.max_duty < PUMP_FLOOR {
-            return Err(format!("{name} is a pump: its maximum duty must be at least {}%.", PUMP_FLOOR * 100.0));
+        let least = floor(&rule.fan, name, rule.pump);
+        if rule.max_duty < least {
+            return Err(format!("{name} is a pump: its maximum duty must be at least {}%.", least * 100.0));
         }
     }
     Ok(())
@@ -448,8 +454,8 @@ mod tests {
         let config = FanConfig {
             curves: vec![Curve { name: "Quiet".into(), sensors: vec!["cpu/package".into()], points: vec![(30.0, 0.25), (70.0, 0.8)], hysteresis: 2.0 }],
             rules: vec![
-                FanRule { fan: "board/fan2".into(), curve: "Quiet".into(), min_duty: 0.0, max_duty: 1.0, ramp: 0.2 },
-                FanRule { fan: "board/fan1".into(), curve: "Quiet".into(), min_duty: 0.123, max_duty: 0.9, ramp: 0.05 },
+                FanRule { fan: "board/fan2".into(), curve: "Quiet".into(), min_duty: 0.0, max_duty: 1.0, ramp: 0.2, pump: false },
+                FanRule { fan: "board/fan1".into(), curve: "Quiet".into(), min_duty: 0.123, max_duty: 0.9, ramp: 0.05, pump: false },
             ],
         };
         FanState {
@@ -524,7 +530,7 @@ mod tests {
         let pump = |v: &mut Value| v["rules"].as_array_mut().unwrap().push(json!({"fan": "aio/pump", "curve": "Quiet", "max_duty": 40}));
         assert!(refused(&pump).contains("pump"));
         let mut ok = base.clone();
-        ok["rules"].as_array_mut().unwrap().push(json!({"fan": "aio/pump", "curve": "Quiet", "max_duty": 60}));
+        ok["rules"].as_array_mut().unwrap().push(json!({"fan": "aio/pump", "curve": "Quiet", "max_duty": 75}));
         assert!(from_percent(&ok).and_then(|c| check(&c, &s)).is_ok());
     }
 
@@ -533,7 +539,7 @@ mod tests {
         let s = state();
         let mut after = s.config.clone();
         after.rules.retain(|r| r.fan != "board/fan2");
-        after.rules.push(FanRule { fan: "board/fan3".into(), curve: "Quiet".into(), min_duty: 0.3, max_duty: 1.0, ramp: 0.2 });
+        after.rules.push(FanRule { fan: "board/fan3".into(), curve: "Quiet".into(), min_duty: 0.3, max_duty: 1.0, ramp: 0.2, pump: false });
         let d = diff(&s.config, &after, &s);
         let names: Vec<&str> = d.changed.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Rear fan", "Front fan"]);

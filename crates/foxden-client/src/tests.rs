@@ -112,6 +112,7 @@ fn sample() -> FanConfig {
             min_duty: 0.2,
             max_duty: 1.0,
             ramp: 0.5,
+            pump: false,
         }],
     }
 }
@@ -547,6 +548,7 @@ fn drives_the_real_service() {
         min_duty: 0.3,
         max_duty: 1.0,
         ramp: 1.0,
+        pump: false,
     });
     let refused = client.set_config(&broken).unwrap_err();
     assert!(refused.contains("unknown curve"), "{refused}");

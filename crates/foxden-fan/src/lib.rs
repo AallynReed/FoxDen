@@ -26,7 +26,9 @@ pub const CRITICAL_CLEAR: f32 = 5.0;
 /// No rule may cap a fan below this, so a config cannot stop every fan for good.
 pub const MIN_MAX_DUTY: f32 = 0.2;
 /// The least a pump is driven at.
-pub const PUMP_FLOOR: f32 = 0.5;
+pub const PUMP_FLOOR: f32 = 0.7;
+/// The least anything else on a liquid cooler is driven at.
+pub const AIO_FLOOR: f32 = 0.5;
 const OVERHEAT: &str = "a CPU or GPU is critically hot, so every fan runs at full speed";
 
 /// What a sensor measures. Only temperatures can drive a curve.
@@ -99,6 +101,9 @@ pub struct FanRule {
     /// Largest duty change per second.
     #[serde(default = "default_ramp")]
     pub ramp: f32,
+    /// The person said a pump is on this header, whatever it is called.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pump: bool,
 }
 
 fn default_hysteresis() -> f32 {
@@ -140,7 +145,12 @@ impl FanConfig {
         let peaks: HashMap<String, f32> = self
             .curves
             .iter()
-            .map(|c| (c.name.clone(), c.points.iter().map(|p| p.1).fold(0.0, f32::max)))
+            .map(|c| {
+                (
+                    c.name.clone(),
+                    c.points.iter().map(|p| p.1).fold(0.0, f32::max),
+                )
+            })
             .collect();
         for rule in &mut self.rules {
             if rule.max_duty.is_finite() && rule.max_duty < MIN_MAX_DUTY {
@@ -382,7 +392,26 @@ fn overheated(sensors: &[SensorStatus], before: bool) -> bool {
     })
 }
 
-/// A pump or an AIO, by its id or name. Such fans never run below `PUMP_FLOOR`.
+/// A pump, by the word in its id or name.
+pub fn pump_named(id: &str, name: &str) -> bool {
+    [id, name].iter().any(|text| {
+        text.split(|c: char| !c.is_alphanumeric())
+            .any(|word| word.eq_ignore_ascii_case("pump"))
+    })
+}
+
+/// The least a fan is driven at: `PUMP_FLOOR` for a pump, `AIO_FLOOR` for the rest of a cooler.
+pub fn floor(id: &str, name: &str, pump: bool) -> f32 {
+    if pump || pump_named(id, name) {
+        PUMP_FLOOR
+    } else if pump_like(id, name) {
+        AIO_FLOOR
+    } else {
+        0.0
+    }
+}
+
+/// A pump or an AIO, by its id or name.
 pub fn pump_like(id: &str, name: &str) -> bool {
     let (id, name) = (id.to_lowercase(), name.to_lowercase());
     ["pump", "aio"]
@@ -535,11 +564,7 @@ impl Controller {
                             1.0
                         }
                     };
-                    let duty = if pump_like(slot.fan.id(), slot.fan.name()) {
-                        duty.max(PUMP_FLOOR)
-                    } else {
-                        duty
-                    };
+                    let duty = duty.max(floor(slot.fan.id(), slot.fan.name(), rule.pump));
                     if slot.rest == 0.0 {
                         slot.write(duty);
                     }

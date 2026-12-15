@@ -2598,6 +2598,9 @@ fn mic_tool_with(tool: &str, args: &Value, client: &str, gate: &Gate, hooks: &Mi
     if setup.source.is_empty() {
         return Err("Pick a microphone for the Mic channel first.".into());
     }
+    if setup.loopback {
+        return Err("The Mic channel is set to an output, not a microphone; nothing was recorded.".into());
+    }
     let what = match target {
         Some(_) => "then works out and applies new mic settings; Undo in the Audio tab puts the old ones back",
         None => "then measures it",

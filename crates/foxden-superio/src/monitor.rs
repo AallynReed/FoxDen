@@ -6,8 +6,7 @@ use std::time::{Duration, Instant};
 use foxden_fan::{Fan, FanBackend, Sensor};
 use foxden_pawnio::SharedLock;
 
-/// The pump never goes below this, whatever a curve asks.
-pub(crate) const PUMP_FLOOR: f32 = 0.7;
+pub(crate) use foxden_fan::PUMP_FLOOR;
 /// Readings stay good for this long, so one tick costs one pass over the chip.
 const FRESH: Duration = Duration::from_millis(500);
 
