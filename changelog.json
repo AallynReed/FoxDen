@@ -1,5 +1,121 @@
 [
  {
+  "version": "0.24.1",
+  "date": "2026-12-15",
+  "added": [
+   "Battery icons in the tray can show a number, a device icon, a battery or a ring, set under Settings > Batteries > Battery icons",
+   "Each device can have its own battery icon: keyboard, mouse, headphones, headset with microphone, controller, microphone, phone or battery",
+   "Battery icon colours can follow the level, stay one colour or differ per device, and you choose the low and critical levels"
+  ],
+  "i18n": {
+   "cs": {
+    "added": [
+     "Ikony baterie v oznamovací oblasti mohou ukazovat číslo, ikonu zařízení, baterii nebo kruh; nastavíte je v Nastavení > Baterie > Ikony baterie",
+     "Každé zařízení může mít vlastní ikonu baterie: klávesnice, myš, sluchátka, sluchátka s mikrofonem, ovladač, mikrofon, telefon nebo baterie",
+     "Barvy ikon baterie se mohou řídit stavem, zůstat jednotné nebo se lišit podle zařízení a nízký i kritický stav si zvolíte sami"
+    ]
+   },
+   "de": {
+    "added": [
+     "Akkusymbole im Infobereich können eine Zahl, ein Gerätesymbol, einen Akku oder einen Ring zeigen, einstellbar unter Einstellungen > Akkus > Akkusymbole",
+     "Jedes Gerät kann ein eigenes Akkusymbol haben: Tastatur, Maus, Kopfhörer, Headset mit Mikrofon, Controller, Mikrofon, Telefon oder Akku",
+     "Die Farben der Akkusymbole können dem Akkustand folgen, einheitlich sein oder sich je Gerät unterscheiden, und die Schwellen für niedrig und kritisch sind wählbar"
+    ]
+   },
+   "es": {
+    "added": [
+     "Los iconos de batería de la bandeja pueden mostrar un número, un icono de dispositivo, una batería o un anillo, en Ajustes > Baterías > Iconos de batería",
+     "Cada dispositivo puede tener su propio icono de batería: teclado, ratón, auriculares, auriculares con micrófono, mando, micrófono, teléfono o batería",
+     "Los colores de los iconos de batería pueden seguir el nivel, ser uno solo o variar por dispositivo, y tú eliges los niveles bajo y crítico"
+    ]
+   },
+   "fr": {
+    "added": [
+     "Les icônes de batterie de la zone de notification peuvent afficher un nombre, une icône d'appareil, une batterie ou un anneau, dans Paramètres > Batteries > Icônes de batterie",
+     "Chaque appareil peut avoir sa propre icône de batterie : clavier, souris, écouteurs, casque avec micro, manette, micro, téléphone ou batterie",
+     "Les couleurs des icônes de batterie peuvent suivre le niveau, rester uniques ou varier par appareil, et vous choisissez les niveaux faible et critique"
+    ]
+   },
+   "it": {
+    "added": [
+     "Le icone della batteria nell'area di notifica possono mostrare un numero, l'icona del dispositivo, una batteria o un anello, in Impostazioni > Batterie > Icone della batteria",
+     "Ogni dispositivo può avere la propria icona della batteria: tastiera, mouse, auricolari, cuffie con microfono, controller, microfono, telefono o batteria",
+     "I colori delle icone della batteria possono seguire il livello, restare uno solo o variare per dispositivo, e scegli tu i livelli basso e critico"
+    ]
+   },
+   "ja": {
+    "added": [
+     "トレイのバッテリーアイコンに数字、デバイスのアイコン、バッテリー、リングを表示できます。設定は 設定 > バッテリー > バッテリーアイコン にあります",
+     "デバイスごとにバッテリーアイコンを選べます: キーボード、マウス、ヘッドホン、マイク付きヘッドセット、コントローラー、マイク、スマートフォン、バッテリー",
+     "バッテリーアイコンの色は残量別、単色、デバイス別から選べ、低下と危険の基準も設定できます"
+    ]
+   },
+   "ko": {
+    "added": [
+     "트레이의 배터리 아이콘에 숫자, 장치 아이콘, 배터리, 링을 표시할 수 있으며 설정 > 배터리 > 배터리 아이콘에서 설정합니다",
+     "장치마다 배터리 아이콘을 고를 수 있습니다: 키보드, 마우스, 헤드폰, 마이크 달린 헤드셋, 컨트롤러, 마이크, 휴대폰, 배터리",
+     "배터리 아이콘 색은 잔량별, 한 가지 색, 장치별 중에서 고르고 낮음과 위험 기준도 정할 수 있습니다"
+    ]
+   },
+   "nl": {
+    "added": [
+     "Batterijpictogrammen in het systeemvak kunnen een getal, een apparaatpictogram, een batterij of een ring tonen, in te stellen bij Instellingen > Batterijen > Batterijpictogrammen",
+     "Elk apparaat kan een eigen batterijpictogram hebben: toetsenbord, muis, koptelefoon, headset met microfoon, controller, microfoon, telefoon of batterij",
+     "De kleuren van batterijpictogrammen kunnen het niveau volgen, één kleur blijven of per apparaat verschillen, en je kiest zelf de niveaus voor laag en kritiek"
+    ]
+   },
+   "pl": {
+    "added": [
+     "Ikony baterii w zasobniku mogą pokazywać liczbę, ikonę urządzenia, baterię lub pierścień; ustawisz to w Ustawienia > Baterie > Ikony baterii",
+     "Każde urządzenie może mieć własną ikonę baterii: klawiatura, mysz, słuchawki, słuchawki z mikrofonem, kontroler, mikrofon, telefon lub bateria",
+     "Kolory ikon baterii mogą zależeć od poziomu, być jednolite lub różnić się między urządzeniami, a poziom niski i krytyczny wybierasz samodzielnie"
+    ]
+   },
+   "pt-PT": {
+    "added": [
+     "Os ícones da bateria na área de notificação podem mostrar um número, um ícone do dispositivo, uma bateria ou um anel, em Definições > Baterias > Ícones da bateria",
+     "Cada dispositivo pode ter o seu próprio ícone da bateria: teclado, rato, auscultadores, auscultadores com microfone, comando, microfone, telemóvel ou bateria",
+     "As cores dos ícones da bateria podem seguir o nível, ser uma só ou variar por dispositivo, e pode escolher os níveis baixo e crítico"
+    ]
+   },
+   "ru": {
+    "added": [
+     "Значки батареи в трее могут показывать число, значок устройства, батарею или кольцо; настройка в Настройки > Батареи > Значки батареи",
+     "У каждого устройства может быть свой значок батареи: клавиатура, мышь, наушники, гарнитура с микрофоном, геймпад, микрофон, телефон или батарея",
+     "Цвета значков батареи могут зависеть от уровня, быть одинаковыми или различаться по устройствам, а низкий и критический уровни вы выбираете сами"
+    ]
+   },
+   "tr": {
+    "added": [
+     "Tepsideki pil simgeleri sayı, cihaz simgesi, pil veya halka gösterebilir; ayarı Ayarlar > Piller > Pil simgeleri altındadır",
+     "Her cihazın kendi pil simgesi olabilir: klavye, fare, kulaklık, mikrofonlu kulaklık, oyun kolu, mikrofon, telefon veya pil",
+     "Pil simgesi renkleri seviyeye göre değişebilir, tek renk kalabilir veya cihaza göre farklı olabilir; düşük ve kritik seviyeleri siz seçersiniz"
+    ]
+   },
+   "uk": {
+    "added": [
+     "Значки батареї в треї можуть показувати число, значок пристрою, батарею або кільце; налаштування в Налаштування > Акумулятори > Значки батареї",
+     "Кожен пристрій може мати власний значок батареї: клавіатура, миша, навушники, гарнітура з мікрофоном, геймпад, мікрофон, телефон або батарея",
+     "Кольори значків батареї можуть залежати від рівня, бути однаковими або різнитися за пристроями, а низький і критичний рівні ви обираєте самі"
+    ]
+   },
+   "zh-Hans": {
+    "added": [
+     "托盘中的电池图标可以显示数字、设备图标、电池或圆环，在 设置 > 电池 > 电池图标 中设置",
+     "每个设备都可以有自己的电池图标：键盘、鼠标、头戴式耳机、带麦克风的耳机、手柄、麦克风、手机或电池",
+     "电池图标的颜色可以按电量变化、使用单一颜色或按设备区分，低电量和严重低电量的阈值也可以自选"
+    ]
+   },
+   "zh-Hant": {
+    "added": [
+     "系統匣中的電池圖示可以顯示數字、裝置圖示、電池或圓環，在 設定 > 電池 > 電池圖示 中設定",
+     "每個裝置都可以有自己的電池圖示：鍵盤、滑鼠、頭戴式耳機、附麥克風的耳機、控制器、麥克風、手機或電池",
+     "電池圖示的顏色可以依電量變化、使用單一顏色或依裝置區分，低電量和嚴重低電量的門檻也可以自選"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.24.0",
   "date": "2026-12-15",
   "added": [
