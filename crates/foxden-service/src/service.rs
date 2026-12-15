@@ -47,7 +47,7 @@ fn open(access: ServiceAccess) -> Result<Service, String> {
     manager.open_service(NAME, access).map_err(describe)
 }
 
-/// A service that gave up is started again twice, then left stopped until someone looks.
+/// A service that gave up is always started again, so the fans are never left without it.
 fn failure_actions() -> ServiceFailureActions {
     let after = |action_type, seconds| ServiceAction {
         action_type,
@@ -60,7 +60,7 @@ fn failure_actions() -> ServiceFailureActions {
         actions: Some(vec![
             after(ServiceActionType::Restart, 5),
             after(ServiceActionType::Restart, 60),
-            after(ServiceActionType::None, 0),
+            after(ServiceActionType::Restart, 300),
         ]),
     }
 }
@@ -311,12 +311,14 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_service_is_restarted_twice_and_then_left_alone() {
+    fn a_failed_service_is_always_restarted_more_slowly_each_time() {
         let actions = failure_actions().actions.unwrap();
-        let kinds: Vec<_> = actions.iter().map(|action| action.action_type).collect();
-        let (restart, none) = (ServiceActionType::Restart, ServiceActionType::None);
-        assert_eq!(kinds, [restart, restart, none]);
-        assert!(actions[0].delay < actions[1].delay);
+        assert!(
+            actions
+                .iter()
+                .all(|action| action.action_type == ServiceActionType::Restart)
+        );
+        assert!(actions[0].delay < actions[1].delay && actions[1].delay < actions[2].delay);
     }
 
     /// Runs `stop_and_wait` against a service that goes through `states`; returns the result
