@@ -9,8 +9,13 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Given when Windows starts the app at sign-in, which then stays in the tray.
 pub const TRAY_ARG: &str = "--tray";
 
+/// Runs a Windows tool from System32, never one found by name on the search path.
 fn run(program: &str, args: &[&str]) -> Result<std::process::Output, String> {
-    Command::new(program)
+    let root = std::env::var_os("SystemRoot").ok_or("SystemRoot is not set")?;
+    let path = std::path::Path::new(&root)
+        .join("System32")
+        .join(format!("{program}.exe"));
+    Command::new(path)
         .args(args)
         .creation_flags(CREATE_NO_WINDOW)
         .output()
@@ -65,12 +70,23 @@ pub fn set(enabled: bool) -> Result<(), String> {
 
 fn create(name: &str, exe: &str) -> Result<(), String> {
     let xml = task_xml(&user(), exe);
-    let file = std::env::temp_dir().join("foxden-task.xml");
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let file = std::env::temp_dir().join(format!("foxden-task-{}-{stamp}.xml", std::process::id()));
     let wide: Vec<u8> = std::iter::once(0xFEFFu16)
         .chain(xml.encode_utf16())
         .flat_map(u16::to_le_bytes)
         .collect();
-    std::fs::write(&file, wide).map_err(|e| e.to_string())?;
+    {
+        use std::io::Write;
+        let mut new = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+            .map_err(|e| e.to_string())?;
+        new.write_all(&wide).map_err(|e| e.to_string())?;
+    }
     let path = file.display().to_string();
     let output = run("schtasks", &["/Create", "/TN", name, "/XML", &path, "/F"]);
     let _ = std::fs::remove_file(&file);

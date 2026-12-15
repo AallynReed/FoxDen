@@ -17,6 +17,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::state::{Shared, lock};
 
 const ENDPOINT: &str = "https://github.com/AallynReed/FoxDen/releases/latest/download/latest.json";
+const DOWNLOADS: &str = "https://github.com/AallynReed/FoxDen/releases/download/";
 const CHANGELOG: &str = "https://github.com/AallynReed/FoxDen/releases/latest/download/changelog.json";
 const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI2OUExOEQ0OTdDRTBEMDEKUldRQkRjNlgxQmlhdHNRcDlJR2xIcVh4R1dobE1tU0JCMW0yall4U3BoRVdJcW9jTXh1WmVldVQK";
 const TARGETS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
@@ -167,6 +168,9 @@ fn read_release(json: &Value) -> Result<Release, String> {
         })
         .or_else(|| Some((json["url"].as_str()?, json["signature"].as_str()?)))
         .ok_or("the release has no Windows installer")?;
+    if !url.starts_with(DOWNLOADS) {
+        return Err("the release points somewhere other than FoxDen's downloads".into());
+    }
     Ok(Release {
         version: version.trim_start_matches('v').to_string(),
         url: url.to_string(),
