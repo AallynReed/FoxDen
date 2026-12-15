@@ -1,5 +1,377 @@
 [
  {
+  "version": "0.24.0",
+  "date": "2026-12-15",
+  "added": [
+   "Battery history: a graph of each wireless device's level over 24 hours, 7 days or 30 days, with an estimate of the time left",
+   "Fans: tick \"A pump is on this header\" and that header never runs below 70%"
+  ],
+  "changed": [
+   "Clicking a battery icon in the tray opens that device's battery history",
+   "Pumps never run below 70%, and the other fans of a liquid cooler never below 50%",
+   "The fan service always starts again after a failure, so the fans are never left without it"
+  ],
+  "fixed": [
+   "Memory detection no longer writes to a device that has not said it is memory",
+   "Other programs on the SMBus can no longer cut into lighting writes to ASUS boards and memory",
+   "Updates are only downloaded from FoxDen's own release page",
+   "Start with Windows runs the Windows tools from the system folder only",
+   "With no fan headers it can control, the Fans tab says so instead of naming a missing helper"
+  ],
+  "devices": [
+   "Fan speed, temperature and output power for Corsair HXi and RMi, MSI MEG Ai1300P and NZXT E500, E650 and E850 power supplies",
+   "Lighting for the Razer Reclusa X Mini 65%",
+   "Battery and headset settings for one more Audeze Maxwell 2 version"
+  ],
+  "i18n": {
+   "cs": {
+    "added": [
+     "Historie baterie: graf stavu baterie každého bezdrátového zařízení za 24 hodin, 7 dní nebo 30 dní, s odhadem zbývajícího času",
+     "Ventilátory: zaškrtněte „Na tomto konektoru je čerpadlo“ a konektor nikdy neklesne pod 70 %"
+    ],
+    "changed": [
+     "Kliknutí na ikonu baterie v oznamovací oblasti otevře historii baterie daného zařízení",
+     "Čerpadla nikdy neběží pod 70 % a ostatní ventilátory vodního chlazení nikdy pod 50 %",
+     "Služba ventilátorů se po selhání vždy znovu spustí, takže ventilátory bez ní nikdy nezůstanou"
+    ],
+    "fixed": [
+     "Detekce paměti už nezapisuje do zařízení, které se neohlásilo jako paměť",
+     "Jiné programy na sběrnici SMBus už nemohou vstoupit do zápisů osvětlení pro desky ASUS a paměti",
+     "Aktualizace se stahují jen ze stránky vydání FoxDen",
+     "Spuštění s Windows používá nástroje Windows jen ze systémové složky",
+     "Když FoxDen nemůže řídit žádné konektory ventilátorů, karta Ventilátory to řekne místo zmínky o chybějícím pomocníkovi"
+    ],
+    "devices": [
+     "Otáčky ventilátoru, teplota a výstupní výkon zdrojů Corsair HXi a RMi, MSI MEG Ai1300P a NZXT E500, E650 a E850",
+     "Osvětlení pro Razer Reclusa X Mini 65%",
+     "Baterie a nastavení náhlavní soupravy pro další verzi Audeze Maxwell 2"
+    ]
+   },
+   "de": {
+    "added": [
+     "Akkuverlauf: ein Diagramm des Akkustands jedes drahtlosen Geräts über 24 Stunden, 7 Tage oder 30 Tage, mit geschätzter Restzeit",
+     "Lüfter: „An diesem Anschluss hängt eine Pumpe“ ankreuzen, dann läuft der Anschluss nie unter 70 %"
+    ],
+    "changed": [
+     "Ein Klick auf ein Akkusymbol im Infobereich öffnet den Akkuverlauf dieses Geräts",
+     "Pumpen laufen nie unter 70 %, die übrigen Lüfter einer Wasserkühlung nie unter 50 %",
+     "Der Lüfterdienst startet nach einem Fehler immer wieder, damit die Lüfter nie ohne ihn bleiben"
+    ],
+    "fixed": [
+     "Die Speichererkennung schreibt nicht mehr auf ein Gerät, das sich nicht als Speicher gemeldet hat",
+     "Andere Programme am SMBus können nicht mehr in Beleuchtungsbefehle für ASUS-Boards und Speicher hineinfunken",
+     "Updates werden nur von der Release-Seite von FoxDen geladen",
+     "Der Start mit Windows führt die Windows-Werkzeuge nur aus dem Systemordner aus",
+     "Ohne steuerbare Lüfteranschlüsse sagt der Tab Lüfter das, statt einen fehlenden Helfer zu nennen"
+    ],
+    "devices": [
+     "Lüfterdrehzahl, Temperatur und Ausgangsleistung für Netzteile Corsair HXi und RMi, MSI MEG Ai1300P und NZXT E500, E650 und E850",
+     "Beleuchtung für das Razer Reclusa X Mini 65%",
+     "Akku und Headset-Einstellungen für eine weitere Version des Audeze Maxwell 2"
+    ]
+   },
+   "es": {
+    "added": [
+     "Historial de batería: un gráfico del nivel de cada dispositivo inalámbrico en 24 horas, 7 días o 30 días, con una estimación del tiempo restante",
+     "Ventiladores: marca «Hay una bomba en este conector» y ese conector nunca baja del 70 %"
+    ],
+    "changed": [
+     "Al hacer clic en un icono de batería de la bandeja se abre el historial de batería de ese dispositivo",
+     "Las bombas nunca bajan del 70 % y los demás ventiladores de una refrigeración líquida nunca del 50 %",
+     "El servicio de ventiladores siempre vuelve a iniciarse tras un fallo, para que los ventiladores nunca se queden sin él"
+    ],
+    "fixed": [
+     "La detección de memoria ya no escribe en un dispositivo que no ha dicho que es memoria",
+     "Otros programas en el SMBus ya no pueden colarse en las escrituras de iluminación de placas ASUS y memoria",
+     "Las actualizaciones solo se descargan de la página de versiones de FoxDen",
+     "Iniciar con Windows ejecuta las herramientas de Windows solo desde la carpeta del sistema",
+     "Si no hay conectores de ventilador que pueda controlar, la pestaña Ventiladores lo dice en vez de nombrar un ayudante que falta"
+    ],
+    "devices": [
+     "Velocidad del ventilador, temperatura y potencia de salida para fuentes Corsair HXi y RMi, MSI MEG Ai1300P y NZXT E500, E650 y E850",
+     "Iluminación para el Razer Reclusa X Mini 65%",
+     "Batería y ajustes de auriculares para otra versión del Audeze Maxwell 2"
+    ]
+   },
+   "fr": {
+    "added": [
+     "Historique de la batterie : un graphique du niveau de chaque appareil sans fil sur 24 heures, 7 jours ou 30 jours, avec une estimation du temps restant",
+     "Ventilateurs : cochez « Une pompe est branchée sur ce connecteur » et ce connecteur ne descend jamais sous 70 %"
+    ],
+    "changed": [
+     "Un clic sur une icône de batterie dans la zone de notification ouvre l'historique de la batterie de cet appareil",
+     "Les pompes ne descendent jamais sous 70 %, et les autres ventilateurs d'un watercooling jamais sous 50 %",
+     "Le service des ventilateurs redémarre toujours après une panne, pour que les ventilateurs ne restent jamais sans lui"
+    ],
+    "fixed": [
+     "La détection de la mémoire n'écrit plus sur un appareil qui n'a pas dit être de la mémoire",
+     "Les autres programmes sur le SMBus ne peuvent plus s'intercaler dans les écritures d'éclairage des cartes ASUS et de la mémoire",
+     "Les mises à jour ne sont téléchargées que depuis la page des versions de FoxDen",
+     "Le démarrage avec Windows lance les outils Windows uniquement depuis le dossier système",
+     "Sans connecteur de ventilateur contrôlable, l'onglet Ventilateurs le dit au lieu de citer un assistant manquant"
+    ],
+    "devices": [
+     "Vitesse du ventilateur, température et puissance de sortie pour les alimentations Corsair HXi et RMi, MSI MEG Ai1300P et NZXT E500, E650 et E850",
+     "Éclairage pour le Razer Reclusa X Mini 65%",
+     "Batterie et réglages du casque pour une autre version de l'Audeze Maxwell 2"
+    ]
+   },
+   "it": {
+    "added": [
+     "Cronologia batteria: un grafico del livello di ogni dispositivo wireless su 24 ore, 7 giorni o 30 giorni, con una stima del tempo rimanente",
+     "Ventole: spunta «A questo connettore è collegata una pompa» e quel connettore non scende mai sotto il 70%"
+    ],
+    "changed": [
+     "Un clic su un'icona della batteria nell'area di notifica apre la cronologia batteria di quel dispositivo",
+     "Le pompe non scendono mai sotto il 70% e le altre ventole di un raffreddamento a liquido mai sotto il 50%",
+     "Il servizio delle ventole riparte sempre dopo un errore, così le ventole non restano mai senza"
+    ],
+    "fixed": [
+     "Il rilevamento della memoria non scrive più su un dispositivo che non ha dichiarato di essere memoria",
+     "Altri programmi sull'SMBus non possono più inserirsi nelle scritture di illuminazione per schede ASUS e memoria",
+     "Gli aggiornamenti vengono scaricati solo dalla pagina delle versioni di FoxDen",
+     "L'avvio con Windows esegue gli strumenti di Windows solo dalla cartella di sistema",
+     "Senza connettori ventola controllabili, la scheda Ventole lo dice invece di citare un helper mancante"
+    ],
+    "devices": [
+     "Velocità della ventola, temperatura e potenza in uscita per gli alimentatori Corsair HXi e RMi, MSI MEG Ai1300P e NZXT E500, E650 ed E850",
+     "Illuminazione per il Razer Reclusa X Mini 65%",
+     "Batteria e impostazioni cuffie per un'altra versione dell'Audeze Maxwell 2"
+    ]
+   },
+   "ja": {
+    "added": [
+     "バッテリー履歴:各ワイヤレス機器の残量を 24 時間、7 日、30 日のグラフで表示し、残り時間の目安も示します",
+     "ファン:「このヘッダーにはポンプがつながっています」にチェックすると、そのヘッダーは 70% 未満になりません"
+    ],
+    "changed": [
+     "トレイのバッテリーアイコンをクリックすると、その機器のバッテリー履歴が開きます",
+     "ポンプは 70% 未満にならず、水冷のほかのファンは 50% 未満になりません",
+     "ファンサービスは失敗しても必ず再起動するので、ファンがサービスなしで放置されません"
+    ],
+    "fixed": [
+     "メモリの検出で、メモリだと名乗っていない機器には書き込まなくなりました",
+     "SMBus 上のほかのプログラムが、ASUS マザーボードとメモリへのライティング書き込みに割り込めなくなりました",
+     "アップデートは FoxDen のリリースページからのみダウンロードします",
+     "Windows と同時に起動する設定は、システムフォルダーの Windows ツールだけを実行します",
+     "制御できるファンヘッダーがない場合、ファンタブは不足しているヘルパーではなくそのことを伝えます"
+    ],
+    "devices": [
+     "Corsair HXi と RMi、MSI MEG Ai1300P、NZXT E500、E650、E850 電源のファン回転数、温度、出力電力",
+     "Razer Reclusa X Mini 65% のライティング",
+     "Audeze Maxwell 2 のもう 1 つのバージョンのバッテリーとヘッドセット設定"
+    ]
+   },
+   "ko": {
+    "added": [
+     "배터리 기록: 각 무선 장치의 잔량을 24시간, 7일, 30일 그래프로 보여 주고 남은 시간도 추정합니다",
+     "팬: \"이 헤더에 펌프가 연결되어 있습니다\"를 선택하면 그 헤더는 70% 아래로 내려가지 않습니다"
+    ],
+    "changed": [
+     "트레이의 배터리 아이콘을 클릭하면 해당 장치의 배터리 기록이 열립니다",
+     "펌프는 70% 아래로, 수랭 쿨러의 다른 팬은 50% 아래로 내려가지 않습니다",
+     "팬 서비스는 실패 후 항상 다시 시작되어 팬이 서비스 없이 남지 않습니다"
+    ],
+    "fixed": [
+     "메모리 감지가 메모리라고 밝히지 않은 장치에는 더 이상 쓰지 않습니다",
+     "SMBus의 다른 프로그램이 ASUS 보드와 메모리의 조명 쓰기에 끼어들 수 없습니다",
+     "업데이트는 FoxDen의 릴리스 페이지에서만 다운로드합니다",
+     "Windows 시작 시 실행은 시스템 폴더의 Windows 도구만 실행합니다",
+     "제어할 수 있는 팬 헤더가 없으면 팬 탭이 누락된 도우미 대신 그 사실을 알려 줍니다"
+    ],
+    "devices": [
+     "Corsair HXi 및 RMi, MSI MEG Ai1300P, NZXT E500, E650, E850 파워 서플라이의 팬 속도, 온도, 출력 전력",
+     "Razer Reclusa X Mini 65% 조명",
+     "Audeze Maxwell 2의 또 다른 버전을 위한 배터리 및 헤드셋 설정"
+    ]
+   },
+   "nl": {
+    "added": [
+     "Batterijgeschiedenis: een grafiek van het niveau van elk draadloos apparaat over 24 uur, 7 dagen of 30 dagen, met een schatting van de resterende tijd",
+     "Ventilatoren: vink \"Op deze aansluiting zit een pomp\" aan en die aansluiting draait nooit onder 70%"
+    ],
+    "changed": [
+     "Klikken op een batterijpictogram in het systeemvak opent de batterijgeschiedenis van dat apparaat",
+     "Pompen draaien nooit onder 70% en de andere ventilatoren van een waterkoeling nooit onder 50%",
+     "De ventilatorservice start na een fout altijd opnieuw, zodat de ventilatoren nooit zonder zitten"
+    ],
+    "fixed": [
+     "Geheugendetectie schrijft niet meer naar een apparaat dat niet heeft gezegd geheugen te zijn",
+     "Andere programma's op de SMBus kunnen niet meer tussen verlichtingsopdrachten voor ASUS-borden en geheugen komen",
+     "Updates worden alleen gedownload van de releasepagina van FoxDen",
+     "Starten met Windows voert de Windows-hulpprogramma's alleen uit de systeemmap uit",
+     "Zonder aanstuurbare ventilatoraansluitingen zegt het tabblad Ventilatoren dat, in plaats van een ontbrekende helper te noemen"
+    ],
+    "devices": [
+     "Ventilatorsnelheid, temperatuur en uitgangsvermogen voor voedingen Corsair HXi en RMi, MSI MEG Ai1300P en NZXT E500, E650 en E850",
+     "Verlichting voor de Razer Reclusa X Mini 65%",
+     "Batterij en headsetinstellingen voor nog een versie van de Audeze Maxwell 2"
+    ]
+   },
+   "pl": {
+    "added": [
+     "Historia baterii: wykres poziomu każdego urządzenia bezprzewodowego z 24 godzin, 7 dni lub 30 dni, z szacowanym pozostałym czasem",
+     "Wentylatory: zaznacz „Do tego złącza podłączona jest pompa”, a złącze nigdy nie zejdzie poniżej 70%"
+    ],
+    "changed": [
+     "Kliknięcie ikony baterii w zasobniku otwiera historię baterii tego urządzenia",
+     "Pompy nigdy nie pracują poniżej 70%, a pozostałe wentylatory chłodzenia cieczą nigdy poniżej 50%",
+     "Usługa wentylatorów zawsze uruchamia się ponownie po awarii, więc wentylatory nigdy nie zostają bez niej"
+    ],
+    "fixed": [
+     "Wykrywanie pamięci nie zapisuje już do urządzenia, które nie podało, że jest pamięcią",
+     "Inne programy na magistrali SMBus nie mogą już wchodzić w zapisy podświetlenia płyt ASUS i pamięci",
+     "Aktualizacje są pobierane tylko ze strony wydań FoxDen",
+     "Uruchamianie z Windows używa narzędzi Windows tylko z folderu systemowego",
+     "Gdy nie ma złączy wentylatorów, którymi można sterować, karta Wentylatory mówi o tym, zamiast wspominać o brakującym pomocniku"
+    ],
+    "devices": [
+     "Prędkość wentylatora, temperatura i moc wyjściowa zasilaczy Corsair HXi i RMi, MSI MEG Ai1300P oraz NZXT E500, E650 i E850",
+     "Podświetlenie dla Razer Reclusa X Mini 65%",
+     "Bateria i ustawienia zestawu słuchawkowego dla kolejnej wersji Audeze Maxwell 2"
+    ]
+   },
+   "pt-PT": {
+    "added": [
+     "Histórico da bateria: um gráfico do nível de cada dispositivo sem fios em 24 horas, 7 dias ou 30 dias, com uma estimativa do tempo restante",
+     "Ventoinhas: assinale «Há uma bomba ligada a este conector» e esse conector nunca desce abaixo de 70%"
+    ],
+    "changed": [
+     "Clicar num ícone de bateria na área de notificação abre o histórico da bateria desse dispositivo",
+     "As bombas nunca descem abaixo de 70% e as outras ventoinhas de um arrefecimento líquido nunca abaixo de 50%",
+     "O serviço das ventoinhas volta sempre a arrancar após uma falha, para que as ventoinhas nunca fiquem sem ele"
+    ],
+    "fixed": [
+     "A deteção de memória já não escreve num dispositivo que não disse ser memória",
+     "Outros programas no SMBus já não conseguem meter-se nas escritas de iluminação para placas ASUS e memória",
+     "As atualizações só são transferidas da página de versões do FoxDen",
+     "Iniciar com o Windows executa as ferramentas do Windows apenas a partir da pasta do sistema",
+     "Sem conectores de ventoinha que possa controlar, o separador Ventoinhas diz isso em vez de referir um auxiliar em falta"
+    ],
+    "devices": [
+     "Velocidade da ventoinha, temperatura e potência de saída para fontes Corsair HXi e RMi, MSI MEG Ai1300P e NZXT E500, E650 e E850",
+     "Iluminação para o Razer Reclusa X Mini 65%",
+     "Bateria e definições de auscultadores para mais uma versão do Audeze Maxwell 2"
+    ]
+   },
+   "ru": {
+    "added": [
+     "История заряда: график заряда каждого беспроводного устройства за 24 часа, 7 дней или 30 дней с оценкой оставшегося времени",
+     "Вентиляторы: отметьте «К этому разъёму подключена помпа», и разъём никогда не опустится ниже 70%"
+    ],
+    "changed": [
+     "Щелчок по значку батареи в области уведомлений открывает историю заряда этого устройства",
+     "Помпы никогда не работают ниже 70%, а остальные вентиляторы жидкостного охлаждения ниже 50%",
+     "Служба вентиляторов всегда запускается снова после сбоя, поэтому вентиляторы не остаются без неё"
+    ],
+    "fixed": [
+     "Определение памяти больше не пишет в устройство, которое не назвало себя памятью",
+     "Другие программы на шине SMBus больше не могут вклиниться в команды подсветки для плат ASUS и памяти",
+     "Обновления загружаются только со страницы выпусков FoxDen",
+     "Запуск вместе с Windows использует инструменты Windows только из системной папки",
+     "Если управляемых разъёмов вентиляторов нет, вкладка «Вентиляторы» так и говорит, а не упоминает отсутствующий помощник"
+    ],
+    "devices": [
+     "Скорость вентилятора, температура и выходная мощность блоков питания Corsair HXi и RMi, MSI MEG Ai1300P и NZXT E500, E650 и E850",
+     "Подсветка для Razer Reclusa X Mini 65%",
+     "Заряд и настройки гарнитуры для ещё одной версии Audeze Maxwell 2"
+    ]
+   },
+   "tr": {
+    "added": [
+     "Pil geçmişi: her kablosuz cihazın 24 saat, 7 gün veya 30 gündeki pil düzeyini gösteren bir grafik ve kalan süre tahmini",
+     "Fanlar: \"Bu sokete bir pompa bağlı\" seçeneğini işaretleyin, o soket asla %70'in altına düşmez"
+    ],
+    "changed": [
+     "Bildirim alanındaki bir pil simgesine tıklamak o cihazın pil geçmişini açar",
+     "Pompalar asla %70'in, sıvı soğutucunun diğer fanları asla %50'nin altında çalışmaz",
+     "Fan hizmeti bir hatadan sonra her zaman yeniden başlar, böylece fanlar hiç hizmetsiz kalmaz"
+    ],
+    "fixed": [
+     "Bellek algılama artık bellek olduğunu bildirmeyen bir cihaza yazmıyor",
+     "SMBus üzerindeki diğer programlar artık ASUS anakartları ve bellek için aydınlatma yazmalarının arasına giremiyor",
+     "Güncellemeler yalnızca FoxDen'in sürüm sayfasından indirilir",
+     "Windows ile başlatma, Windows araçlarını yalnızca sistem klasöründen çalıştırır",
+     "Denetleyebileceği fan başlığı yoksa Fanlar sekmesi eksik bir yardımcıdan söz etmek yerine bunu söyler"
+    ],
+    "devices": [
+     "Corsair HXi ve RMi, MSI MEG Ai1300P ve NZXT E500, E650 ve E850 güç kaynakları için fan hızı, sıcaklık ve çıkış gücü",
+     "Razer Reclusa X Mini 65% için aydınlatma",
+     "Audeze Maxwell 2'nin bir sürümü daha için pil ve kulaklık ayarları"
+    ]
+   },
+   "uk": {
+    "added": [
+     "Історія заряду: графік заряду кожного бездротового пристрою за 24 години, 7 днів або 30 днів з оцінкою часу, що залишився",
+     "Вентилятори: позначте «До цього роз’єму під’єднано помпу», і роз'єм ніколи не опуститься нижче 70%"
+    ],
+    "changed": [
+     "Клацання на значку акумулятора в області сповіщень відкриває історію заряду цього пристрою",
+     "Помпи ніколи не працюють нижче 70%, а інші вентилятори рідинного охолодження нижче 50%",
+     "Служба вентиляторів завжди запускається знову після збою, тож вентилятори не залишаються без неї"
+    ],
+    "fixed": [
+     "Визначення пам'яті більше не пише в пристрій, який не назвав себе пам'яттю",
+     "Інші програми на шині SMBus більше не можуть вклинитися в команди підсвітки для плат ASUS і пам'яті",
+     "Оновлення завантажуються лише зі сторінки випусків FoxDen",
+     "Запуск разом із Windows використовує інструменти Windows лише із системної папки",
+     "Якщо керованих роз'ємів вентиляторів немає, вкладка «Вентилятори» так і каже, а не згадує відсутнього помічника"
+    ],
+    "devices": [
+     "Швидкість вентилятора, температура та вихідна потужність блоків живлення Corsair HXi і RMi, MSI MEG Ai1300P та NZXT E500, E650 і E850",
+     "Підсвітка для Razer Reclusa X Mini 65%",
+     "Заряд і налаштування гарнітури для ще однієї версії Audeze Maxwell 2"
+    ]
+   },
+   "zh-Hans": {
+    "added": [
+     "电量历史:以图表显示每台无线设备 24 小时、7 天或 30 天的电量,并估算剩余时间",
+     "风扇:勾选“此接口上连接的是水泵”后,该接口不会低于 70%"
+    ],
+    "changed": [
+     "点击托盘中的电池图标会打开该设备的电量历史",
+     "水泵不会低于 70%,水冷的其他风扇不会低于 50%",
+     "风扇服务在出错后总会重新启动,风扇不会失去控制"
+    ],
+    "fixed": [
+     "内存检测不再向未表明自己是内存的设备写入",
+     "SMBus 上的其他程序不能再插入对 ASUS 主板和内存的灯光写入",
+     "更新只从 FoxDen 的发布页面下载",
+     "随 Windows 启动只运行系统文件夹中的 Windows 工具",
+     "没有可控制的风扇接口时,风扇选项卡会直接说明,而不是提到缺少辅助程序"
+    ],
+    "devices": [
+     "Corsair HXi 和 RMi、MSI MEG Ai1300P 以及 NZXT E500、E650、E850 电源的风扇转速、温度和输出功率",
+     "Razer Reclusa X Mini 65% 的灯光",
+     "又一个 Audeze Maxwell 2 版本的电量和耳机设置"
+    ]
+   },
+   "zh-Hant": {
+    "added": [
+     "電量歷史:以圖表顯示每部無線裝置 24 小時、7 天或 30 天的電量,並估算剩餘時間",
+     "風扇:勾選「此接頭連接的是水泵」後,該接頭不會低於 70%"
+    ],
+    "changed": [
+     "按一下系統匣中的電池圖示會開啟該裝置的電量歷史",
+     "水泵不會低於 70%,水冷的其他風扇不會低於 50%",
+     "風扇服務在出錯後一定會重新啟動,風扇不會失去控制"
+    ],
+    "fixed": [
+     "記憶體偵測不再寫入未表明自己是記憶體的裝置",
+     "SMBus 上的其他程式不能再插入對 ASUS 主機板和記憶體的燈光寫入",
+     "更新只從 FoxDen 的發行頁面下載",
+     "隨 Windows 啟動只執行系統資料夾中的 Windows 工具",
+     "沒有可控制的風扇接頭時,風扇分頁會直接說明,而不是提到缺少輔助程式"
+    ],
+    "devices": [
+     "Corsair HXi 和 RMi、MSI MEG Ai1300P 以及 NZXT E500、E650、E850 電源供應器的風扇轉速、溫度和輸出功率",
+     "Razer Reclusa X Mini 65% 的燈光",
+     "又一個 Audeze Maxwell 2 版本的電量和耳機設定"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.23.3",
   "date": "2026-12-11",
   "fixed": [
