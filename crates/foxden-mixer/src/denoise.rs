@@ -259,14 +259,16 @@ impl Denoiser {
         {
             strong.model.set_atten_lim(attenuation_db(s.strength));
         }
-        let Some(ll) = wants_ll(s.engine) else { return };
+        let Some(ll) = wants_ll(s.engine).filter(|_| s.on && !self.fell_back) else {
+            return self.unload();
+        };
         if self.strong.as_ref().is_some_and(|m| m.ll != ll) {
-            self.strong = None;
+            self.unload();
         }
         if self.slot.as_ref().is_some_and(|(l, _)| *l != ll) {
             self.slot = None;
         }
-        if s.on && self.strong.is_none() && self.slot.is_none() && self.strong_error.is_none() {
+        if self.strong.is_none() && self.slot.is_none() && self.strong_error.is_none() {
             let slot: Slot = Arc::default();
             let fill = slot.clone();
             let strength = s.strength;
@@ -280,6 +282,14 @@ impl Denoiser {
                 Ok(_) => self.slot = Some((ll, slot)),
                 Err(e) => self.strong_error = Some(e.to_string()),
             }
+        }
+    }
+
+    /// Frees the strong model on its own thread, as that is too slow for the audio thread.
+    fn unload(&mut self) {
+        self.slot = None;
+        if let Some(strong) = self.strong.take() {
+            let _ = std::thread::Builder::new().name("foxden-denoise-free".into()).spawn(move || drop(strong));
         }
     }
 
@@ -385,6 +395,9 @@ impl Denoiser {
             let keep: Vec<f32> = self.input.drain(..).collect();
             self.reset();
             self.input.extend(keep);
+        }
+        if self.fell_back {
+            self.unload();
         }
         while self.input.len() >= FRAME {
             if self.using_strong {
@@ -693,6 +706,28 @@ mod tests {
     }
 
     #[test]
+    fn the_strong_model_is_held_only_while_in_use() {
+        let strong = DenoiseSettings { on: true, strength: 1.0, engine: Engine::Strong };
+        for idle in [DenoiseSettings { on: false, ..strong }, DenoiseSettings { engine: Engine::Light, ..strong }] {
+            let mut d = Denoiser::new(48000.0, 1, &idle);
+            assert!(d.strong.is_none() && d.slot.is_none());
+            d.set(&strong);
+            assert!(d.slot.is_some());
+            d.set(&idle);
+            assert!(d.slot.is_none(), "a load under way is dropped");
+            d.set(&strong);
+            d.offline();
+            assert!(d.strong.is_some());
+            d.set(&idle);
+            assert!(d.strong.is_none() && d.slot.is_none());
+            d.set(&strong);
+            d.offline();
+            run(&mut d, &[0.0; 4800]);
+            assert_eq!(d.running(), "strong");
+        }
+    }
+
+    #[test]
     fn a_slow_strong_engine_falls_back_to_light() {
         let mut d = Denoiser::new(48000.0, 1, &DenoiseSettings { on: true, strength: 1.0, engine: Engine::Auto });
         d.offline();
@@ -703,5 +738,7 @@ mod tests {
         assert!(d.fell_back);
         run(&mut d, &noisy_clicks(0.5, &mut seed));
         assert_eq!(d.running(), "light");
+        d.set(&DenoiseSettings { on: true, strength: 0.5, engine: Engine::Auto });
+        assert!(d.strong.is_none() && d.slot.is_none(), "a model too slow to use is not kept");
     }
 }

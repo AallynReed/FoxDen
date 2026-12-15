@@ -314,6 +314,8 @@ fn output_stream<T: SizedSample + FromSample<f32>>(
     let mut outs: [OutputChain; 5] = std::array::from_fn(|_| OutputChain::new(rate, chans, &off));
     let mut master = OutputChain::new(rate, chans, &off);
     let mut mic_chain = MicChain::new(rate, chans, &off);
+    // Only device routes carry the mic, and those are fixed for the stream's life.
+    let has_mic = lanes.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|(c, _)| c.index() == mic);
     let mut pending_peaks = [0f32; 5];
     let mut pending_gr = [Reduction::default(); 6];
     let mut scratch: Vec<f32> = Vec::new();
@@ -343,7 +345,9 @@ fn output_stream<T: SizedSample + FromSample<f32>>(
                     for (o, p) in outs.iter_mut().zip(&s.processing) {
                         o.set(p);
                     }
-                    mic_chain.set(&s.processing[mic]);
+                    if has_mic {
+                        mic_chain.set(&s.processing[mic]);
+                    }
                     master.set(&s.master_processing);
                     proc_version = s.proc_version;
                 }
