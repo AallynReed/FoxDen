@@ -1651,7 +1651,7 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
 
         let v = &l.mixer["vmic"];
         g.set_vmic_on(l.mixer["config"]["virtual_mic"].as_bool().unwrap_or(false));
-        g.set_vmic_always(l.mixer["config"]["virtual_mic_always"].as_bool().unwrap_or(false));
+        g.set_vmic_always(l.mixer["config"]["virtual_mic_always"].as_bool().unwrap_or(true));
         let state = if !v["installed"].as_bool().unwrap_or(false) {
             "Not installed"
         } else if !v["ready"].as_bool().unwrap_or(false) || v["restart"].as_bool().unwrap_or(false) {

@@ -1094,6 +1094,7 @@ component CustomLine inherits Rectangle {
     del := Button {
         x: parent.width - self.width - 4px;
         y: 4px;
+        width: self.min-width;
         height: 28px;
         text: root.armed ? I18n.t("Confirm") : I18n.t("Delete");
         accessible-label: root.armed ? I18n.t("Confirm deleting " + root.c.label) : I18n.t("Delete " + root.c.label);
@@ -1781,6 +1782,7 @@ component LayerEditor inherits VerticalLayout {
                     remove := Button {
                         x: parent.width - self.width - 1px;
                         y: 1px;
+                        width: self.min-width;
                         height: 30px;
                         text: I18n.t("Remove");
                         accessible-label: I18n.t("Remove " + a);
