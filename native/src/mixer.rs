@@ -26,6 +26,9 @@ const LAUNCH_WAIT: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_secs(1);
 const JOURNAL: &str = "audio-parked.json";
 const VMIC_RETRY: Duration = Duration::from_secs(5);
+/// How often to look for apps recording from the virtual mic, and how long it runs after the last.
+const VMIC_LISTEN: Duration = Duration::from_millis(500);
+const VMIC_LINGER: Duration = Duration::from_secs(5);
 const GATE_DB: f32 = -50.0;
 const FOLLOW_RETRY: Duration = Duration::from_secs(10);
 const AUTO_EVERY: Duration = Duration::from_secs(3);
@@ -91,6 +94,8 @@ pub struct AudioConfig {
     pub running: bool,
     /// The mic is played into VB-CABLE for apps to record.
     pub virtual_mic: bool,
+    /// The virtual mic runs even while no app records from it.
+    pub virtual_mic_always: bool,
     pub gate_on: bool,
     pub gate_db: f32,
     pub priority: crate::priority::PriorityConfig,
@@ -121,6 +126,7 @@ impl Default for AudioConfig {
             chat_mix: 0.0,
             running: false,
             virtual_mic: false,
+            virtual_mic_always: true,
             gate_on: false,
             gate_db: GATE_DB,
             priority: Default::default(),
@@ -362,6 +368,9 @@ pub enum Change {
     VirtualMic {
         on: bool,
     },
+    VirtualMicAlways {
+        on: bool,
+    },
     Gate {
         on: bool,
         threshold_db: f32,
@@ -460,18 +469,41 @@ pub struct VmicView {
 #[derive(Default)]
 struct Vmic {
     want: Option<(String, bool)>,
+    always: bool,
+    /// The endpoint apps record from.
+    mic: Option<String>,
+    /// When an app was last seen recording from it.
+    heard: Option<Instant>,
     playing: Option<((String, bool, String), VirtualMic)>,
     failed: Option<((String, bool, String), Instant)>,
 }
 
 impl Vmic {
-    /// Starts, restarts or stops the virtual mic to match `want` and VB-CABLE's feed endpoint.
+    /// Looks for apps recording from the virtual mic. When that cannot be read it counts as used.
+    fn listen(&mut self) {
+        if self.want.is_some()
+            && !self.always
+            && self.mic.as_ref().is_some_and(|id| system::recorded(id).unwrap_or(true))
+        {
+            self.heard = Some(Instant::now());
+        }
+    }
+
+    fn used(&self) -> bool {
+        self.always || self.heard.is_some_and(|t| t.elapsed() < VMIC_LINGER)
+    }
+
+    /// Starts, restarts or stops the virtual mic to match `want`, the apps recording from it and
+    /// VB-CABLE's feed endpoint.
     fn tick(&mut self, controls: &Controls, view: &Mutex<VmicView>) {
         let status = foxden_vcable::status();
+        self.mic = status.mic.as_ref().filter(|e| e.active).map(|e| e.id.clone());
+        self.listen();
         let feed = status.feed.as_ref().filter(|e| e.active);
         let key = self
             .want
             .clone()
+            .filter(|_| self.used())
             .zip(feed)
             .map(|((s, l), f)| (s, l, f.name.clone()));
         let mut error = None;
@@ -574,7 +606,8 @@ impl Look {
 }
 
 enum Job {
-    Vmic(Option<(String, bool)>),
+    /// The mic source, and whether it runs with no app recording from it.
+    Vmic(Option<(String, bool)>, bool),
     Devices(SyncSender<Result<DeviceList, String>>),
     Apps(SyncSender<Vec<RunningApp>>),
     /// Executable name and process id of each app playing sound now.
@@ -743,12 +776,14 @@ fn audio_thread(
     let mut outputs = Outputs::default();
     let mut heard: Option<(Instant, Vec<(String, u32)>)> = None;
     let mut last_vmic = Instant::now();
+    let mut last_listen = Instant::now();
     let mut vmic_mark = system::changes();
     let mut last_park = Instant::now();
     loop {
-        match rx.recv_timeout(TICK) {
-            Ok(Job::Vmic(want)) => {
-                vmic.want = want;
+        let listens = vmic.want.is_some() && !vmic.always;
+        match rx.recv_timeout(if listens { VMIC_LISTEN } else { TICK }) {
+            Ok(Job::Vmic(want, always)) => {
+                (vmic.want, vmic.always) = (want, always);
                 vmic.failed = None;
                 vmic.tick(&controls, &vmic_view);
                 last_vmic = Instant::now();
@@ -833,6 +868,15 @@ fn audio_thread(
             }
             last_park = Instant::now();
         }
+        if vmic.want.is_some() && !vmic.always && last_listen.elapsed() >= VMIC_LISTEN {
+            let was = vmic.used();
+            vmic.listen();
+            if vmic.used() != was || !vmic.used() && vmic.playing.is_some() {
+                vmic.tick(&controls, &vmic_view);
+                last_vmic = Instant::now();
+            }
+            last_listen = Instant::now();
+        }
         // VB-CABLE is looked at only while the virtual mic is wanted or the audio page is open.
         let open = lock(&page).is_some_and(|t| t.elapsed() < PAGE_OPEN);
         let mark = system::changes();
@@ -861,7 +905,7 @@ impl Mixer {
         let parked: Arc<Mutex<Parked>> = Arc::default();
         let vmic: Arc<Mutex<VmicView>> = Arc::default();
         let (tx, rx) = channel();
-        let _ = tx.send(Job::Vmic(config.vmic()));
+        let _ = tx.send(Job::Vmic(config.vmic(), config.virtual_mic_always));
         let page: Arc<Mutex<Option<Instant>>> = Arc::default();
         let (c, p, v, pg) = (controls.clone(), parked.clone(), vmic.clone(), page.clone());
         let journal = crate::config::dir().join(JOURNAL);
@@ -1006,7 +1050,10 @@ impl Mixer {
 
     fn apply(&self, change: Change) -> Result<(), String> {
         let mut replan = false;
-        let vmic_changed = matches!(change, Change::Route { .. } | Change::VirtualMic { .. });
+        let vmic_changed = matches!(
+            change,
+            Change::Route { .. } | Change::VirtualMic { .. } | Change::VirtualMicAlways { .. }
+        );
         let restart = {
             let mut inner = self.guard();
             let running = inner.running;
@@ -1118,6 +1165,10 @@ impl Mixer {
                 }
                 Change::VirtualMic { on } => {
                     cfg.virtual_mic = on;
+                    false
+                }
+                Change::VirtualMicAlways { on } => {
+                    cfg.virtual_mic_always = on;
                     false
                 }
                 Change::Gate { on, threshold_db } => {
@@ -1254,8 +1305,11 @@ impl Mixer {
         };
         self.save();
         if vmic_changed {
-            let want = self.guard().config.vmic();
-            self.send(Job::Vmic(want));
+            let (want, always) = {
+                let cfg = &self.guard().config;
+                (cfg.vmic(), cfg.virtual_mic_always)
+            };
+            self.send(Job::Vmic(want, always));
         }
         if replan {
             match self.guard().spec() {
@@ -1647,6 +1701,22 @@ mod tests {
         assert_eq!(c.channels[3].apps, ["a.exe"]);
         assert!(c.channels[4].apps.is_empty());
         assert_eq!(c.chat_mix, 0.0);
+    }
+
+    #[test]
+    fn the_virtual_mic_runs_only_while_used_unless_told_to_stay() {
+        let mut v = Vmic { want: Some(("Microphone".into(), false)), ..Default::default() };
+        assert!(!v.used());
+        v.heard = Some(Instant::now());
+        assert!(v.used());
+        v.heard = Instant::now().checked_sub(VMIC_LINGER);
+        assert!(!v.used());
+        v.always = true;
+        assert!(v.used());
+        let old: AudioConfig = serde_json::from_str(r#"{"virtual_mic":true}"#).unwrap();
+        assert!(old.virtual_mic && old.virtual_mic_always, "stays on unless switched off");
+        let c: Change = serde_json::from_str(r#"{"kind":"virtual_mic_always","on":true}"#).unwrap();
+        assert!(matches!(c, Change::VirtualMicAlways { on: true }));
     }
 
     #[test]

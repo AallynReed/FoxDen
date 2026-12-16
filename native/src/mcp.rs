@@ -2095,7 +2095,7 @@ fn audio_of(v: &Value) -> Value {
         "monitor": {"on": config["monitor"], "volume": percent(&config["monitor_volume"])},
         "auto_assign": config["auto_assign"], "auto_assign_skips": config["no_auto"],
         "virtual_mic": {
-            "on": config["virtual_mic"], "installed": v["vmic"]["installed"], "ready": v["vmic"]["ready"],
+            "on": config["virtual_mic"], "always_running": config["virtual_mic_always"], "installed": v["vmic"]["installed"], "ready": v["vmic"]["ready"],
             "restart_needed": v["vmic"]["restart"], "installed_by_foxden": v["vmic"]["ours"], "playing": v["vmic"]["playing"],
         },
         "channels": channels, "outputs": v["outputs"], "inputs": v["inputs"], "apps_with_sound": apps,
@@ -2193,6 +2193,9 @@ fn audio_changes(args: &Value, v: &Value) -> Result<Vec<Value>, String> {
             return Err("The virtual mic needs VB-CABLE: install_virtual_mic installs it.".into());
         }
         out.push(json!({"kind": "virtual_mic", "on": on}));
+    }
+    if let Some(on) = flag(args, "virtual_mic_always")? {
+        out.push(json!({"kind": "virtual_mic_always", "on": on}));
     }
     if out.is_empty() {
         return Err("Pass at least one setting to change.".into());

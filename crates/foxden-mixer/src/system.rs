@@ -288,6 +288,28 @@ pub fn sessions() -> Result<Vec<Session>> {
     Ok(out)
 }
 
+/// Whether another app is recording from this input now.
+pub fn recorded(id: &str) -> Result<bool> {
+    let wide: Vec<u16> = id.encode_utf16().chain([0]).collect();
+    let own = std::process::id();
+    unsafe {
+        let dev = enumerator()?.GetDevice(PCWSTR(wide.as_ptr())).map_err(err)?;
+        let mgr: IAudioSessionManager2 = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
+        let list = mgr.GetSessionEnumerator().map_err(err)?;
+        for k in 0..list.GetCount().map_err(err)? {
+            let Ok(s) = list.GetSession(k) else { continue };
+            let ours = s
+                .cast::<IAudioSessionControl2>()
+                .and_then(|s| s.GetProcessId())
+                .is_ok_and(|pid| pid == own);
+            if !ours && s.GetState().is_ok_and(|st| st == AudioSessionStateActive) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {
     pub pid: u32,

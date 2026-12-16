@@ -136,12 +136,14 @@ export global SettingsPage {
     in property <bool> modules-ok;
 
     in property <bool> vmic-on;
+    in property <bool> vmic-always;
     in property <string> vmic-state;
     in property <string> vmic-outcome;
     in property <bool> vmic-ours;
     in property <bool> vmic-busy;
     in property <string> vmic-progress;
     callback set-vmic(bool);
+    callback set-vmic-always(bool);
     callback vmic-donate();
     callback vmic-remove();
     callback vmic-check();
@@ -731,12 +733,18 @@ component SourcesSec inherits Group {
 
 component VmicSec inherits Group {
     title: I18n.t("Virtual microphone");
-    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0);
+    hits: (a.hit ? 1 : 0) + (d.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0);
     a := Row {
         label: I18n.t("Virtual microphone");
         hint: I18n.t("Virtual microphone uses VB-CABLE by VB-Audio, donationware installed unchanged.");
         whole: root.whole;
         Toggle { label: I18n.t("Virtual microphone"); on: SettingsPage.vmic-on; toggled(v) => { SettingsPage.set-vmic(v); } }
+    }
+    d := Row {
+        label: I18n.t("Keep the virtual microphone always running");
+        hint: I18n.t("When off, it runs only while an app is recording from it and frees its memory the rest of the time.");
+        whole: root.whole || a.hit;
+        Toggle { label: I18n.t("Keep the virtual microphone always running"); on: SettingsPage.vmic-always; toggled(v) => { SettingsPage.set-vmic-always(v); } }
     }
     b := Row {
         label: "VB-CABLE";

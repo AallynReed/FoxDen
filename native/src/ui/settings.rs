@@ -1044,11 +1044,11 @@ fn strip_problems(w: &AppWindow) {
     fill(g.get_strip_problems(), rows, |m| g.set_strip_problems(m));
 }
 
-fn mixer_change(app: &AppHandle, on: bool) {
+fn mixer_change(app: &AppHandle, kind: &'static str, on: bool) {
     later(
         app,
         move |app| {
-            let change = serde_json::from_value(json!({"kind": "virtual_mic", "on": on})).map_err(|e| e.to_string())?;
+            let change = serde_json::from_value(json!({"kind": kind, "on": on})).map_err(|e| e.to_string())?;
             crate::mixer::mixer_set(app.state(), change)
         },
         |_, out| match out {
@@ -1080,11 +1080,17 @@ fn bind_vmic(w: &AppWindow, app: &AppHandle) {
         let installed = local(|l| l.mixer["vmic"]["installed"].as_bool().unwrap_or(false));
         if !on || installed {
             local(|l| l.mixer["config"]["virtual_mic"] = json!(on));
-            mixer_change(&a, on);
+            mixer_change(&a, "virtual_mic", on);
         } else {
             local(|l| l.vmic_progress.clear());
             with_win(|w| w.global::<SettingsPage>().set_sheet("vmic".into()));
         }
+        redraw(&a);
+    });
+    let a = app.clone();
+    g.on_set_vmic_always(move |on| {
+        local(|l| l.mixer["config"]["virtual_mic_always"] = json!(on));
+        mixer_change(&a, "virtual_mic_always", on);
         redraw(&a);
     });
     g.on_vmic_donate(move || report(crate::links::open_link("vbaudio".into())));
@@ -1645,6 +1651,7 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
 
         let v = &l.mixer["vmic"];
         g.set_vmic_on(l.mixer["config"]["virtual_mic"].as_bool().unwrap_or(false));
+        g.set_vmic_always(l.mixer["config"]["virtual_mic_always"].as_bool().unwrap_or(false));
         let state = if !v["installed"].as_bool().unwrap_or(false) {
             "Not installed"
         } else if !v["ready"].as_bool().unwrap_or(false) || v["restart"].as_bool().unwrap_or(false) {
