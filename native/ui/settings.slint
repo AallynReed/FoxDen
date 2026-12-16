@@ -95,6 +95,12 @@ export global SettingsPage {
     in property <[string]> icon-kinds;
     in property <[IconDevice]> icon-devices;
     callback set-icon-symbol(int, int);
+    in property <int> icon-size;
+    in property <int> icon-largest;
+    in property <bool> icon-number;
+    in property <int> icon-weight;
+    in property <bool> icon-outline;
+    in property <int> icon-thickness;
     in property <bool> icon-bar;
     in property <bool> icon-mark;
     in property <bool> icon-tint;
@@ -1201,15 +1207,18 @@ export component Sheet inherits Rectangle {
 
 component MarkRow inherits Row {
     in property <int> value;
+    in property <int> low: 1;
+    in property <int> high: 60;
+    in property <int> step: 1;
     callback moved(int);
     whole: true;
     Slider {
         width: 128px;
         label: root.label;
         value: root.value;
-        minimum: 1;
-        maximum: 60;
-        step: 1;
+        minimum: root.low;
+        maximum: root.high;
+        step: root.step;
         changed(v) => { root.moved(round(v)); }
     }
     Text {
@@ -1290,11 +1299,50 @@ component IconLook inherits VerticalLayout {
             }
         }
     }
+    MarkRow {
+        label: I18n.t("Size");
+        hint: SettingsPage.icon-style >= 2 ? I18n.t("Above 100% the number or icon covers part of the battery or ring.") : "";
+        cond: SettingsPage.icon-style <= 1 || SettingsPage.icon-number || SettingsPage.icon-symbols;
+        low: 50;
+        high: SettingsPage.icon-largest;
+        step: 5;
+        value: SettingsPage.icon-size;
+        moved(v) => { SettingsPage.set-icon("size", v); }
+    }
+    Row {
+        label: I18n.t("Number weight");
+        cond: SettingsPage.icon-number;
+        whole: true;
+        Select {
+            width: 210px;
+            label: I18n.t("Number weight");
+            options: [I18n.t("Regular"), I18n.t("Bold"), I18n.t("Extra bold")];
+            index: SettingsPage.icon-weight;
+            selected(i) => { SettingsPage.set-icon("weight", i); }
+        }
+    }
+    Row {
+        label: I18n.t("Outline");
+        hint: I18n.t("Draws a contrasting edge around the number or icon.");
+        cond: SettingsPage.icon-style <= 1 || SettingsPage.icon-number || SettingsPage.icon-symbols;
+        whole: true;
+        Toggle { label: I18n.t("Outline"); on: SettingsPage.icon-outline; toggled(v) => { SettingsPage.set-icon("outline", v ? 1 : 0); } }
+    }
     Row {
         label: I18n.t("Level bar");
         cond: SettingsPage.icon-style <= 1;
         whole: true;
         Toggle { label: I18n.t("Level bar"); on: SettingsPage.icon-bar; toggled(v) => { SettingsPage.set-icon("bar", v ? 1 : 0); } }
+    }
+    MarkRow {
+        label: I18n.t("Thickness");
+        hint: SettingsPage.icon-style <= 1 ? I18n.t("How thick the level bar is.") : SettingsPage.icon-style == 2 ? I18n.t("How thick the battery's edge is.") : I18n.t("How thick the ring is.");
+        cond: SettingsPage.icon-style >= 2 || SettingsPage.icon-bar;
+        low: 50;
+        high: 250;
+        step: 25;
+        value: SettingsPage.icon-thickness;
+        moved(v) => { SettingsPage.set-icon("thickness", v); }
     }
     Row {
         label: I18n.t("Charging mark");

@@ -11,7 +11,7 @@ use super::{
     edit_settings, fill, jobs, report, s, shared, tr, with_view, with_win,
 };
 
-use crate::battery_icon::{self, BatteryIcon, ColorBy, Face, Inside, SYMBOLS, Style};
+use crate::battery_icon::{self, BatteryIcon, ColorBy, Face, Inside, SIZE, SYMBOLS, Style, THICKNESS, Weight};
 
 pub const LANGS: [(&str, &str); 16] = [
     ("en", "English"),
@@ -793,6 +793,10 @@ fn bind_icon(w: &AppWindow, app: &AppHandle) {
                 "style" => i.style = [Style::Number, Style::Icon, Style::Battery, Style::Ring][n.clamp(0, 3) as usize],
                 "color_by" => i.color_by = [ColorBy::Level, ColorBy::Single, ColorBy::Device][n.clamp(0, 2) as usize],
                 "inside" => i.inside = [Inside::Number, Inside::Icon, Inside::Nothing][n.clamp(0, 2) as usize],
+                "size" => i.size = n.clamp(SIZE.0.into(), SIZE.1.into()) as u8,
+                "weight" => i.weight = [Weight::Regular, Weight::Bold, Weight::ExtraBold][n.clamp(0, 2) as usize],
+                "outline" => i.outline = n != 0,
+                "thickness" => i.thickness = n.clamp(THICKNESS.0.into(), THICKNESS.1.into()) as u8,
                 "bar" => i.bar = n != 0,
                 "charging_mark" => i.charging_mark = n != 0,
                 "color_mark" => i.color_mark = n != 0,
@@ -875,6 +879,12 @@ fn show_icon(app: &AppHandle, g: &SettingsPage, saved: &Value) {
         })
         .collect();
     fill(g.get_icon_devices(), picks, |m| g.set_icon_devices(m));
+    g.set_icon_largest(icon.largest().into());
+    g.set_icon_size(icon.size.min(icon.largest()).into());
+    g.set_icon_number(icon.has_number());
+    g.set_icon_weight(icon.weight as i32);
+    g.set_icon_outline(icon.outline);
+    g.set_icon_thickness(icon.thickness.into());
     g.set_icon_bar(icon.bar);
     g.set_icon_mark(icon.charging_mark);
     g.set_icon_tint(icon.color_mark);

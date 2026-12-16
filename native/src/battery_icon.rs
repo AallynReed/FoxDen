@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use windows_sys::Win32::Graphics::Gdi::{
     ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS,
     CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, FW_BOLD, GdiFlush, OUT_DEFAULT_PRECIS,
-    SelectObject, SetBkMode, SetTextCharacterExtra, SetTextColor, TRANSPARENT, TextOutW,
+    DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetTextMetricsW, OUT_DEFAULT_PRECIS,
+    SelectObject, SetBkMode, SetTextCharacterExtra, SetTextColor, TEXTMETRICW, TRANSPARENT,
+    TextOutW,
 };
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
@@ -139,6 +140,9 @@ impl Symbol {
     }
 }
 
+/// How far text may be narrowed, in percent of its own width, before it blurs.
+const NARROWEST: i32 = 60;
+
 const GRID: (f32, f32) = (14.0, 12.0);
 
 fn in_box(x: f32, y: f32, [l, t, r, b, corner]: [f32; 5]) -> bool {
@@ -158,11 +162,29 @@ pub enum ColorBy {
     Device,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Weight {
+    Regular,
+    Bold,
+    ExtraBold,
+}
+
+pub const SIZE: (u8, u8) = (50, 150);
+pub const THICKNESS: (u8, u8) = (50, 250);
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BatteryIcon {
     pub style: Style,
     pub inside: Inside,
+    /// Percent of the room for the number or icon; above 100 it grows over the battery or the ring.
+    pub size: u8,
+    pub weight: Weight,
+    /// A contrasting edge around the number or icon.
+    pub outline: bool,
+    /// Percent of the usual thickness of the bar, the ring and the battery's edge.
+    pub thickness: u8,
     /// The level bar under a number or an icon.
     pub bar: bool,
     pub charging_mark: bool,
@@ -187,6 +209,10 @@ impl Default for BatteryIcon {
         BatteryIcon {
             style: Style::Number,
             inside: Inside::Number,
+            size: 100,
+            weight: Weight::Bold,
+            outline: false,
+            thickness: 100,
             bar: true,
             charging_mark: false,
             color_mark: false,
@@ -217,6 +243,10 @@ pub struct Face {
     style: Style,
     mark: Mark,
     level: Option<u8>,
+    size: u8,
+    weight: Weight,
+    outline: bool,
+    thickness: u8,
     bar: bool,
     bolt: bool,
     fill: Rgb,
@@ -231,6 +261,15 @@ impl BatteryIcon {
 
     pub fn has_symbol(&self) -> bool {
         self.style == Style::Icon || (self.style == Style::Ring && self.inside == Inside::Icon)
+    }
+
+    /// A plain number or icon already has the whole tray icon at 100.
+    pub fn largest(&self) -> u8 {
+        if matches!(self.style, Style::Number | Style::Icon) { 100 } else { SIZE.1 }
+    }
+
+    pub fn has_number(&self) -> bool {
+        self.style == Style::Number || (self.style != Style::Icon && self.inside == Inside::Number)
     }
 
     pub fn face(&self, key: &str, kind: Kind, text: String, level: Option<u8>, charging: bool, light: bool) -> Face {
@@ -257,6 +296,10 @@ impl BatteryIcon {
             style: self.style,
             mark,
             level,
+            size: self.size.clamp(SIZE.0, self.largest()),
+            weight: self.weight,
+            outline: self.outline,
+            thickness: self.thickness.clamp(THICKNESS.0, THICKNESS.1),
             bar: self.bar,
             bolt: charging && self.charging_mark,
             fill,
@@ -302,8 +345,10 @@ pub fn icon_size() -> u32 {
     }
 }
 
-/// White-on-black glyph coverage of `text` at `px`, in a `w`×`h` buffer.
-fn glyphs(text: &str, px: i32, w: i32, h: i32) -> Vec<u8> {
+/// White-on-black glyph coverage of `text` at `px`, in a `w`×`h` buffer, and the average letter width used.
+/// `narrow` sets that width; 0 is the font's own.
+fn glyphs(text: &str, weight: Weight, px: i32, narrow: i32, w: i32, h: i32) -> (Vec<u8>, i32) {
+    let mut average = 0;
     let mut out = vec![0u8; (w * h) as usize];
     unsafe {
         let dc = CreateCompatibleDC(std::ptr::null_mut());
@@ -321,16 +366,21 @@ fn glyphs(text: &str, px: i32, w: i32, h: i32) -> Vec<u8> {
         let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
         if bmp.is_null() || bits.is_null() {
             DeleteDC(dc);
-            return out;
+            return (out, 0);
         }
         let old = SelectObject(dc, bmp);
-        let face = wide("Segoe UI");
+        let (face, heavy) = match weight {
+            Weight::Regular => ("Segoe UI", 400),
+            Weight::Bold => ("Segoe UI", 700),
+            Weight::ExtraBold => ("Segoe UI Black", 900),
+        };
+        let face = wide(face);
         let font = CreateFontW(
             -px,
+            narrow,
             0,
             0,
-            0,
-            FW_BOLD as i32,
+            heavy,
             0,
             0,
             0,
@@ -346,6 +396,10 @@ fn glyphs(text: &str, px: i32, w: i32, h: i32) -> Vec<u8> {
         SetTextColor(dc, 0x00FF_FFFF);
         SetTextCharacterExtra(dc, if text.chars().count() >= 3 { -1 } else { 0 });
         let t: Vec<u16> = text.encode_utf16().collect();
+        let mut metrics: TEXTMETRICW = std::mem::zeroed();
+        if GetTextMetricsW(dc, &mut metrics) != 0 {
+            average = metrics.tmAveCharWidth;
+        }
         TextOutW(dc, 2, 0, t.as_ptr(), t.len() as i32);
         GdiFlush();
         let px = std::slice::from_raw_parts(bits as *const u32, (w * h) as usize);
@@ -358,7 +412,7 @@ fn glyphs(text: &str, px: i32, w: i32, h: i32) -> Vec<u8> {
         DeleteObject(bmp);
         DeleteDC(dc);
     }
-    out
+    (out, average)
 }
 
 fn bounds(mask: &[u8], w: i32) -> Option<(i32, i32, i32, i32)> {
@@ -376,22 +430,33 @@ fn bounds(mask: &[u8], w: i32) -> Option<(i32, i32, i32, i32)> {
     b
 }
 
-/// Glyph coverage of the largest `text` that fits, cropped: mask, width, height.
-fn fitted(text: &str, max_w: i32, max_h: i32) -> Option<(Vec<u8>, i32, i32)> {
+/// Glyph coverage of the tallest `text` that fits, cropped: mask, width, height. Wide text is narrowed to stay tall.
+fn fitted(text: &str, weight: Weight, max_w: i32, max_h: i32) -> Option<(Vec<u8>, i32, i32)> {
     if text.is_empty() {
         return None;
     }
     let (w, h) = (max_w.max(16) * 3, max_h.max(16) * 2);
     for px in (6..=max_h * 2).rev() {
-        let mask = glyphs(text, px, w, h);
-        let (x0, y0, x1, y1) = bounds(&mask, w)?;
-        let (gw, gh) = (x1 - x0 + 1, y1 - y0 + 1);
-        if gw <= max_w && gh <= max_h {
-            let mut out = Vec::with_capacity((gw * gh) as usize);
-            for y in y0..=y1 {
-                out.extend_from_slice(&mask[(y * w + x0) as usize..=(y * w + x1) as usize]);
+        let (mut mask, average) = glyphs(text, weight, px, 0, w, h);
+        let mut narrow = average;
+        loop {
+            let (x0, y0, x1, y1) = bounds(&mask, w)?;
+            let (gw, gh) = (x1 - x0 + 1, y1 - y0 + 1);
+            if gh > max_h {
+                break;
             }
-            return Some((out, gw, gh));
+            if gw <= max_w {
+                let mut out = Vec::with_capacity((gw * gh) as usize);
+                for y in y0..=y1 {
+                    out.extend_from_slice(&mask[(y * w + x0) as usize..=(y * w + x1) as usize]);
+                }
+                return Some((out, gw, gh));
+            }
+            narrow -= 1;
+            if narrow * 100 < average * NARROWEST {
+                break;
+            }
+            mask = glyphs(text, weight, px, narrow, w, h).0;
         }
     }
     None
@@ -403,6 +468,10 @@ struct Canvas {
 }
 
 impl Canvas {
+    fn new(size: i32) -> Canvas {
+        Canvas { size, px: vec![0; (size * size * 4) as usize] }
+    }
+
     /// Lays `c` over what is there, in straight alpha.
     fn put(&mut self, x: i32, y: i32, c: Rgb, a: u8) {
         if x < 0 || y < 0 || x >= self.size || y >= self.size || a == 0 {
@@ -445,9 +514,9 @@ impl Canvas {
     }
 
     /// `text` centred in a box.
-    fn text(&mut self, text: &str, x: [i32; 2], y: [i32; 2], ink: Rgb) {
+    fn text(&mut self, text: &str, weight: Weight, x: [i32; 2], y: [i32; 2], ink: Rgb) {
         let (w, h) = (x[1] - x[0], y[1] - y[0]);
-        let Some((mask, gw, gh)) = fitted(text, w, h) else { return };
+        let Some((mask, gw, gh)) = fitted(text, weight, w, h) else { return };
         let (ox, oy) = (x[0] + (w - gw) / 2, y[0] + (h - gh) / 2);
         for yy in 0..gh {
             for xx in 0..gw {
@@ -468,14 +537,6 @@ impl Canvas {
             let (u, v) = ((px - ox) / k, (py - oy) / k);
             shape.iter().rev().find(|(_, b)| in_box(u, v, *b)).is_some_and(|(on, _)| *on)
         });
-    }
-
-    fn mark(&mut self, mark: &Mark, x: [i32; 2], y: [i32; 2], ink: Rgb) {
-        match mark {
-            Mark::Text(t) => self.text(t, x, y, ink),
-            Mark::Symbol(s) => self.symbol(*s, x, y, ink),
-            Mark::Nothing => {}
-        }
     }
 
     /// A lightning bolt filling the box.
@@ -507,7 +568,7 @@ impl Face {
     /// The icon as straight-alpha RGBA, and its side length.
     pub fn render(&self, size: u32) -> (Vec<u8>, u32) {
         let s = size as i32;
-        let mut c = Canvas { size: s, px: vec![0; (s * s * 4) as usize] };
+        let mut c = Canvas::new(s);
         match self.style {
             Style::Number | Style::Icon => self.draw_plain(&mut c),
             Style::Battery => self.draw_battery(&mut c),
@@ -516,13 +577,48 @@ impl Face {
         (c.px, size)
     }
 
+    fn thick(&self, usual: i32) -> i32 {
+        ((usual * i32::from(self.thickness) + 50) / 100).max(1)
+    }
+
+    /// The number or icon in a box, at the chosen size.
+    fn draw_mark(&self, c: &mut Canvas, x: [i32; 2], y: [i32; 2], ink: Rgb) {
+        let side = c.size;
+        let sized = |[from, to]: [i32; 2], least: f32| {
+            let (mid, half) = ((from + to) as f32 / 2.0, (to - from) as f32 * f32::from(self.size) / 200.0);
+            let half = half.max(least / 2.0);
+            [((mid - half).round() as i32).max(0), ((mid + half).round() as i32).min(side)]
+        };
+        // Below this no letters fit.
+        let (x, y) = (sized(x, 10.0), sized(y, 6.0));
+        let mut layer = Canvas::new(side);
+        match &self.mark {
+            Mark::Text(t) => layer.text(t, self.weight, x, y, ink),
+            Mark::Symbol(s) => layer.symbol(*s, x, y, ink),
+            Mark::Nothing => return,
+        }
+        let alpha = |x: i32, y: i32| {
+            if x < 0 || y < 0 || x >= side || y >= side { 0 } else { layer.px[((y * side + x) * 4 + 3) as usize] }
+        };
+        let reach = (side / 16).max(1);
+        let [r, g, b] = ink.map(u32::from);
+        let edge = if r * 299 + g * 587 + b * 114 > 100_000 { [0; 3] } else { [255; 3] };
+        for (py, px) in (0..side).flat_map(|y| (0..side).map(move |x| (y, x))) {
+            if self.outline {
+                let near = (-reach..=reach).flat_map(|j| (-reach..=reach).map(move |i| (i, j)));
+                c.put(px, py, edge, near.map(|(i, j)| alpha(px + i, py + j)).max().unwrap_or(0));
+            }
+            c.put(px, py, ink, alpha(px, py));
+        }
+    }
+
     fn draw_plain(&self, c: &mut Canvas) {
         let s = c.size;
-        let bar_h = (s / 8).max(2);
+        let bar_h = self.thick((s / 8).max(2));
         let text_h = if self.bar { s - bar_h - 1 } else { s };
         let bolt_w = if self.bolt { s * 5 / 16 } else { 0 };
         let right = if self.bolt { s - bolt_w - 1 } else { s };
-        c.mark(&self.mark, [0, right], [0, text_h], self.mark_ink);
+        self.draw_mark(c, [0, right], [0, text_h], self.mark_ink);
         if self.bolt {
             let h = text_h as f32;
             c.bolt([(s - bolt_w) as f32, s as f32], [h * 0.12, h * 0.88], self.fill);
@@ -536,7 +632,7 @@ impl Face {
 
     fn draw_battery(&self, c: &mut Canvas) {
         let s = c.size;
-        let line = (s / 16).max(1);
+        let line = self.thick((s / 16).max(1));
         let nub = (s / 8).max(2);
         let h = s * 3 / 4;
         let (top, right) = ((s - h) / 2, s - nub);
@@ -548,15 +644,17 @@ impl Face {
         c.rect([right, s], [top + h / 3, bottom - h / 3], self.ink, 255);
         let inner = [line, right - line];
         let edge = inner[0] + filled(self.level, inner[1] - inner[0]);
-        // Dimmed behind what is inside, so it stays readable.
-        let strength = if self.bolt || self.mark != Mark::Nothing { 130 } else { 255 };
+        // Dimmed behind what is inside, unless an outline already keeps that readable.
+        let strength = if self.bolt || (self.mark != Mark::Nothing && !self.outline) { 130 } else { 255 };
         c.rect([inner[0], edge], [top + line, bottom - line], self.fill, strength);
         if self.bolt {
             let (w, mid) = (h as f32 * 0.55, right as f32 / 2.0);
             let y = [(top + line) as f32, (bottom - line) as f32];
             c.bolt([mid - w / 2.0, mid + w / 2.0], y, self.ink);
         } else {
-            c.mark(&self.mark, inner, [top + line, bottom - line], self.ink);
+            // A gap, so the number does not run into the edge.
+            let gap = (s / 16).max(1);
+            self.draw_mark(c, [inner[0] + gap, inner[1] - gap], [top + line + gap, bottom - line - gap], self.ink);
         }
     }
 
@@ -564,7 +662,7 @@ impl Face {
         let s = c.size;
         let mid = s as f32 / 2.0;
         let bare = self.mark == Mark::Nothing && !self.bolt;
-        let band = if bare { s / 5 } else { s / 8 }.max(2) as f32;
+        let band = self.thick(if bare { s / 5 } else { s / 8 }.max(2)) as f32;
         let on = move |x: f32, y: f32| {
             let r = (x - mid).hypot(y - mid);
             r <= mid && r >= mid - band
@@ -581,7 +679,7 @@ impl Face {
             let half = (room / 2.0 - 0.5) as i32;
             let half_h = (room * 0.36) as i32;
             let m = s / 2;
-            c.mark(&self.mark, [m - half, m + half], [m - half_h, m + half_h], self.mark_ink);
+            self.draw_mark(c, [m - half, m + half], [m - half_h, m + half_h], self.mark_ink);
         }
     }
 }
@@ -674,6 +772,47 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn ink_rows(look: &BatteryIcon, text: &str) -> usize {
+        let face = look.face("m", Kind::Mouse, text.into(), Some(50), false, false);
+        let mut layer = Canvas::new(16);
+        Face { bar: false, style: Style::Number, ..face }.draw_plain(&mut layer);
+        layer.px.chunks(16 * 4).filter(|row| row.chunks(4).any(|p| p[3] > 100)).count()
+    }
+
+    #[test]
+    fn numbers_use_the_height_and_follow_the_size() {
+        let full = BatteryIcon::default();
+        assert!(ink_rows(&full, "64") >= 13);
+        assert!(ink_rows(&full, "100") >= 11);
+        let half = BatteryIcon { size: 50, ..full };
+        assert!((5..=8).contains(&ink_rows(&half, "64")));
+    }
+
+    #[test]
+    fn every_size_weight_and_thickness_shows_the_number() {
+        for style in [Style::Number, Style::Battery, Style::Ring] {
+            for size in [0, 50, 100, 150, 255] {
+                for weight in [Weight::Regular, Weight::Bold, Weight::ExtraBold] {
+                    for thickness in [0, 50, 100, 250, 255] {
+                        let look = BatteryIcon { style, size, weight, thickness, ..Default::default() };
+                        let draw = |text: &str| look.face("m", Kind::Mouse, text.into(), Some(50), false, false).render(16).0;
+                        for text in ["7", "64", "100", "LOW"] {
+                            assert_ne!(draw(text), draw(""), "{style:?} {size} {weight:?} {thickness} {text}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_outline_contrasts_with_the_number() {
+        let look = BatteryIcon { outline: true, size: 60, ..Default::default() };
+        let dark = |px: &[u8]| px.chunks(4).any(|p| p == [0, 0, 0, 255]);
+        assert!(dark(&at(&look, 64, false).render(16).0));
+        assert!(!dark(&at(&BatteryIcon { outline: false, ..look }, 64, false).render(16).0));
     }
 
     #[test]
