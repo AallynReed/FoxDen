@@ -189,6 +189,7 @@ pub fn show(app: &AppHandle) {
 fn build(app: &AppHandle) -> Result<AppWindow, slint::PlatformError> {
     let w = AppWindow::new()?;
     w.global::<Theme>().set_light(light_theme());
+    w.global::<Theme>().set_motion(motion());
     let a = app.clone();
     w.global::<I18n>()
         .on_tr(move |_, text| crate::i18n::tr(&a, &text).into());
@@ -226,6 +227,14 @@ fn build(app: &AppHandle) -> Result<AppWindow, slint::PlatformError> {
 /// Opens the battery history on one device, from its tray icon.
 pub fn open_battery(app: &AppHandle, key: &str) {
     battery::open(app, key);
+}
+
+/// Whether Windows' "Animation effects" setting is on.
+pub fn motion() -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
+    let mut on = 1i32;
+    let ok = unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    ok == 0 || on != 0
 }
 
 pub fn light_theme() -> bool {

@@ -1,5 +1,4 @@
-import { Theme, I18n, Button, Select, Screen } from "widgets.slint";
-import { Seg } from "settings.slint";
+import { Theme, I18n, Button, Select, Screen, Segments } from "widgets.slint";
 
 export global BatteryPage {
     in property <[string]> devices;
@@ -61,6 +60,7 @@ component Graph inherits Rectangle {
     property <length> y0: 12px;
     property <length> y1: self.height - 26px;
     function sized() { BatteryPage.graph-size(self.x0 / 1px, self.x1 / 1px, self.y0 / 1px, self.y1 / 1px); }
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     background: Theme.field;
@@ -127,9 +127,9 @@ component Graph inherits Rectangle {
         height: root.height;
         fit: preserve;
         commands: BatteryPage.line-path;
-        stroke: Theme.text;
+        stroke: Theme.battery;
         stroke-width: 2px;
-        stroke-line-join: bevel;
+        stroke-line-join: round;
     }
     if BatteryPage.charge-path != "": Path {
         width: root.width;
@@ -138,7 +138,7 @@ component Graph inherits Rectangle {
         commands: BatteryPage.charge-path;
         stroke: Theme.accent;
         stroke-width: 2px;
-        stroke-line-join: bevel;
+        stroke-line-join: round;
     }
     if BatteryPage.dot-shown: Rectangle {
         x: BatteryPage.dot-x - 4px;
@@ -146,6 +146,7 @@ component Graph inherits Rectangle {
         width: 8px;
         height: 8px;
         background: Theme.field;
+        border-radius: Theme.radius;
         border-width: 2px;
         border-color: Theme.accent;
     }
@@ -189,7 +190,7 @@ export component BatteryWindow inherits Window {
                     index: BatteryPage.device;
                     selected(i) => { BatteryPage.pick-device(i); }
                 }
-                Seg {
+                Segments {
                     label: I18n.t("Time shown");
                     options: [I18n.t("24 hours"), I18n.t("7 days"), I18n.t("30 days")];
                     index: BatteryPage.range;

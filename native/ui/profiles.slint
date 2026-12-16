@@ -1,4 +1,4 @@
-import { Theme, I18n, Cut, Heading, Hint, Button, Scroll, Drop } from "widgets.slint";
+import { Theme, I18n, Heading, Hint, Button, Scroll, Drop, Frame, Pip, Scrim } from "widgets.slint";
 
 export global ProfilesPage {
     in property <[string]> profiles;
@@ -59,7 +59,7 @@ export component Problem inherits HorizontalLayout {
     }
 }
 
-export component NameInput inherits Rectangle {
+export component NameInput inherits Frame {
     in-out property <string> text <=> input.text;
     in property <string> label;
     in property <bool> invalid;
@@ -71,9 +71,8 @@ export component NameInput inherits Rectangle {
     }
     height: 32px;
     min-width: 88px;
-    background: Theme.field;
-    border-width: invalid ? 2px : 1px;
-    border-color: invalid ? Theme.danger : input.has-focus ? Theme.accent : Theme.stroke;
+    focused: input.has-focus;
+    bad: invalid;
     forward-focus: input;
     clip: true;
     input := TextInput {
@@ -89,36 +88,10 @@ export component NameInput inherits Rectangle {
     }
 }
 
-export component SmallButton inherits Rectangle {
-    in property <string> text;
-    in property <string> label;
-    callback clicked;
+export component SmallButton inherits Button {
     height: 24px;
-    min-width: txt.preferred-width + 16px;
-    background: ta.pressed ? Theme.line : ta.has-hover ? Theme.hover : Theme.raised;
-    border-width: 1px;
-    border-color: fs.has-focus ? Theme.accent : Theme.stroke;
-    accessible-role: button;
-    accessible-label: label;
-    accessible-action-default => { clicked(); }
-    forward-focus: fs;
-    txt := Text {
-        text: root.text;
-        color: Theme.text;
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    fs := FocusScope {
-        key-pressed(e) => {
-            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
-            reject
-        }
-    }
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { fs.focus(); root.clicked(); }
-    }
+    font: 12px;
+    pad: 8px;
 }
 
 component ProfileRow inherits Rectangle {
@@ -130,15 +103,15 @@ component ProfileRow inherits Rectangle {
     accessible-label: name;
     accessible-item-selectable: true;
     accessible-item-selected: active;
-    background: root.active ? Theme.raised : transparent;
-    if root.active: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
-    Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: Theme.line;
-    }
+    border-radius: Theme.round;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.card;
+    if root.active: Pip { }
     col := VerticalLayout {
         padding-left: 12px;
+        padding-right: 12px;
+        padding-top: 8px;
         padding-bottom: 8px;
         spacing: 4px;
         HorizontalLayout {
@@ -203,9 +176,8 @@ component ProfileRow inherits Rectangle {
     }
 }
 
-component Sheet inherits Rectangle {
+component Sheet inherits Scrim {
     callback cancel();
-    background: #0009;
     TouchArea { }
     FocusScope {
         key-pressed(e) => {
@@ -214,12 +186,13 @@ component Sheet inherits Rectangle {
         }
         Rectangle {
             x: 16px;
-            y: max(16px, (root.height - self.height) / 2);
+            y: max(16px, (root.height - self.height) / 2) + root.rise;
             width: min(440px, root.width - 32px);
             height: min(body.preferred-height, root.height - 32px);
             background: Theme.panel;
+            border-radius: Theme.round;
             border-width: 1px;
-            border-color: Theme.stroke;
+            border-color: Theme.edge;
             clip: true;
             body := VerticalLayout {
                 padding: 16px;
@@ -393,8 +366,7 @@ export component ProfileMenu inherits HorizontalLayout {
     }
 }
 
-export component ProfileSheet inherits Rectangle {
-    background: #00000099;
+export component ProfileSheet inherits Scrim {
     TouchArea { clicked => { ProfilesPage.manage-open = false; } }
     FocusScope {
         key-pressed(e) => {
@@ -403,12 +375,13 @@ export component ProfileSheet inherits Rectangle {
         }
         Rectangle {
             x: (root.width - self.width) / 2;
-            y: max(16px, (root.height - self.height) / 2);
+            y: max(16px, (root.height - self.height) / 2) + root.rise;
             width: min(480px, root.width - 32px);
             height: min(root.height - 32px, 400px);
             background: Theme.panel;
+            border-radius: Theme.round;
             border-width: 1px;
-            border-color: Theme.stroke;
+            border-color: Theme.edge;
             TouchArea { }
             VerticalLayout {
                 padding: 1px;

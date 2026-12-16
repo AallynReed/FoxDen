@@ -170,6 +170,7 @@ pub fn open(app: &AppHandle) {
         }
     };
     win.global::<Theme>().set_light(light_theme());
+    win.global::<Theme>().set_motion(super::motion());
     let lang = crate::i18n::language(&crate::state::lock(&super::shared(app)).config.settings.language);
     win.global::<I18n>().set_lang(lang.into());
     let a = app.clone();

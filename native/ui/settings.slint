@@ -1,4 +1,4 @@
-import { Theme, I18n, Cut, Heading, Hint, Button, Slider, Toggle, Select, Scroll } from "widgets.slint";
+import { Theme, I18n, Heading, Hint, Button, Slider, Toggle, Select, Scroll, Mark, RowFace, Frame, Card, Glyph, Segments, Ring } from "widgets.slint";
 import { ColourRow } from "devices.slint";
 
 export struct ChangeRow {
@@ -255,34 +255,6 @@ component Problem inherits HorizontalLayout {
     }
 }
 
-component Mark inherits Rectangle {
-    in property <string> kind;
-    width: 8px;
-    height: 8px;
-    if root.kind == "on" || root.kind == "off": Rectangle {
-        width: 8px;
-        height: 8px;
-        border-width: 2px;
-        border-color: root.kind == "on" ? Theme.accent : Theme.muted;
-        background: root.kind == "on" ? Theme.accent : transparent;
-    }
-    if root.kind == "none": Rectangle {
-        y: 3px;
-        width: 8px;
-        height: 2px;
-        background: Theme.muted;
-    }
-    if root.kind == "warn": Path {
-        width: 8px;
-        height: 8px;
-        viewbox-width: 8;
-        viewbox-height: 8;
-        commands: "M 4 0 L 8 8 L 0 8 Z";
-        fill: Theme.danger;
-        stroke-width: 0;
-    }
-}
-
 export component StateText inherits HorizontalLayout {
     in property <string> mark;
     in property <string> text;
@@ -293,7 +265,7 @@ export component StateText inherits HorizontalLayout {
 }
 
 // Commits on Enter or when focus leaves, keeps an unusable value until put right, and Escape puts the last good one back.
-export component Entry inherits Rectangle {
+export component Entry inherits Frame {
     in property <string> value;
     in property <string> label;
     in property <string> placeholder;
@@ -303,9 +275,8 @@ export component Entry inherits Rectangle {
     callback commit(string);
     height: 32px;
     min-width: 56px;
-    background: Theme.field;
-    border-width: 1px;
-    border-color: invalid ? Theme.danger : input.has-focus ? Theme.accent : Theme.stroke;
+    focused: input.has-focus;
+    bad: invalid;
     forward-focus: input;
     changed value => { if !input.has-focus { input.text = value; } }
     input := TextInput {
@@ -341,62 +312,17 @@ export component Entry inherits Rectangle {
     }
 }
 
-export component Seg inherits Rectangle {
-    in property <[string]> options;
-    in property <int> index;
-    in property <string> label;
-    callback picked(int);
-    height: 28px;
-    border-width: 1px;
-    border-color: Theme.stroke;
-    accessible-role: radio-group;
-    accessible-label: label;
-    forward-focus: fs;
-    fs := FocusScope {
-        key-pressed(e) => {
-            if e.text == Key.RightArrow || e.text == Key.DownArrow { root.picked(root.index + 1 >= root.options.length ? 0 : root.index + 1); return accept; }
-            if e.text == Key.LeftArrow || e.text == Key.UpArrow { root.picked(root.index > 0 ? root.index - 1 : root.options.length - 1); return accept; }
-            reject
-        }
-        HorizontalLayout {
-            padding: 1px;
-            for o[i] in root.options: Rectangle {
-                min-width: t.preferred-width + 24px;
-                background: i == root.index ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
-                border-width: fs.has-focus && i == root.index ? 1px : 0;
-                border-color: Theme.on-accent;
-                accessible-role: radio-button;
-                accessible-label: o;
-                accessible-checkable: true;
-                accessible-checked: i == root.index;
-                accessible-action-default => { root.picked(i); }
-                if i > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
-                t := Text {
-                    text: o;
-                    color: i == root.index ? Theme.on-accent : Theme.text;
-                    font-weight: i == root.index ? 600 : 400;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                if i == root.index: Cut { x: parent.width - self.size; under: Theme.panel; }
-                ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { fs.focus(); root.picked(i); }
-                }
-            }
-        }
-    }
-}
-
 component Expander inherits Rectangle {
     in property <bool> open;
     in property <string> label;
     callback clicked;
     width: 24px;
     height: 24px;
-    background: ta.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius;
+    background: ta.pressed ? Theme.press : ta.has-hover ? Theme.hover : Theme.none;
     border-width: fs.has-focus ? 1px : 0;
     border-color: Theme.accent;
+    animate background { duration: ta.has-hover ? 0ms : Theme.quick; }
     accessible-role: button;
     accessible-label: label;
     accessible-expandable: true;
@@ -446,13 +372,13 @@ component Row inherits Rectangle {
     out property <bool> shown: cond && (Find.q == "" || whole || hit);
     visible: shown;
     height: shown ? lay.preferred-height : 0px;
-    Rectangle { y: 0; height: 1px; background: Theme.line; }
+    Rectangle { x: 1px; y: 0; width: parent.width - 2px; height: 1px; background: Theme.line; }
     if root.sub: Rectangle { x: 20px; y: 1px; width: 1px; height: parent.height - 1px; background: Theme.line; }
     lay := HorizontalLayout {
-        padding-left: root.sub ? 32px : 12px;
-        padding-right: 12px;
-        padding-top: 8px;
-        padding-bottom: 8px;
+        padding-left: root.sub ? 36px : 16px;
+        padding-right: 16px;
+        padding-top: 10px;
+        padding-bottom: 10px;
         spacing: 16px;
         VerticalLayout {
             horizontal-stretch: 1;
@@ -490,22 +416,20 @@ component Group inherits Rectangle {
     height: shown ? box.height + 12px : 0px;
     accessible-role: groupbox;
     accessible-label: title;
-    box := Rectangle {
+    box := Card {
         y: 0;
         height: lay.preferred-height;
-        border-width: 1px;
-        border-color: Theme.line;
         lay := VerticalLayout {
             padding: 1px;
             Rectangle {
-                height: 30px;
+                height: 40px;
                 Text {
-                    x: 12px;
-                    width: parent.width - 24px;
+                    x: 16px;
+                    width: parent.width - 32px;
                     height: parent.height;
-                    text: root.title.to-uppercase();
-                    color: Theme.muted;
-                    font-size: 11px;
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: 15px;
                     font-weight: 600;
                     vertical-alignment: center;
                     overflow: elide;
@@ -534,15 +458,17 @@ component FeaturesSec inherits Group {
         problem: SettingsPage.fps-problem;
         sub: true;
         whole: root.whole || a.hit;
-        Slider {
-            y: (parent.height - self.height) / 2;
-            width: 128px;
-            label: I18n.t("Frame rate (fps)");
-            value: SettingsPage.fps;
-            minimum: 10;
-            maximum: 60;
-            step: 1;
-            changed(v) => { SettingsPage.set-fps(round(v)); }
+        VerticalLayout {
+            alignment: center;
+            Slider {
+                    width: 128px;
+                label: I18n.t("Frame rate (fps)");
+                value: SettingsPage.fps;
+                minimum: 10;
+                maximum: 60;
+                step: 1;
+                changed(v) => { SettingsPage.set-fps(round(v)); }
+            }
         }
         Entry {
             width: 56px;
@@ -986,12 +912,12 @@ component AiSec inherits Group {
 
 component IndexItem inherits Rectangle {
     in property <string> text;
+    in property <string> icon;
     in property <bool> selected;
     in property <bool> dim;
     in property <int> count;
     callback clicked;
-    height: 32px;
-    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    height: 36px;
     accessible-role: list-item;
     accessible-label: text;
     accessible-item-selectable: true;
@@ -999,10 +925,17 @@ component IndexItem inherits Rectangle {
     accessible-action-default => { clicked(); }
     forward-focus: fs;
     property <bool> kb;
+    RowFace { selected: root.selected; hot: ta.has-hover; down: ta.pressed; ringed: fs.has-focus && root.kb; }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 18px;
         padding-right: 14px;
-        spacing: 8px;
+        spacing: 12px;
+        Glyph {
+            y: (parent.height - 16px) / 2;
+            icon: root.icon;
+            ink: root.selected || ta.has-hover ? Theme.text : Theme.muted;
+            hot: ta.has-hover;
+        }
         Text {
             text: root.text;
             color: root.selected || (!root.dim && ta.has-hover) ? Theme.text : root.dim ? Theme.muted : Theme.text;
@@ -1020,9 +953,6 @@ component IndexItem inherits Rectangle {
             horizontal-alignment: right;
         }
     }
-    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
-    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
-    if fs.has-focus && root.kb: Rectangle { x: 2px; y: 2px; width: parent.width - 4px; height: parent.height - 4px; border-width: 2px; border-color: Theme.text; }
     fs := FocusScope {
         focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
         key-pressed(e) => {
@@ -1040,6 +970,17 @@ component IndexItem inherits Rectangle {
 export component SettingsPanel inherits Rectangle {
     private property <length> iw: root.width < 1000px ? 168px : 220px;
     private property <[string]> names: [s0.title, s1.title, s2.title, s3.title, s4.title, s5.title, s6.title, s7.title, s8.title];
+    private property <[string]> icons: [
+        "M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z",
+        "M5 1.5v4M11 1.5v4M3 5.5h10v2a5 5 0 0 1-10 0zM8 12.5v2",
+        "M8 1.5a2 2 0 0 1 2 2v4a2 2 0 0 1-4 0v-4a2 2 0 0 1 2-2zM3.5 7.5a4.5 4.5 0 0 0 9 0M8 12v2.5",
+        "M2 2.5h12v11H2zM2 5.5h12",
+        "M2 8a6 6 0 1 0 12 0a6 6 0 1 0-12 0M2 8h12M8 2c-3.5 3.5-3.5 8.5 0 12M8 2c3.5 3.5 3.5 8.5 0 12",
+        "M8 2v8M4.5 7L8 10.5 11.5 7M2.5 13.500h11",
+        "M8 2l6.5 11.500h-13zM8 6.500v3M8 11.300v.4",
+        "M3.5 14V2.500M3.5 3h9l-2 3 2 3h-9",
+        "M3 5.500h10v7H3zM8 5.500V3M6 8.500v1M10 8.500v1",
+    ];
     private property <[int]> counts: [s0.hits, s1.hits, s2.hits, s3.hits, s4.hits, s5.hits, s6.hits, s7.hits, s8.hits];
     private property <[bool]> shows: [s0.shown, s1.shown, s2.shown, s3.shown, s4.shown, s5.shown, s6.shown, s7.shown, s8.shown];
     private property <[length]> tops: [s0.y, s1.y, s2.y, s3.y, s4.y, s5.y, s6.y, s7.y, s8.y];
@@ -1048,15 +989,15 @@ export component SettingsPanel inherits Rectangle {
         + (at >= s5.y ? 1 : 0) + (at >= s6.y ? 1 : 0) + (at >= s7.y ? 1 : 0) + (at >= s8.y ? 1 : 0);
     private property <int> picked: -1;
     private property <length> jump;
-    private property <int> current: root.picked >= 0 && sc.content-y == root.jump ? root.picked : root.passed;
+    private property <int> current: root.picked >= 0 && sc.goal == root.jump ? root.picked : root.passed;
     private property <string> missed: SettingsPage.misses(root.names, root.shows);
     private property <int> find: SettingsPage.find;
     changed find => { search.focus(); }
     init => { Find.q = ""; }
 
     function go(i: int) {
-        sc.content-y = -clamp(root.tops[i] - 16px, 0px, max(0px, sc.content-height - sc.height));
-        root.jump = sc.content-y;
+        root.jump = -clamp(root.tops[i] - 16px, 0px, max(0px, sc.content-height - sc.height));
+        sc.glide(root.jump);
         root.picked = i;
     }
 
@@ -1079,14 +1020,12 @@ export component SettingsPanel inherits Rectangle {
                 alignment: start;
                 Rectangle {
                     height: 52px;
-                    Rectangle {
-                        x: 12px;
+                    Frame {
+                        x: 8px;
                         y: 10px;
-                        width: parent.width - 24px;
+                        width: parent.width - 16px;
                         height: 32px;
-                        background: Theme.field;
-                        border-width: 1px;
-                        border-color: search.has-focus ? Theme.accent : Theme.stroke;
+                        focused: search.has-focus;
                         search := TextInput {
                             x: 8px;
                             width: parent.width - 16px;
@@ -1118,10 +1057,10 @@ export component SettingsPanel inherits Rectangle {
                             vertical-alignment: center;
                         }
                     }
-                    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
                 }
                 for n[i] in root.names: IndexItem {
                     text: n;
+                    icon: root.icons[i];
                     selected: root.current == i && (Find.q == "" || root.shows[i]);
                     dim: Find.q != "" && !root.shows[i];
                     count: Find.q != "" ? root.counts[i] : 0;
@@ -1129,7 +1068,6 @@ export component SettingsPanel inherits Rectangle {
                 }
             }
         }
-        Rectangle { x: root.iw; width: 1px; height: root.height; background: Theme.line; }
         sc := Scroll {
             x: root.iw + 1px;
             width: root.width - root.iw - 1px;
@@ -1192,9 +1130,10 @@ export component Sheet inherits Rectangle {
     width: min(wide, root.parent-width - 32px);
     height: body.preferred-height;
     in property <length> parent-width;
-    background: Theme.panel;
+    background: Theme.card;
+    border-radius: Theme.round + 1px;
     border-width: 1px;
-    border-color: Theme.stroke;
+    border-color: Theme.edge;
     accessible-role: groupbox;
     accessible-label: title;
     body := VerticalLayout {
@@ -1212,14 +1151,17 @@ component MarkRow inherits Row {
     in property <int> step: 1;
     callback moved(int);
     whole: true;
-    Slider {
-        width: 128px;
-        label: root.label;
-        value: root.value;
-        minimum: root.low;
-        maximum: root.high;
-        step: root.step;
-        changed(v) => { root.moved(round(v)); }
+    VerticalLayout {
+        alignment: center;
+        Slider {
+            width: 128px;
+            label: root.label;
+            value: root.value;
+            minimum: root.low;
+            maximum: root.high;
+            step: root.step;
+            changed(v) => { root.moved(round(v)); }
+        }
     }
     Text {
         width: 40px;
@@ -1234,6 +1176,7 @@ component MarkRow inherits Row {
 component IconStrip inherits Rectangle {
     height: 64px;
     background: SettingsPage.icon-light ? #eeeeee : #1c1c1c;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: groupbox;
@@ -1267,7 +1210,7 @@ component IconLook inherits VerticalLayout {
     Row {
         label: I18n.t("Style");
         whole: true;
-        Seg {
+        Segments {
             label: I18n.t("Style");
             options: [I18n.t("Number"), I18n.t("Icon"), I18n.t("Battery"), I18n.t("Ring")];
             index: SettingsPage.icon-style;
@@ -1278,7 +1221,7 @@ component IconLook inherits VerticalLayout {
         label: I18n.t("Inside");
         cond: SettingsPage.icon-style >= 2;
         whole: true;
-        Seg {
+        Segments {
             label: I18n.t("Inside");
             options: SettingsPage.icon-style == 3 ? [I18n.t("Number"), I18n.t("Icon"), I18n.t("Nothing")] : [I18n.t("Number"), I18n.t("Nothing")];
             index: SettingsPage.icon-style == 3 ? SettingsPage.icon-inside : SettingsPage.icon-inside == 2 ? 1 : 0;
@@ -1359,7 +1302,7 @@ component IconLook inherits VerticalLayout {
     Row {
         label: I18n.t("Colours");
         whole: true;
-        Seg {
+        Segments {
             label: I18n.t("Colours");
             options: [I18n.t("By level"), I18n.t("One colour"), I18n.t("By device")];
             index: SettingsPage.icon-by;
@@ -1498,7 +1441,7 @@ export component SettingsSheets inherits Rectangle {
                 title: I18n.t("Feedback");
                 HorizontalLayout {
                     alignment: start;
-                    Seg {
+                    Segments {
                         label: I18n.t("Type");
                         options: [I18n.t("Bug"), I18n.t("Idea"), I18n.t("Praise"), I18n.t("Other")];
                         index: SettingsPage.feedback-type;
@@ -1509,6 +1452,7 @@ export component SettingsSheets inherits Rectangle {
                 Rectangle {
                     height: 140px;
                     background: Theme.field;
+                    border-radius: Theme.radius;
                     border-width: 1px;
                     border-color: message.has-focus ? Theme.accent : Theme.stroke;
                     Scroll {
@@ -1540,6 +1484,7 @@ export component SettingsSheets inherits Rectangle {
                 Rectangle {
                     height: 32px;
                     background: Theme.field;
+                    border-radius: Theme.radius;
                     border-width: 1px;
                     border-color: contact.has-focus ? Theme.accent : Theme.stroke;
                     contact := TextInput {

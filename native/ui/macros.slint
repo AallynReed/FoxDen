@@ -1,4 +1,4 @@
-import { Theme, I18n, Cut, Ring, Hint, Button, Toggle, Select, Pick, Scroll } from "widgets.slint";
+import { Theme, I18n, Ring, Hint, Button, Toggle, Select, Pick, Scroll, RowFace, Frame } from "widgets.slint";
 
 export struct MacroItem {
     id: string,
@@ -141,7 +141,7 @@ component Problem inherits HorizontalLayout {
     }
 }
 
-component Input inherits Rectangle {
+component Input inherits Frame {
     in-out property <string> text <=> input.text;
     in property <string> placeholder;
     in property <string> label: placeholder;
@@ -151,9 +151,8 @@ component Input inherits Rectangle {
     callback left(string);
     height: 28px;
     min-width: 64px;
-    background: Theme.field;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.accent : invalid ? Theme.danger : Theme.stroke;
+    focused: input.has-focus;
+    bad: invalid;
     forward-focus: input;
     clip: true;
     input := TextInput {
@@ -181,45 +180,10 @@ component Input inherits Rectangle {
     }
 }
 
-component Small inherits Rectangle {
-    in property <string> text;
-    in property <string> label: text;
-    in property <bool> enabled: true;
-    callback clicked;
-    property <bool> kb;
+component Small inherits Button {
     height: 26px;
-    min-width: txt.preferred-width + 16px;
-    background: enabled && ta.pressed ? Theme.line : enabled && ta.has-hover ? Theme.hover : Theme.raised;
-    border-width: 1px;
-    border-color: Theme.stroke;
-    opacity: enabled ? 1 : 0.5;
-    accessible-role: button;
-    accessible-label: label;
-    accessible-enabled: enabled;
-    accessible-action-default => { if enabled { clicked(); } }
-    forward-focus: fs;
-    txt := Text {
-        width: parent.width;
-        height: parent.height;
-        text: root.text;
-        color: Theme.text;
-        font-size: 12px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
-    fs := FocusScope {
-        enabled: root.enabled;
-        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
-        key-pressed(e) => {
-            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
-            reject
-        }
-    }
-    ta := TouchArea {
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => { if root.enabled { fs.focus(); root.clicked(); } }
-    }
+    font: 12px;
+    pad: 10px;
 }
 
 component Row inherits HorizontalLayout {
@@ -246,8 +210,7 @@ component MacroRow inherits Rectangle {
     property <bool> selected: m.id == MacrosPage.selected;
     property <bool> kb;
     changed selected => { if root.selected && root.nav { root.nav = false; fs.focus(); root.kb = true; } }
-    height: 30px;
-    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    height: 34px;
     accessible-role: list-item;
     accessible-label: m.name;
     accessible-description: m.hotkey;
@@ -255,8 +218,9 @@ component MacroRow inherits Rectangle {
     accessible-item-selected: selected;
     accessible-action-default => { MacrosPage.select(m.id); }
     forward-focus: fs;
+    RowFace { selected: root.selected; hot: ta.has-hover; down: ta.pressed; ringed: fs.has-focus && root.kb; }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 16px;
         padding-right: 12px;
         spacing: 8px;
         Text {
@@ -284,16 +248,6 @@ component MacroRow inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
-    }
-    Rule { y: parent.height - 1px; }
-    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
-    if fs.has-focus && root.kb: Rectangle {
-        x: 2px;
-        y: 2px;
-        width: parent.width - 4px;
-        height: parent.height - 4px;
-        border-width: 2px;
-        border-color: Theme.text;
     }
     fs := FocusScope {
         focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
@@ -520,6 +474,7 @@ component Trigger inherits Section {
             width: 200px;
             height: 28px;
             background: Theme.field;
+            border-radius: Theme.radius;
             border-width: 1px;
             border-color: root.catching ? Theme.accent : Theme.stroke;
             accessible-role: AccessibleRole.text;
@@ -872,7 +827,6 @@ component Editor inherits VerticalLayout {
             Button {
                 primary: !MacrosPage.recording;
                 text: MacrosPage.recording ? I18n.t("Stop recording") : I18n.t("Record");
-                under: Theme.bg;
                 clicked => { if MacrosPage.recording { MacrosPage.stop-record(); } else { MacrosPage.record(); } }
             }
             Button { text: I18n.t("Play in 3 s"); enabled: !MacrosPage.recording; clicked => { MacrosPage.play(); } }
@@ -894,7 +848,7 @@ component Empty inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: center;
-        Button { text: I18n.t("New macro"); primary: true; under: Theme.bg; clicked => { MacrosPage.new-macro(); } }
+        Button { text: I18n.t("New macro"); primary: true; clicked => { MacrosPage.new-macro(); } }
     }
 }
 
@@ -908,7 +862,7 @@ export component MacrosPanel inherits Rectangle {
             Scroll {
                 content-height: side.preferred-height;
                 side := VerticalLayout {
-                    width: parent.width;
+                    width: parent.view-width;
                     alignment: start;
                     MacroList { }
                     ReadyMade { }
@@ -920,13 +874,13 @@ export component MacrosPanel inherits Rectangle {
         if MacrosPage.macros.length > 0: Scroll {
             horizontal-stretch: 1;
             content-height: editor.preferred-height;
-            editor := Editor { width: parent.width; }
+            editor := Editor { width: parent.view-width; }
         }
     }
     if !root.two: Scroll {
         content-height: body.preferred-height;
         body := VerticalLayout {
-            width: parent.width;
+            width: parent.view-width;
             alignment: start;
             MacroList { }
             if MacrosPage.macros.length == 0: Empty { }

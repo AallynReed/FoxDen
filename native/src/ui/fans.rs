@@ -1207,13 +1207,10 @@ const SPARK_H: u32 = 64;
 
 /// A sparkline as an image: Slint paths left stray pixels on partial repaints.
 fn spark(h: Option<&VecDeque<Option<f32>>>, span: f32, ink: [u8; 3]) -> slint::Image {
-    use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
-    let light = super::light_theme();
-    let bg = if light { [0xf3, 0xf3, 0xf5] } else { [0x1f, 0x20, 0x23] };
+    use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Stroke, Transform};
     let Some(mut pm) = Pixmap::new(SPARK_W, SPARK_H) else {
         return slint::Image::default();
     };
-    pm.fill(Color::from_rgba8(bg[0], bg[1], bg[2], 255));
     let got: Vec<f32> = h.into_iter().flatten().flatten().copied().collect();
     if let (Some(h), true) = (h, got.len() >= 2) {
         let mut lo = got.iter().copied().fold(f32::INFINITY, f32::min);
@@ -1225,9 +1222,8 @@ fn spark(h: Option<&VecDeque<Option<f32>>>, span: f32, ink: [u8; 3]) -> slint::I
         }
         let (sx, sy) = (SPARK_W as f32 / HISTORY as f32, SPARK_H as f32 / 32.0);
         let step = HISTORY as f32 / (h.len() - 1).max(1) as f32;
-        let mix = |a: u8, b: u8, f: f32| (a as f32 * f + b as f32 * (1.0 - f)).round() as u8;
         let mut fill = Paint::default();
-        fill.set_color_rgba8(mix(ink[0], bg[0], 0.22), mix(ink[1], bg[1], 0.22), mix(ink[2], bg[2], 0.22), 255);
+        fill.set_color_rgba8(ink[0], ink[1], ink[2], 44);
         fill.anti_alias = true;
         let mut pen = Paint::default();
         pen.set_color_rgba8(ink[0], ink[1], ink[2], 255);
@@ -1523,8 +1519,8 @@ fn render(st: &mut St, w: &AppWindow) {
 }
 
 const TILE_W: f32 = 124.0;
-const TILE_H: f32 = 48.0;
-const TILE_GAP: f32 = 4.0;
+const TILE_H: f32 = 78.0;
+const TILE_GAP: f32 = 6.0;
 
 fn render_tiles(st: &St, w: &AppWindow, inner: f32) {
     let g = w.global::<FansPage>();
@@ -1540,7 +1536,13 @@ fn render_tiles(st: &St, w: &AppWindow, inner: f32) {
     let n = sensors.len();
     let folded = n > fit && !st.all_tiles;
     let shown = if folded { fit - 1 } else { n };
-    let ink = if super::light_theme() { [0x5c, 0x5d, 0x66] } else { [0xa3, 0xa4, 0xac] };
+    let light = super::light_theme();
+    let ink = |power: bool| match (power, light) {
+        (false, true) => [0xcf, 0x4f, 0x26],
+        (false, false) => [0xff, 0x8b, 0x66],
+        (true, true) => [0x5c, 0x5d, 0x66],
+        (true, false) => [0xa8, 0xa9, 0xb1],
+    };
     let at = |i: usize| ((i % fit) as f32 * (tile_w + TILE_GAP), (i / fit) as f32 * (TILE_H + TILE_GAP));
     let mut tiles: Vec<FanTile> = sensors
         .iter()
@@ -1565,7 +1567,11 @@ fn render_tiles(st: &St, w: &AppWindow, inner: f32) {
                 on: can && curve.is_some_and(|c| c.sensors.contains(&s.id)),
                 can,
                 more: false,
-                graph: spark(st.history.get(&format!("s:{}", s.id)), 4.0, ink),
+                graph: spark(st.history.get(&format!("s:{}", s.id)), 4.0, ink(s.kind == Kind::Power)),
+                heat: match s.value {
+                    Some(v) if s.kind != Kind::Power => ((v - 60.0) / 35.0).clamp(0.0, 1.0) * 0.22,
+                    _ => 0.0,
+                },
             }
         })
         .collect();

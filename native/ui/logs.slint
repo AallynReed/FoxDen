@@ -1,5 +1,5 @@
-import { Theme, I18n, Button, Scroll } from "widgets.slint";
-import { Seg, Entry } from "settings.slint";
+import { Theme, I18n, Button, Scroll, Segments } from "widgets.slint";
+import { Entry } from "settings.slint";
 
 export struct LogRow {
     at: string,
@@ -38,7 +38,7 @@ export component LogsWindow inherits Window {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 8px;
-                Seg {
+                Segments {
                     label: I18n.t("Show");
                     options: [I18n.t("All"), I18n.t("Warnings"), I18n.t("Errors")];
                     index: LogsPage.level;

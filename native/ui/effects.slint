@@ -1,4 +1,4 @@
-import { Theme, I18n, Cut, Ring, Heading, Hint, Button, Slider, Toggle, Scroll, Drop } from "widgets.slint";
+import { Theme, I18n, Ring, Heading, Hint, Button, Slider, Toggle, Scroll, Drop, RowFace, Frame, Card, CheckBox, Glyph, Segments } from "widgets.slint";
 import { DevicesPage, HwFields, Exact as DevExact } from "devices.slint";
 
 export struct LayerRow {
@@ -303,14 +303,13 @@ component Problem inherits Text {
 }
 
 // A text box that keeps what is typed while it has focus, and follows `value` otherwise.
-component Entry inherits Rectangle {
+component Entry inherits Frame {
     in property <string> value;
     in property <string> label;
     in property <string> placeholder;
     in property <bool> mono;
     in property <bool> right;
     in property <bool> invalid;
-    out property <bool> focused: input.has-focus;
     out property <string> typed: input.text;
     callback edited(string);
     callback accepted(string);
@@ -321,13 +320,12 @@ component Entry inherits Rectangle {
     public function take-focus() { input.focus(); input.select-all(); }
     height: 32px;
     min-width: 56px;
-    background: Theme.field;
-    border-width: invalid ? 2px : 1px;
-    border-color: invalid ? Theme.danger : input.has-focus ? Theme.accent : Theme.stroke;
+    focused: input.has-focus;
+    bad: invalid;
     forward-focus: input;
     init => { input.text = value; }
     changed value => { if !input.has-focus && !invalid { input.text = value; } }
-    changed focused => { if !focused && !invalid { input.text = value; } }
+    changed focused => { if !self.focused && !invalid { input.text = value; } }
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
@@ -373,52 +371,7 @@ component Exact inherits Entry {
     right: true;
 }
 
-component Box inherits Rectangle {
-    in property <bool> checked;
-    in property <string> text;
-    callback toggled(bool);
-    min-height: 24px;
-    accessible-role: checkbox;
-    accessible-checkable: true;
-    accessible-checked: checked;
-    accessible-label: text;
-    accessible-action-default => { toggled(!checked); }
-    forward-focus: fs;
-    Rectangle {
-        x: 0;
-        y: (parent.height - 16px) / 2;
-        width: 16px;
-        height: 16px;
-        background: root.checked ? Theme.accent : Theme.field;
-        border-width: 1px;
-        border-color: fs.has-focus ? Theme.text : root.checked ? Theme.accent : Theme.stroke;
-        if root.checked: Rectangle {
-            x: 4px;
-            y: 4px;
-            width: 8px;
-            height: 8px;
-            background: Theme.on-accent;
-        }
-    }
-    Text {
-        x: 24px;
-        width: parent.width - 24px;
-        height: parent.height;
-        text: root.text;
-        color: Theme.text;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-    fs := FocusScope {
-        key-pressed(e) => {
-            if e.text == " " { root.toggled(!root.checked); return accept; }
-            reject
-        }
-    }
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => { fs.focus(); root.toggled(!root.checked); }
-    }
+component Box inherits CheckBox {
 }
 
 // A drop-down list whose options may include group headings.
@@ -453,17 +406,19 @@ component IconButton inherits Rectangle {
     in property <bool> filled;
     in property <color> ink: Theme.text;
     callback clicked;
+    property <bool> kb;
     width: 28px;
     height: 28px;
+    border-radius: Theme.radius;
+    background: ta.pressed ? Theme.press : ta.has-hover ? Theme.hover : Theme.none;
+    animate background { duration: ta.has-hover ? 0ms : Theme.quick; }
     accessible-role: button;
     accessible-label: label;
     accessible-action-default => { clicked(); }
     forward-focus: fs;
-    border-width: fs.has-focus ? 1px : 0;
-    border-color: Theme.accent;
     Path {
         x: 6px;
-        y: 6px;
+        y: ta.pressed ? 7px : 6px;
         width: 16px;
         height: 16px;
         viewbox-width: 16;
@@ -474,13 +429,15 @@ component IconButton inherits Rectangle {
         stroke: root.filled ? transparent : root.ink;
         stroke-width: 1.5px;
     }
+    if fs.has-focus && root.kb: Rectangle { border-radius: Theme.radius; border-width: 2px; border-color: Theme.text; }
     fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
         key-pressed(e) => {
             if e.text == " " || e.text == Key.Return { root.clicked(); return accept; }
             reject
         }
     }
-    TouchArea {
+    ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
@@ -517,13 +474,12 @@ component LayerLine inherits Rectangle {
     property <bool> kb;
     public function take-focus() { fs.focus(); }
     height: 44px;
-    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
     opacity: dragging ? 0.4 : 1;
     property <length> down-y;
     property <bool> moving;
-    if selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    RowFace { selected: root.selected; hot: ta.has-hover; down: ta.pressed && !root.moving; ringed: fs.has-focus && root.kb; }
     HorizontalLayout {
-        padding-left: 7px;
+        padding-left: 10px;
         spacing: 0;
         alignment: stretch;
         if !root.base: Grip { y: 10px; }
@@ -538,8 +494,6 @@ component LayerLine inherits Rectangle {
         if root.base: Rectangle { width: 44px; }
         Rectangle {
             horizontal-stretch: 1;
-            border-width: fs.has-focus && root.kb ? 2px : 0;
-            border-color: Theme.text;
             accessible-role: button;
             accessible-label: root.name + ", " + root.tag;
             accessible-description: root.base ? "" : I18n.t("Alt+Up and Alt+Down move the layer");
@@ -613,12 +567,10 @@ component LayerLine inherits Rectangle {
     }
 }
 
-component LayerList inherits Rectangle {
+component LayerList inherits Card {
     property <int> from: -1;
     property <int> to: -1;
-    property <length> pitch: 45px;
-    border-width: 1px;
-    border-color: Theme.line;
+    property <length> pitch: 44px;
     accessible-role: list;
     accessible-label: I18n.t("Layers");
     height: stack.preferred-height + 2px;
@@ -651,9 +603,7 @@ component LayerList inherits Rectangle {
                     root.to = -1;
                 }
             }
-            Rectangle { height: 1px; background: Theme.line; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
         LayerLine {
             base: true;
             name: I18n.t("Background");
@@ -670,7 +620,9 @@ component LayerList inherits Rectangle {
         y: 1px + root.to * root.pitch - (root.to > 0 ? 1px : 0);
         width: parent.width - 2px;
         height: 2px;
+        border-radius: 1px;
         background: Theme.accent;
+        animate y { duration: Theme.quick; easing: ease-out; }
     }
 }
 
@@ -683,9 +635,11 @@ component Swatch inherits Rectangle {
     callback escape;
     height: 32px;
     width: row.preferred-width + 2px;
-    background: open ? Theme.hover : ta.has-hover ? Theme.hover : Theme.raised;
+    border-radius: Theme.radius;
+    background: ta.pressed ? Theme.press : open || ta.has-hover ? Theme.hover : Theme.raised;
     border-width: 1px;
-    border-color: open || fs.has-focus ? Theme.accent : Theme.stroke;
+    border-color: open || fs.has-focus ? Theme.accent : Theme.edge;
+    animate background { duration: ta.has-hover ? 0ms : Theme.quick; }
     accessible-role: button;
     accessible-label: label + " " + hex;
     accessible-expandable: true;
@@ -700,9 +654,10 @@ component Swatch inherits Rectangle {
             y: 6px;
             width: 20px;
             height: 20px;
+            border-radius: Theme.radius;
             background: root.chip;
             border-width: 1px;
-            border-color: Theme.stroke;
+            border-color: Theme.edge;
         }
         Text {
             text: root.hex;
@@ -757,12 +712,15 @@ component Track inherits Rectangle {
     }
     Rectangle {
         x: root.shown / max(1, root.maximum) * (root.width - 10px);
-        y: 2px;
+        y: ta.pressed ? 4px : 2px;
         width: 10px;
-        height: 20px;
+        height: ta.pressed ? 16px : 20px;
+        border-radius: 5px;
         background: ta.has-hover || fs.has-focus ? Theme.accent : Theme.text;
-        border-width: 1px;
-        border-color: Theme.panel;
+        border-width: 2px;
+        border-color: Theme.card;
+        animate y, height { duration: Theme.quick; easing: ease-out; }
+        animate background { duration: Theme.quick; }
     }
     fs := FocusScope {
         key-pressed(e) => {
@@ -792,6 +750,7 @@ component Tiles inherits HorizontalLayout {
     for t in root.tiles: Rectangle {
         width: 24px;
         height: 24px;
+        border-radius: 6px;
         border-width: t.on ? 2px : tile.has-hover || tf.has-focus ? 1px : 0;
         border-color: t.on ? Theme.text : tf.has-focus ? Theme.accent : Theme.stroke;
         accessible-role: radio-button;
@@ -800,13 +759,14 @@ component Tiles inherits HorizontalLayout {
         accessible-checked: t.on;
         accessible-action-default => { root.picked(t.hex); }
         Rectangle {
-            x: 3px;
-            y: 3px;
-            width: 18px;
-            height: 18px;
+            x: tile.pressed ? 4px : 3px;
+            y: self.x;
+            width: parent.width - 2 * self.x;
+            height: self.width;
+            border-radius: 3px;
             background: t.color;
             border-width: 1px;
-            border-color: Theme.stroke;
+            border-color: Theme.edge;
         }
         tf := FocusScope {
             key-pressed(e) => {
@@ -847,13 +807,10 @@ component PickRow inherits HorizontalLayout {
     }
 }
 
-component Picker inherits Rectangle {
+component Picker inherits Card {
     in property <string> pid;
-    border-width: 1px;
-    border-color: Theme.line;
     height: body.preferred-height;
     accessible-role: groupbox;
-    Rectangle { x: 0; width: 3px; background: Theme.accent; }
     FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
@@ -1085,11 +1042,9 @@ component KeysField inherits VerticalLayout {
 }
 
 // Devices to tick, in a box that scrolls when long.
-component CheckList inherits Rectangle {
+component CheckList inherits Card {
     in property <[CheckRow]> rows;
     callback toggled(string, bool);
-    border-width: 1px;
-    border-color: Theme.line;
     height: min(180px, list.preferred-height + 2px);
     Scroll {
         x: 1px;
@@ -1114,7 +1069,8 @@ component CheckList inherits Rectangle {
 component CustomLine inherits Rectangle {
     in property <CustomRow> c;
     property <bool> armed;
-    height: 32px;
+    height: 36px;
+    border-radius: Theme.radius;
     border-width: 1px;
     border-color: Theme.line;
     Text {
@@ -1136,9 +1092,9 @@ component CustomLine inherits Rectangle {
         vertical-alignment: center;
     }
     del := Button {
-        x: parent.width - self.width - 1px;
-        y: 1px;
-        height: 30px;
+        x: parent.width - self.width - 4px;
+        y: 4px;
+        height: 28px;
         text: root.armed ? I18n.t("Confirm") : I18n.t("Delete");
         accessible-label: root.armed ? I18n.t("Confirm deleting " + root.c.label) : I18n.t("Delete " + root.c.label);
         clicked => {
@@ -1160,35 +1116,50 @@ component CustomLine inherits Rectangle {
 component Seg inherits Rectangle {
     in property <string> text;
     in property <bool> on;
+    in property <bool> enabled: true;
     callback clicked;
+    private property <bool> hot: ta.has-hover && enabled;
+    property <bool> kb;
     height: 26px;
     width: t.preferred-width + 24px;
-    background: on ? Theme.accent : ta.has-hover ? Theme.hover : transparent;
-    border-width: fs.has-focus ? 1px : 0;
-    border-color: on ? Theme.on-accent : Theme.accent;
+    border-radius: Theme.radius;
+    background: on ? (hot ? Theme.accent.brighter(10%) : Theme.accent) : ta.pressed && enabled ? Theme.press : hot ? Theme.hover : Theme.raised;
+    border-width: on ? 0 : 1px;
+    border-color: Theme.edge;
+    animate background { duration: root.hot ? 0ms : Theme.quick; }
+    opacity: enabled ? 1 : 0.5;
     accessible-role: button;
     accessible-label: text;
     accessible-checkable: true;
     accessible-checked: on;
-    accessible-action-default => { clicked(); }
+    accessible-enabled: enabled;
+    accessible-action-default => { if enabled { clicked(); } }
     forward-focus: fs;
     t := Text {
-        width: parent.width;
+        x: 4px;
+        y: ta.pressed && root.enabled ? 1px : 0;
+        width: parent.width - 8px;
         height: parent.height;
         text: root.text;
         color: root.on ? Theme.on-accent : Theme.text;
         font-weight: root.on ? 600 : 400;
         horizontal-alignment: center;
         vertical-alignment: center;
+        overflow: elide;
     }
-    if on: Cut { x: parent.width - self.size; under: Theme.panel; }
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
     fs := FocusScope {
+        enabled: root.enabled;
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
         key-pressed(e) => {
-            if e.text == " " || e.text == Key.Return { root.clicked(); return accept; }
+            if e.text == " " || e.text == "\n" { root.clicked(); return accept; }
             reject
         }
     }
-    ta := TouchArea { mouse-cursor: pointer; clicked => { fs.focus(); root.clicked(); } }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { if root.enabled { fs.focus(); root.clicked(); } }
+    }
 }
 
 component PaintField inherits VerticalLayout {
@@ -1204,8 +1175,9 @@ component PaintField inherits VerticalLayout {
         spacing: 12px;
         alignment: start;
         Rectangle {
+            border-radius: Theme.radius;
             border-width: 1px;
-            border-color: Theme.stroke;
+            border-color: Theme.edge;
             width: seg.preferred-width + 2px;
             height: 28px;
             accessible-role: groupbox;
@@ -1438,7 +1410,6 @@ component DevLine inherits Rectangle {
     in property <LightDev> d;
     callback step(int);
     height: 42px;
-    background: d.selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
     accessible-role: list-item;
     accessible-label: d.name + ", " + d.chip;
     accessible-item-selectable: true;
@@ -1446,11 +1417,11 @@ component DevLine inherits Rectangle {
     accessible-action-default => { EffectsPage.pick-device(d.id); }
     forward-focus: fs;
     property <bool> kb;
-    if root.d.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    RowFace { selected: root.d.selected; hot: ta.has-hover; down: ta.pressed; ringed: fs.has-focus && root.kb; }
     Text {
-        x: 12px;
+        x: 16px;
         y: 4px;
-        width: parent.width - 24px;
+        width: parent.width - 28px;
         height: 18px;
         text: root.d.name;
         color: root.d.state == "off" ? Theme.muted : Theme.text;
@@ -1459,9 +1430,9 @@ component DevLine inherits Rectangle {
         overflow: elide;
     }
     HorizontalLayout {
-        x: 12px;
+        x: 16px;
         y: 22px;
-        width: parent.width - 24px;
+        width: parent.width - 28px;
         height: 16px;
         spacing: 6px;
         alignment: start;
@@ -1471,6 +1442,7 @@ component DevLine inherits Rectangle {
                 y: 4px;
                 width: 8px;
                 height: 8px;
+                border-radius: 4px;
                 background: root.d.state == "own" ? Theme.accent : root.d.state == "follow" ? Theme.muted : transparent;
                 border-width: 1px;
                 border-color: root.d.state == "own" ? Theme.accent : Theme.muted;
@@ -1479,7 +1451,6 @@ component DevLine inherits Rectangle {
         Text { text: root.d.chip; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
         Text { text: root.d.level == "–" ? "" : "· " + root.d.level; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
     }
-    if fs.has-focus && root.kb: Rectangle { border-width: 2px; border-color: Theme.text; }
     fs := FocusScope {
         focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
         key-pressed(e) => {
@@ -1496,20 +1467,15 @@ component DevLine inherits Rectangle {
     }
 }
 
-component StateSeg inherits Rectangle {
+component StateSeg inherits Segments {
     property <[string]> keys: ["follow", "own", "hw", "off"];
-    property <int> at: root.keys[0] == EffectsPage.dev-state ? 0 : root.keys[1] == EffectsPage.dev-state ? 1 : root.keys[2] == EffectsPage.dev-state ? 2 : 3;
-    property <bool> kb;
     height: 30px;
-    border-width: 1px;
-    border-color: Theme.stroke;
-    accessible-role: radio-group;
-    accessible-label: I18n.t("Lighting");
-    forward-focus: fs;
-    function go(i: int) {
-        if i == 2 && !EffectsPage.dev-hw { return; }
-        root.set(root.keys[i]);
-    }
+    pad: 8px;
+    label: I18n.t("Lighting");
+    options: [I18n.t("Follow"), I18n.t("Own"), I18n.t("Hardware"), I18n.t("Off")];
+    index: root.keys[0] == EffectsPage.dev-state ? 0 : root.keys[1] == EffectsPage.dev-state ? 1 : root.keys[2] == EffectsPage.dev-state ? 2 : 3;
+    off: EffectsPage.dev-hw ? -1 : 2;
+    picked(i) => { root.set(root.keys[i]); }
     function set(k: string) {
         if k == EffectsPage.dev-state { return; }
         if EffectsPage.dev-state == "off" { DevicesPage.set-device-enabled(EffectsPage.dev-id, true); }
@@ -1519,43 +1485,6 @@ component StateSeg inherits Rectangle {
         if k == "hw" { DevicesPage.hw-mode(1); }
         if k == "off" { DevicesPage.set-device-enabled(EffectsPage.dev-id, false); }
     }
-    fs := FocusScope {
-        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
-        key-pressed(e) => {
-            if e.text == Key.RightArrow { root.go(root.at == 1 && !EffectsPage.dev-hw ? 3 : mod(root.at + 1, 4)); return accept; }
-            if e.text == Key.LeftArrow { root.go(root.at == 3 && !EffectsPage.dev-hw ? 1 : mod(root.at + 3, 4)); return accept; }
-            reject
-        }
-        HorizontalLayout {
-            padding: 1px;
-            for o[i] in [I18n.t("Follow"), I18n.t("Own"), I18n.t("Hardware"), I18n.t("Off")]: Rectangle {
-                horizontal-stretch: 1;
-                property <bool> on: i == root.at;
-                property <bool> off: i == 2 && !EffectsPage.dev-hw;
-                background: on ? Theme.raised : ta.has-hover && !off ? Theme.hover : transparent;
-                accessible-role: radio-button;
-                accessible-label: o;
-                accessible-enabled: !off;
-                accessible-checkable: true;
-                accessible-checked: on;
-                accessible-action-default => { root.go(i); }
-                if i > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
-                Text {
-                    text: o;
-                    color: off ? Theme.muted.with-alpha(0.5) : on ? Theme.text : Theme.muted;
-                    font-weight: on ? 600 : 400;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-                if on: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
-                ta := TouchArea {
-                    mouse-cursor: off ? MouseCursor.default : MouseCursor.pointer;
-                    clicked => { fs.focus(); root.go(i); }
-                }
-            }
-        }
-    }
-    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
 }
 
 component BaseEditor inherits VerticalLayout {
@@ -1582,6 +1511,7 @@ component BaseEditor inherits VerticalLayout {
         }
         Rectangle {
             height: 260px;
+            border-radius: Theme.round;
             border-width: 1px;
             border-color: picks.has-focus ? Theme.accent : Theme.line;
             accessible-role: list;
@@ -1613,16 +1543,15 @@ component BaseEditor inherits VerticalLayout {
                                 vertical-alignment: center;
                             }
                         }
-                        background: e.header ? transparent : e.kind == EffectsPage.effect-kind ? Theme.raised : row.has-hover ? Theme.hover : transparent;
+                        if !e.header: RowFace { selected: e.kind == EffectsPage.effect-kind; hot: row.has-hover; down: row.pressed; }
                         accessible-role: radio-button;
                         accessible-label: e.label;
                         accessible-checkable: true;
                         accessible-checked: e.kind == EffectsPage.effect-kind;
                         accessible-action-default => { EffectsPage.pick-effect(e.kind); }
-                        if !e.header && e.kind == EffectsPage.effect-kind: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
                         if !e.header: Text {
-                            x: 12px;
-                            width: parent.width - 24px - (e.tag || e.custom ? 64px : 0);
+                            x: 16px;
+                            width: parent.width - 28px - (e.tag || e.custom ? 64px : 0);
                             height: parent.height;
                             text: e.label;
                             color: e.kind == EffectsPage.effect-kind ? Theme.text : Theme.muted;
@@ -1836,6 +1765,7 @@ component LayerEditor inherits VerticalLayout {
             if EffectsPage.apps.length > 0: VerticalLayout {
                 for a[n] in EffectsPage.apps: Rectangle {
                     height: 32px;
+                    border-radius: Theme.round;
                     border-width: 1px;
                     border-color: Theme.line;
                     Text {
@@ -1876,8 +1806,9 @@ component LayerEditor inherits VerticalLayout {
                 }
             }
             if app.focused && EffectsPage.app-choices.length > 0: Rectangle {
+                border-radius: Theme.radius;
                 border-width: 1px;
-                border-color: Theme.stroke;
+                border-color: Theme.edge;
                 background: Theme.raised;
                 height: choices.preferred-height + 2px;
                 choices := VerticalLayout {
@@ -2069,9 +2000,7 @@ export component LightingList inherits Scroll {
                 Caps { text: I18n.t("Devices"); horizontal-stretch: 1; }
                 Text { text: EffectsPage.devs.length; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
             }
-            Rectangle {
-                border-width: 1px;
-                border-color: Theme.line;
+            Card {
                 height: dl.preferred-height + 2px;
                 accessible-role: list;
                 accessible-label: I18n.t("Devices");
@@ -2080,7 +2009,6 @@ export component LightingList inherits Scroll {
                     y: 1px;
                     width: parent.width - 2px;
                     for d[i] in EffectsPage.devs: VerticalLayout {
-                        if i > 0: Rectangle { height: 1px; background: Theme.line; }
                         DevLine {
                             d: d;
                             step(by) => {

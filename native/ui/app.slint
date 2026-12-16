@@ -1,4 +1,4 @@
-import { Theme, I18n, Tab, Screen } from "widgets.slint";
+import { Theme, I18n, Tab, Screen, Card, Slide } from "widgets.slint";
 import { EffectsPage, LightingList, LightingInspector } from "effects.slint";
 import { DevicesPage, DevicesPanel } from "devices.slint";
 import { FansPage, FansPanel } from "fans.slint";
@@ -9,7 +9,7 @@ import { SettingsSheets } from "settings.slint";
 import { LogsPage, LogsWindow } from "logs.slint";
 import { BatteryPage, BatteryWindow } from "battery.slint";
 import { FanApproval, ApprovalSheet } from "approval.slint";
-import { StagePage, Stage } from "stage.slint";
+import { StagePage, Stage, StatusBar, InfoOverlay } from "stage.slint";
 import { MacrosPage, MacrosPanel } from "macros.slint";
 
 export { Theme, I18n, EffectsPage, DevicesPage, FansPage, AudioPage, ProfilesPage, SettingsPage, StagePage }
@@ -37,11 +37,17 @@ export component AppWindow inherits Window {
     property <bool> lighting: root.tab == 0 || root.tab == 4;
     property <length> side-width: root.lighting ? clamp(root.width * 0.22, 260px, 300px) : clamp(root.width * 0.3, 340px, 400px);
     property <length> insp-width: root.lighting ? clamp(root.width * 0.28, 320px, 380px) : 0px;
-    property <length> insp-room: root.compact ? 0px : root.insp-width;
+    property <length> insp-room: root.compact ? 0px : root.insp-width + root.gap;
     property <length> status-height: 32px;
 
-    property <[int]> order: [0, 2, 3, 6, 1, 5];
-    function go(t: int) { root.tab = t; }
+    property <[int]> place: [0, 4, 1, 2, 0, 5, 3];
+    property <int> from: 1;
+    property <length> gap: 8px;
+    property <length> page-height: root.height - root.top - root.status-height;
+    function go(t: int) {
+        if root.place[t] != root.place[root.tab] { root.from = root.place[t] > root.place[root.tab] ? 1 : -1; }
+        root.tab = t;
+    }
     function step(by: int) {
         if root.tab == 0 { go(by > 0 ? 2 : 5); }
         else if root.tab == 2 { go(by > 0 ? 3 : 0); }
@@ -51,13 +57,17 @@ export component AppWindow inherits Window {
         else { go(by > 0 ? 0 : 1); }
     }
     property <bool> compact: root.width < 1000px;
-    property <length> top: 41px;
+    property <length> top: 48px;
 
     keys := FocusScope {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         init => { self.focus(); }
         key-pressed(e) => {
+            if e.modifiers.control && !e.modifiers.alt && (e.text == Key.Tab || e.text == Key.Backtab) {
+                root.step(e.modifiers.shift ? -1 : 1);
+                return accept;
+            }
             if e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift {
                 if e.text == "1" { go(0); return accept; }
                 if e.text == "2" { go(2); return accept; }
@@ -74,72 +84,118 @@ export component AppWindow inherits Window {
         x: 0;
         y: 0;
         width: root.width;
-        height: root.top - 1px;
-        background: Theme.panel;
+        height: root.top;
         accessible-role: tab-list;
         accessible-label: I18n.t("Sections");
         HorizontalLayout {
+            padding-left: 4px;
             padding-right: 12px;
+            padding-top: 2px;
+            padding-bottom: 2px;
             spacing: 0;
-            Tab { name: I18n.t("Lighting"); compact: root.compact; selected: root.tab == 0 || root.tab == 4; activate => { go(0); } step(d) => { root.step(d); }
+            t0 := Tab { name: I18n.t("Lighting"); compact: root.compact; selected: root.tab == 0 || root.tab == 4; activate => { go(0); } step(d) => { root.step(d); }
                 icon: "M8 1.5l1.6 4.9 4.9 1.6-4.9 1.6L8 14.5 6.4 9.6 1.5 8l4.9-1.6z"; }
-            Tab { name: I18n.t("Fans"); compact: root.compact; selected: root.tab == 2; activate => { go(2); } step(d) => { root.step(d); }
+            t1 := Tab { name: I18n.t("Fans"); compact: root.compact; selected: root.tab == 2; activate => { go(2); } step(d) => { root.step(d); }
                 icon: "M6.7 8 A1.3 1.3 0 1 0 9.3 8 A1.3 1.3 0 1 0 6.7 8 M8.9 7C9.8 4.4 9.2 1.9 7.2 2 5.4 2.1 5.6 4.6 7 6.8";
                 icon2: "M8.42 9.28 C10.22 11.36 12.68 12.09 13.60 10.31 C14.41 8.70 12.14 7.62 9.54 7.73";
                 icon3: "M6.68 7.72 C3.98 8.24 2.12 10.01 3.20 11.69 C4.19 13.20 6.26 11.78 7.46 9.47"; }
-            Tab { name: I18n.t("Audio"); compact: root.compact; selected: root.tab == 3; activate => { go(3); } step(d) => { root.step(d); }
+            t2 := Tab { name: I18n.t("Audio"); compact: root.compact; selected: root.tab == 3; activate => { go(3); } step(d) => { root.step(d); }
                 icon: "M1.5 6h3l4-3v10l-4-3h-3zM11 5.5a3.5 3.5 0 0 1 0 5M12.8 3.5a6.4 6.4 0 0 1 0 9"; }
-            Tab { name: I18n.t("Macros"); compact: root.compact; selected: root.tab == 6; activate => { go(6); } step(d) => { root.step(d); }
+            t3 := Tab { name: I18n.t("Macros"); compact: root.compact; selected: root.tab == 6; activate => { go(6); } step(d) => { root.step(d); }
                 icon: "M1.5 3.5h7M1.5 7h7M1.5 10.5h4.5M9.5 8.5l5 3-5 3z"; }
-            Tab { name: I18n.t("Devices"); compact: root.compact; selected: root.tab == 1; activate => { go(1); } step(d) => { root.step(d); }
+            t4 := Tab { name: I18n.t("Devices"); compact: root.compact; selected: root.tab == 1; activate => { go(1); } step(d) => { root.step(d); }
                 icon: "M1.5 4.5h13v7h-13zM4 7h1M7.5 7h1M11 7h1M4.5 9.5h7"; }
-            Tab { name: I18n.t("Settings"); compact: root.compact; selected: root.tab == 5; activate => { go(5); } step(d) => { root.step(d); }
+            t5 := Tab { name: I18n.t("Settings"); compact: root.compact; selected: root.tab == 5; activate => { go(5); } step(d) => { root.step(d); }
                 icon: "M6 8 A2 2 0 1 0 10 8 A2 2 0 1 0 6 8 M3.4 8 A4.6 4.6 0 1 0 12.6 8 A4.6 4.6 0 1 0 3.4 8";
                 icon2: "M8 .8v2.6M8 12.6v2.6M.8 8h2.6M12.6 8h2.6M2.9 2.9l1.8 1.8M11.3 11.3l1.8 1.8M2.9 13.1l1.8-1.8M11.3 4.7l1.8-1.8"; }
             Rectangle { horizontal-stretch: 1; }
             if root.tab == 0 || root.tab == 4: ProfileMenu { }
         }
     }
-    Rectangle { y: root.top - 1px; height: 1px; background: Theme.line; }
-
     Rectangle {
-        x: 0;
-        y: root.top;
-        width: root.wide ? root.width : root.side-width;
-        height: root.wide ? root.height - root.top - root.status-height : root.height - root.top;
-        background: Theme.panel;
-        if root.lighting: LightingList { }
-        if root.tab == 1: DevicesPanel { }
-        if root.tab == 2: FansPanel { }
-        if root.tab == 3: AudioPanel { }
-        if root.tab == 5: SettingsPanel { }
-        if root.tab == 6: MacrosPanel { }
+        property <length> tab-x: root.tab == 2 ? t1.x : root.tab == 3 ? t2.x : root.tab == 6 ? t3.x : root.tab == 1 ? t4.x : root.tab == 5 ? t5.x : t0.x;
+        property <length> tab-w: root.tab == 2 ? t1.width : root.tab == 3 ? t2.width : root.tab == 6 ? t3.width : root.tab == 1 ? t4.width : root.tab == 5 ? t5.width : t0.width;
+        x: self.tab-x + (self.tab-w - self.width) / 2;
+        y: root.top - 6px;
+        width: 20px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+        animate x { duration: Theme.slow; easing: cubic-bezier(0.33, 0, 0.1, 1); }
     }
-    if !root.wide: Rectangle {
-        x: root.side-width;
+
+    if !root.wide: Card {
+        x: root.gap;
         y: root.top;
-        width: 1px;
-        height: root.height - root.top;
-        background: Theme.line;
+        width: root.side-width - root.gap;
+        height: root.page-height;
+        background: Theme.panel;
+        Slide {
+            from: root.from;
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            LightingList { }
+        }
+    }
+    if root.wide: Card {
+        x: root.gap;
+        y: root.top;
+        width: root.width - 2 * root.gap;
+        height: root.page-height;
+        background: Theme.panel;
+        for t in [root.tab]: Slide {
+            from: root.from;
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            if t == 1: DevicesPanel { }
+            if t == 2: FansPanel { }
+            if t == 3: AudioPanel { }
+            if t == 5: SettingsPanel { }
+            if t == 6: MacrosPanel { }
+        }
+    }
+    Card {
+        x: stage.x;
+        y: stage.y;
+        width: stage.width;
+        height: stage.height;
+        visible: !root.wide;
+        background: Theme.panel;
     }
     stage := Stage {
         wide: root.wide;
-        x: root.wide ? 0 : root.side-width + 1px;
-        y: root.wide ? root.height - root.status-height : root.top;
-        width: root.wide ? root.width : root.width - root.side-width - 1px - root.insp-room;
-        height: root.wide ? root.status-height : root.height - root.top;
+        x: root.side-width + root.gap;
+        y: root.top;
+        width: root.width - root.side-width - 2 * root.gap - root.insp-room;
+        height: root.page-height;
     }
-    if root.lighting: Rectangle {
-        x: root.width - root.insp-width - 1px;
-        y: root.compact ? root.top + 80px : root.top;
-        width: root.insp-width + 1px;
-        height: root.height - self.y - (root.compact ? root.status-height : 0px);
+    if root.lighting: Card {
+        x: root.width - root.insp-width - root.gap;
+        y: root.compact ? root.top + 88px : root.top;
+        width: root.insp-width;
+        height: root.top + root.page-height - self.y;
         background: Theme.panel;
-        Rectangle { x: 0; width: 1px; background: Theme.line; }
-        LightingInspector { x: 1px; width: parent.width - 1px; }
+        Slide {
+            from: root.from;
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            LightingInspector { }
+        }
+    }
+    StatusBar {
+        y: root.height - root.status-height;
+        width: root.width;
+        height: root.status-height;
     }
     }
     if ProfilesPage.manage-open: ProfileSheet { width: root.width; height: root.height; }
+    InfoOverlay { width: root.width; height: root.height; }
     SettingsSheets { width: root.width; height: root.height; }
     ApprovalSheet { width: root.width; height: root.height; }
 }

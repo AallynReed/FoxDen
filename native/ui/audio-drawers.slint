@@ -1,5 +1,5 @@
-import { Theme, I18n, Heading, Hint, Toggle, Cut } from "widgets.slint";
-import { AudOpt, AudBtn, IconBtn, Check, ASlider, VSlider, Meter, GrBar, Tag, Choice, Problem, Small, Num, AField, Expander } from "audio-widgets.slint";
+import { Theme, I18n, Heading, Hint, Toggle, VSlider, Segments } from "widgets.slint";
+import { AudOpt, AudBtn, IconBtn, Check, ASlider, Meter, GrBar, Tag, Choice, Problem, Small, Num, AField, Expander } from "audio-widgets.slint";
 import { AudioPage, AudBand, AudBlock, AudPSlider, AudVol, AudSrc, AudPrio } from "audio-page.slint";
 
 component DrawerHead inherits Rectangle {
@@ -104,6 +104,7 @@ component EqSide inherits VerticalLayout {
     }
     Rectangle {
         height: 112px;
+        border-radius: Theme.round;
         border-width: 1px;
         border-color: Theme.line;
         background: Theme.field;
@@ -156,6 +157,7 @@ component EqBands inherits VerticalLayout {
 
 export component EqBox inherits Rectangle {
     in property <length> cw;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: groupbox;
@@ -196,6 +198,7 @@ component Block inherits Rectangle {
     in property <AudBlock> b;
     in property <int> i;
     background: Theme.field;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: groupbox;
@@ -255,6 +258,7 @@ component Block inherits Rectangle {
 
 export component ProcBox inherits Rectangle {
     in property <length> cw;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: groupbox;
@@ -375,12 +379,12 @@ component VolRow inherits Rectangle {
     in property <bool> device;
     in property <bool> wide;
     background: r.chosen ? Theme.raised : Theme.field;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: list-item;
     accessible-label: r.name;
     min-height: max(36px, col.preferred-height);
-    if r.chosen: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
     col := VerticalLayout {
         padding: 2px;
         padding-left: 8px;
@@ -407,6 +411,7 @@ component VolRow inherits Rectangle {
 
 export component AppsPanel inherits Rectangle {
     in property <bool> wide;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     VerticalLayout {
@@ -433,6 +438,7 @@ component DevsPanel inherits VerticalLayout {
     in property <bool> wide;
     spacing: 12px;
     Rectangle {
+        border-radius: Theme.round;
         border-width: 1px;
         border-color: Theme.line;
         VerticalLayout {
@@ -506,6 +512,7 @@ component PrioRow inherits Rectangle {
     in property <int> count;
     height: 30px;
     background: r.chosen ? Theme.raised : Theme.field;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: list-item;
@@ -538,7 +545,6 @@ component PrioRow inherits Rectangle {
             IconBtn { size: 24px; plain: true; label: r.remove-label; icon: "M4 4l8 8M12 4l-8 8"; clicked => { AudioPage.act("prio-remove", r.num - 1, ""); } }
         }
     }
-    if r.chosen: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
 }
 
 component Prio inherits VerticalLayout {
@@ -550,11 +556,13 @@ component Prio inherits VerticalLayout {
         Text { text: I18n.t("Follow priority"); font-weight: 600; color: Theme.text; vertical-alignment: center; }
         VerticalLayout { alignment: center; Toggle { label: I18n.t("Follow priority"); on: AudioPage.p-on; toggled(v) => { AudioPage.flip("prio-on", "", v); } } }
         Rectangle { horizontal-stretch: 1; }
-        HorizontalLayout {
-            accessible-role: groupbox;
-            accessible-label: I18n.t("Device list");
-            AudBtn { text: I18n.t("Outputs"); toggle: true; pressed: !AudioPage.p-inputs; clicked => { AudioPage.flip("prio-list", "", false); } }
-            AudBtn { text: I18n.t("Inputs"); toggle: true; pressed: AudioPage.p-inputs; clicked => { AudioPage.flip("prio-list", "", true); } }
+        Segments {
+            horizontal-stretch: 0;
+            font: 12px;
+            label: I18n.t("Device list");
+            options: [I18n.t("Outputs"), I18n.t("Inputs")];
+            index: AudioPage.p-inputs ? 1 : 0;
+            picked(i) => { AudioPage.flip("prio-list", "", i == 1); }
         }
     }
     HorizontalLayout {
@@ -584,6 +592,7 @@ export component DevBox inherits Rectangle {
     in property <length> cw;
     property <bool> two: cw >= 900px;
     property <length> half: (cw - 22px - 24px) / 2;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     accessible-role: groupbox;

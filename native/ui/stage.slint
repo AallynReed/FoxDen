@@ -1,5 +1,5 @@
-import { Theme, I18n, Cut, Button, Slider, CanvasLabel, Drop } from "widgets.slint";
-import { DevicesPage, Mark, Tag, Small, Check, Exact, Problem, InfoSheet } from "devices.slint";
+import { Theme, I18n, Button, Slider, CanvasLabel, Drop, Mark, Segments, Scrim } from "widgets.slint";
+import { DevicesPage, Tag, Small, Check, Exact, Problem, InfoSheet } from "devices.slint";
 import { EffectsPage } from "effects.slint";
 import { SettingsPage } from "settings.slint";
 
@@ -55,35 +55,18 @@ export global StagePage {
 }
 
 component Bar inherits Rectangle {
-    in property <bool> top-line;
-    background: Theme.panel;
-    Rectangle { y: root.top-line ? 0 : parent.height - 1px; height: 1px; background: Theme.line; }
+    Rectangle { x: 1px; y: parent.height - 1px; width: parent.width - 2px; height: 1px; background: Theme.line; }
 }
 
-component Mode inherits Rectangle {
+component Mode inherits Segments {
     height: 26px;
-    width: 150px;
-    border-width: 1px;
-    border-color: Theme.stroke;
-    accessible-role: radio-group;
-    accessible-label: I18n.t("Canvas mode");
-    HorizontalLayout {
-        padding: 1px;
-        for o[i] in [I18n.t("Select"), I18n.t("Arrange")]: Rectangle {
-            horizontal-stretch: 1;
-            property <bool> on: (i == 1) == StagePage.arrange;
-            background: on ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
-            accessible-role: radio-button;
-            accessible-label: o;
-            accessible-checkable: true;
-            accessible-checked: on;
-            accessible-action-default => { StagePage.arrange = i == 1; }
-            if i > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
-            Text { text: o; font-size: 12px; color: on ? Theme.text : Theme.muted; font-weight: on ? 600 : 400; horizontal-alignment: center; vertical-alignment: center; }
-            if on: Cut { x: parent.width - self.size; size: 6px; under: Theme.accent; }
-            ta := TouchArea { mouse-cursor: pointer; clicked => { StagePage.arrange = i == 1; } }
-        }
-    }
+    width: 170px;
+    font: 12px;
+    pad: 8px;
+    label: I18n.t("Canvas mode");
+    options: [I18n.t("Select"), I18n.t("Arrange")];
+    index: StagePage.arrange ? 1 : 0;
+    picked(i) => { StagePage.arrange = i == 1; }
 }
 
 component Sep inherits Rectangle {
@@ -122,14 +105,12 @@ export component Stage inherits Rectangle {
                 spacing: 8px;
                 Button {
                     y: 6px;
-                    under: Theme.panel;
                     text: I18n.t("Undo");
                     enabled: EffectsPage.can-undo;
                     clicked => { EffectsPage.undo(); }
                 }
                 Button {
                     y: 6px;
-                    under: Theme.panel;
                     text: I18n.t("Redo");
                     enabled: EffectsPage.can-redo;
                     clicked => { EffectsPage.redo(); }
@@ -162,7 +143,6 @@ export component Stage inherits Rectangle {
                 Button {
                     y: 6px;
                     min-width: 72px;
-                    under: Theme.panel;
                     text: StagePage.paused ? I18n.t("Resume") : I18n.t("Pause");
                     clicked => { StagePage.toggle-pause(); }
                 }
@@ -235,7 +215,6 @@ export component Stage inherits Rectangle {
                 }
                 Small {
                     y: (parent.height - 24px) / 2;
-                    under: Theme.light ? #fdf3f4 : #33211f;
                     text: I18n.t("Dismiss");
                     clicked => { StagePage.error = ""; }
                 }
@@ -311,45 +290,6 @@ export component Stage inherits Rectangle {
                 }
             }
         }
-        Bar {
-            height: 32px;
-            top-line: true;
-            HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 12px;
-                Tag { mark: StagePage.state-mark; text: StagePage.status; ink: Theme.muted; }
-                Sep { }
-                Text { text: StagePage.count; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
-                Sep { }
-                Text { text: StagePage.fps; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
-                if StagePage.backend-problem != "": Small {
-                    y: 4px;
-                    mark: "warn";
-                    text: StagePage.backend-problem;
-                    clicked => { StagePage.show-backends(); }
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    min-width: StagePage.note == "" ? 0 : 96px;
-                    text: StagePage.note;
-                    color: Theme.text;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                    overflow: elide;
-                    accessible-role: AccessibleRole.text;
-                    accessible-label: StagePage.note;
-                }
-                if SettingsPage.update-available: Small {
-                    y: 4px;
-                    primary: true;
-                    text: StagePage.update-label;
-                    clicked => { SettingsPage.open-update(); }
-                }
-                Small { y: 4px; text: I18n.t("Changelog"); clicked => { SettingsPage.open-changelog(); } }
-                Small { y: 4px; text: I18n.t("Feedback"); clicked => { SettingsPage.open-feedback(); } }
-            }
-        }
     }
 
     if StagePage.problem != "": Rectangle {
@@ -358,6 +298,7 @@ export component Stage inherits Rectangle {
         width: min(root.width - 24px, under.preferred-width + 18px);
         height: under.preferred-height + 10px;
         background: Theme.light ? #fdf3f4 : #33211f;
+        border-radius: Theme.radius;
         border-width: 1px;
         border-color: Theme.light ? #c98a8d : #8a4a42;
         under := Problem {
@@ -367,13 +308,49 @@ export component Stage inherits Rectangle {
             text: StagePage.problem;
         }
     }
+}
 
-    if DevicesPage.info-open: Rectangle {
-        x: -root.absolute-position.x;
-        y: -root.absolute-position.y;
-        width: root.absolute-position.x + root.width;
-        height: root.absolute-position.y + root.height;
-        background: #00000099;
+export component StatusBar inherits Rectangle {
+    height: 32px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 12px;
+        Tag { mark: StagePage.state-mark; text: StagePage.status; ink: Theme.muted; }
+        Sep { }
+        Text { text: StagePage.count; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
+        Sep { }
+        Text { text: StagePage.fps; color: Theme.muted; font-size: 12px; font-family: Theme.mono; vertical-alignment: center; }
+        if StagePage.backend-problem != "": Small {
+            y: 4px;
+            mark: "warn";
+            text: StagePage.backend-problem;
+            clicked => { StagePage.show-backends(); }
+        }
+        Text {
+            horizontal-stretch: 1;
+            min-width: StagePage.note == "" ? 0 : 96px;
+            text: StagePage.note;
+            color: Theme.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: AccessibleRole.text;
+            accessible-label: StagePage.note;
+        }
+        if SettingsPage.update-available: Small {
+            y: 4px;
+            primary: true;
+            text: StagePage.update-label;
+            clicked => { SettingsPage.open-update(); }
+        }
+        Small { y: 4px; text: I18n.t("Changelog"); clicked => { SettingsPage.open-changelog(); } }
+        Small { y: 4px; text: I18n.t("Feedback"); clicked => { SettingsPage.open-feedback(); } }
+    }
+}
+
+export component InfoOverlay inherits Rectangle {
+    if DevicesPage.info-open: dim := Scrim {
         TouchArea { }
         FocusScope {
             width: parent.width;
@@ -386,7 +363,7 @@ export component Stage inherits Rectangle {
                 width: min(560px, parent.width - 32px);
                 height: min(self.wanted, parent.height - 32px);
                 x: (parent.width - self.width) / 2;
-                y: (parent.height - self.height) / 2;
+                y: (parent.height - self.height) / 2 + dim.rise;
             }
         }
         init => { sheet.focus(); }

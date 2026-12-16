@@ -1,4 +1,4 @@
-import { Theme, I18n, Cut, Ring, Hint, Select, Scroll } from "widgets.slint";
+import { Theme, I18n, Ring, Hint, Select, Scroll, Button, RowFace, Frame, Card, Tick, Mark } from "widgets.slint";
 
 export struct FanTile {
     x: length,
@@ -12,6 +12,7 @@ export struct FanTile {
     can: bool,
     more: bool,
     graph: image,
+    heat: float,
 }
 
 export struct FanCurveItem {
@@ -165,62 +166,18 @@ export global FansPage {
     callback undo-key();
 }
 
-component Act inherits Rectangle {
-    in property <string> text;
-    in property <string> label: text;
-    in property <bool> primary;
+component Act inherits Button {
     in property <bool> small;
-    in property <bool> enabled: true;
     in property <string> key;
-    in property <color> under: Theme.panel;
-    callback clicked;
     property <int> serial: FansPage.focus-serial;
-    property <bool> kb;
-    changed serial => { if root.key != "" && FansPage.focus-target == root.key { fs.focus(); } }
-    init => { if root.key != "" && FansPage.focus-target == root.key { fs.focus(); } }
+    changed serial => { if root.key != "" && FansPage.focus-target == root.key { root.focus(); } }
+    init => { if root.key != "" && FansPage.focus-target == root.key { root.focus(); } }
     height: small ? 26px : 32px;
-    min-width: t.preferred-width + (small ? 16px : 24px);
-    background: primary && enabled ? (ta.has-hover ? Theme.accent.brighter(10%) : Theme.accent) : enabled && ta.pressed ? Theme.line : enabled && ta.has-hover ? Theme.hover : Theme.raised;
-    border-width: primary && enabled ? 0 : 1px;
-    border-color: Theme.stroke;
-    opacity: enabled || primary ? 1 : 0.5;
-    accessible-role: button;
-    accessible-label: label;
-    accessible-enabled: enabled;
-    accessible-action-default => { if enabled { clicked(); } }
-    forward-focus: fs;
-    t := Text {
-        width: parent.width;
-        height: parent.height;
-        text: root.text;
-        color: root.primary && root.enabled ? Theme.on-accent : root.enabled ? Theme.text : Theme.muted;
-        font-size: root.small ? 12px : 14px;
-        font-weight: root.primary ? 600 : 400;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    if primary && enabled: Cut { x: parent.width - self.size; under: root.under; }
-    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
-    fs := FocusScope {
-        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
-        key-pressed(e) => {
-            if e.text == " " || e.text == "\n" {
-                if root.enabled { root.clicked(); }
-                return accept;
-            }
-            reject
-        }
-    }
-    ta := TouchArea {
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            fs.focus();
-            if root.enabled { root.clicked(); }
-        }
-    }
+    font: small ? 12px : 14px;
+    pad: small ? 10px : 12px;
 }
 
-component Entry inherits Rectangle {
+component Entry inherits Frame {
     in property <string> value;
     in property <string> key;
     in property <string> label;
@@ -245,9 +202,8 @@ component Entry inherits Rectangle {
     }
     height: 28px;
     min-width: 48px;
-    background: enabled ? Theme.field : Theme.panel;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.accent : invalid ? Theme.danger : Theme.stroke;
+    focused: input.has-focus;
+    bad: invalid;
     opacity: enabled ? 1 : 0.5;
     forward-focus: input;
     input := TextInput {
@@ -322,25 +278,6 @@ component Unit inherits Text {
     vertical-alignment: center;
 }
 
-component Mark inherits Rectangle {
-    in property <string> state;
-    width: 8px;
-    height: 8px;
-    if root.state == "running": Rectangle { background: Theme.accent; }
-    if root.state == "stopped": Rectangle { border-width: 2px; border-color: Theme.text; }
-    if root.state == "error": Path {
-        viewbox-width: 8;
-        viewbox-height: 8;
-        commands: "M 4 0 L 8 8 L 0 8 Z";
-        fill: Theme.danger;
-    }
-    if root.state != "running" && root.state != "stopped" && root.state != "error": Rectangle {
-        y: 3px;
-        height: 2px;
-        background: Theme.text;
-    }
-}
-
 component Rule inherits Rectangle {
     height: 1px;
     background: Theme.line;
@@ -352,13 +289,16 @@ component KeySelect inherits Select {
     changed serial => { if FansPage.focus-target == root.key { root.focus(); } }
 }
 
-component Tile inherits Rectangle {
+// One sensor: a large reading over its last five minutes, tinted as it heats up.
+component Tile inherits Card {
     in property <FanTile> t;
     callback hovered(bool);
     property <bool> kb;
-    background: t.on ? Theme.raised : ta.has-hover && t.can ? Theme.hover : transparent;
-    border-width: 1px;
-    border-color: Theme.line;
+    clip: true;
+    background: ta.pressed && t.can ? Theme.press : ta.has-hover && t.can ? Theme.hover : Theme.card;
+    border-color: t.on ? Theme.accent : Theme.line;
+    animate background { duration: ta.has-hover ? 0ms : Theme.quick; }
+    animate border-color { duration: Theme.quick; }
     accessible-role: checkbox;
     accessible-checkable: t.can;
     accessible-checked: t.on;
@@ -369,31 +309,56 @@ component Tile inherits Rectangle {
     function act() {
         if t.can { FansPage.toggle-sensor(t.id); }
     }
+    Rectangle {
+        x: 1px;
+        y: 1px;
+        width: parent.width - 2px;
+        height: parent.height - 2px;
+        border-radius: Theme.round - 1px;
+        background: Theme.heat;
+        opacity: root.t.heat;
+        animate opacity { duration: Theme.slow; }
+    }
+    Image {
+        x: 2px;
+        y: parent.height - self.height - 2px;
+        width: parent.width - 4px;
+        height: 28px;
+        image-fit: fill;
+        source: root.t.graph;
+    }
     Text {
-        x: 8px;
-        y: 6px;
-        width: parent.width - 16px;
+        x: 10px;
+        y: 7px;
+        width: parent.width - (root.t.on ? 34px : 20px);
         height: 14px;
         text: root.t.name;
         color: root.t.on ? Theme.text : Theme.muted;
-        font-size: 11px;
+        font-size: 12px;
         overflow: elide;
         vertical-alignment: center;
     }
+    if root.t.on: Rectangle {
+        x: parent.width - 17px;
+        y: 10px;
+        width: 7px;
+        height: 7px;
+        border-radius: 3.5px;
+        background: Theme.accent;
+    }
     Text {
-        x: 8px;
+        x: 10px;
         y: 22px;
-        width: parent.width - 16px;
-        height: 20px;
+        width: parent.width - 20px;
+        height: 28px;
         text: root.t.value;
         color: root.t.none ? Theme.muted : Theme.text;
-        font-family: root.t.none ? "" : Theme.mono;
-        font-size: root.t.none ? 12px : 15px;
-        horizontal-alignment: right;
+        font-family: "Segoe UI Variable Display";
+        font-size: root.t.none ? 13px : 22px;
         vertical-alignment: center;
+        overflow: elide;
     }
-    if root.t.on: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
-    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
+    if fs.has-focus && root.kb: Rectangle { border-radius: Theme.round; border-width: 2px; border-color: Theme.text; }
     fs := FocusScope {
         enabled: root.t.can;
         focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
@@ -422,7 +387,7 @@ component Strip inherits Rectangle {
         x: t.x;
         y: t.y;
         width: t.w;
-        height: 48px;
+        height: 78px;
         if !t.more: Tile {
             t: t;
             hovered(on) => {
@@ -453,7 +418,7 @@ component Head inherits HorizontalLayout {
         accessible-label: I18n.t("Fan service") + " " + FansPage.word + " " + FansPage.version;
         VerticalLayout {
             alignment: center;
-            Mark { state: FansPage.service; }
+            Mark { kind: FansPage.service == "running" ? "on" : FansPage.service == "stopped" ? "off" : FansPage.service == "error" ? "warn" : "none"; }
         }
         Rectangle { width: 8px; }
         Text {
@@ -483,7 +448,6 @@ component Head inherits HorizontalLayout {
             primary: true;
             small: true;
             key: "start";
-            under: Theme.bg;
             enabled: !FansPage.busy;
             clicked => { FansPage.service-action("start"); }
         }
@@ -500,9 +464,7 @@ component Head inherits HorizontalLayout {
     }
 }
 
-component Notice inherits Rectangle {
-    border-width: 1px;
-    border-color: Theme.line;
+component Notice inherits Card {
     HorizontalLayout {
         padding: 8px;
         padding-left: 12px;
@@ -523,8 +485,7 @@ component FanLine inherits Rectangle {
     property <int> serial: FansPage.focus-serial;
     property <bool> kb;
     changed serial => { if FansPage.focus-target == "fan:" + root.f.id && !fs.has-focus { fs.focus(); root.kb = true; } }
-    height: 40px;
-    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    height: 44px;
     accessible-role: list-item;
     accessible-label: f.name;
     accessible-description: f.spin + ", " + I18n.t("Duty") + " " + f.duty + ", " + I18n.t("Curve") + " " + f.curve;
@@ -532,8 +493,9 @@ component FanLine inherits Rectangle {
     accessible-item-selected: selected;
     accessible-action-default => { FansPage.pick-fan(f.id); }
     forward-focus: fs;
+    RowFace { selected: root.selected; hot: ta.has-hover; down: ta.pressed; ringed: fs.has-focus && root.kb; }
     HorizontalLayout {
-        padding-left: 12px;
+        padding-left: 16px;
         padding-right: 12px;
         spacing: 12px;
         VerticalLayout {
@@ -563,12 +525,15 @@ component FanLine inherits Rectangle {
                 if root.f.tag != "": Label { text: root.f.tag; }
             }
             Rectangle {
-                height: 2px;
-                background: Theme.line;
+                height: 3px;
+                border-radius: 1.5px;
+                background: Theme.edge;
                 Rectangle {
                     x: 0;
                     width: parent.width * clamp(root.f.fill, 0, 1);
-                    background: Theme.muted;
+                    border-radius: 1.5px;
+                    background: Theme.fan;
+                    animate width { duration: Theme.slow; easing: cubic-bezier(0.33, 0, 0.1, 1); }
                 }
             }
         }
@@ -600,16 +565,6 @@ component FanLine inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
         }
-    }
-    Rule { y: parent.height - 1px; }
-    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
-    if fs.has-focus && root.kb: Rectangle {
-        x: 2px;
-        y: 2px;
-        width: parent.width - 4px;
-        height: parent.height - 4px;
-        border-width: 2px;
-        border-color: Theme.text;
     }
     fs := FocusScope {
         focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
@@ -651,7 +606,9 @@ component Check inherits Rectangle {
     property <bool> kb;
     changed serial => { if FansPage.focus-target == "sensor:" + root.index { fs.focus(); } }
     min-height: 28px;
-    background: ta.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius;
+    background: ta.has-hover ? Theme.hover : Theme.none;
+    animate background { duration: ta.has-hover ? 0ms : Theme.quick; }
     accessible-role: checkbox;
     accessible-checkable: true;
     accessible-checked: item.checked;
@@ -663,24 +620,7 @@ component Check inherits Rectangle {
         spacing: 8px;
         VerticalLayout {
             alignment: center;
-            Rectangle {
-                width: 16px;
-                height: 16px;
-                background: root.item.checked ? Theme.text : Theme.field;
-                border-width: 1px;
-                border-color: root.item.checked ? Theme.text : Theme.stroke;
-                if root.item.checked: Path {
-                    x: 3px;
-                    y: 4px;
-                    width: 10px;
-                    height: 8px;
-                    viewbox-width: 10;
-                    viewbox-height: 8;
-                    commands: "M 1 4 L 4 7 L 9 1";
-                    stroke: Theme.bg;
-                    stroke-width: 2px;
-                }
-            }
+            Tick { on: root.item.checked; hot: ta.has-hover; }
         }
         Text {
             text: root.item.name;
@@ -831,9 +771,11 @@ component CurvePick inherits Rectangle {
     changed serial => { if FansPage.focus-target == "pick:" + root.index && !fs.has-focus { fs.focus(); root.kb = true; } }
     height: 28px;
     min-width: row.preferred-width;
-    background: selected ? Theme.raised : ta.has-hover ? Theme.hover : transparent;
+    border-radius: Theme.radius;
+    background: ta.pressed ? Theme.press : selected ? Theme.raised : ta.has-hover ? Theme.hover : Theme.none;
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: selected ? Theme.edge : Theme.none;
+    animate background { duration: ta.has-hover ? 0ms : Theme.quick; }
     accessible-role: radio-button;
     accessible-label: item.name;
     accessible-description: item.tag;
@@ -859,7 +801,14 @@ component CurvePick inherits Rectangle {
             vertical-alignment: center;
         }
     }
-    if root.selected: Cut { x: parent.width - self.size; size: 7px; under: Theme.accent; }
+    Rectangle {
+        y: parent.height - 3px;
+        width: root.selected ? 16px : 0px;
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.accent;
+        animate width { duration: Theme.med; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+    }
     if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
     fs := FocusScope {
         focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
@@ -888,9 +837,10 @@ component CurvePick inherits Rectangle {
 component Chip inherits Rectangle {
     in property <string> text;
     height: 22px;
-    min-width: t.preferred-width + 16px;
+    min-width: t.preferred-width + 18px;
+    border-radius: 11px;
     border-width: 1px;
-    border-color: Theme.stroke;
+    border-color: Theme.edge;
     t := Text {
         width: parent.width;
         height: parent.height;
@@ -911,7 +861,7 @@ component Top inherits VerticalLayout {
         spacing: 8px;
         min-height: 28px;
         if FansPage.curves.length > 0 && FansPage.curve-tabs: HorizontalLayout {
-            spacing: -1px;
+            spacing: 2px;
             accessible-role: radio-group;
             accessible-label: I18n.t("Curves");
             for item[i] in FansPage.curves: CurvePick {
@@ -1017,16 +967,18 @@ component Handle inherits Rectangle {
         y: 2px;
         width: 20px;
         height: 20px;
+        border-radius: 10px;
         border-width: 2px;
         border-color: Theme.text;
     }
     Rectangle {
-        x: 8px;
-        y: 8px;
-        width: 8px;
-        height: 8px;
-        border-width: 1px;
-        border-color: Theme.bg;
+        width: root.p.on || fs.has-focus ? 14px : 10px;
+        height: self.width;
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: Theme.field;
+        animate width { duration: Theme.quick; easing: ease-out; }
+        animate background { duration: Theme.quick; }
         background: root.p.on || fs.has-focus ? Theme.accent : Theme.text;
     }
     fs := FocusScope {
@@ -1047,6 +999,7 @@ component Graph inherits Rectangle {
     property <length> y0: 12px;
     property <length> y1: h - 24px;
     height: h + 2px;
+    border-radius: Theme.round;
     border-width: 1px;
     border-color: Theme.line;
     background: Theme.field;
@@ -1116,7 +1069,7 @@ component Graph inherits Rectangle {
             height: root.h;
             fit: preserve;
             commands: FansPage.area-path;
-            fill: Theme.text.mix(Theme.panel, 0.07);
+            fill: Theme.accent.mix(Theme.field, 0.14);
         }
         if FansPage.now-shown: Path {
             width: root.w;
@@ -1132,9 +1085,9 @@ component Graph inherits Rectangle {
             height: root.h;
             fit: preserve;
             commands: FansPage.line-path;
-            stroke: Theme.text;
+            stroke: Theme.accent;
             stroke-width: 2px;
-            stroke-line-join: bevel;
+            stroke-line-join: round;
         }
         if FansPage.now-shown: Path {
             x: FansPage.now-x - 7px;
@@ -1342,11 +1295,7 @@ component Bar inherits Rectangle {
             accessible-label: FansPage.save-text;
             if FansPage.dirty: VerticalLayout {
                 alignment: center;
-                Rectangle {
-                    width: 6px;
-                    height: 6px;
-                    background: Theme.accent;
-                }
+                Mark { kind: "on"; }
             }
             Text {
                 text: FansPage.save-text;
@@ -1445,7 +1394,7 @@ export component FansPanel inherits Rectangle {
                     Scroll {
                         width: 440px;
                         content-height: list.preferred-height;
-                        list := FanList { width: parent.width; }
+                        list := FanList { width: parent.view-width; }
                     }
                     Rectangle { width: 1px; background: Theme.line; }
                     VerticalLayout {
@@ -1454,7 +1403,7 @@ export component FansPanel inherits Rectangle {
                         Scroll {
                             vertical-stretch: 1;
                             content-height: body.preferred-height;
-                            body := Body { width: parent.width; }
+                            body := Body { width: parent.view-width; }
                         }
                         if FansPage.show-bar: Bar { }
                     }
@@ -1468,7 +1417,7 @@ export component FansPanel inherits Rectangle {
                 vertical-stretch: 1;
                 content-height: page.preferred-height;
                 page := VerticalLayout {
-                    width: parent.width;
+                    width: parent.view-width;
                     alignment: start;
                     Upper {
                         hovered(i, x, y) => { root.hover = i; root.hx = x - root.absolute-position.x; root.hy = y - root.absolute-position.y; }
@@ -1488,12 +1437,13 @@ export component FansPanel inherits Rectangle {
     }
     if root.hover >= 0 && root.hover < FansPage.tiles.length && !FansPage.tiles[root.hover].more: Rectangle {
         x: min(root.hx, root.width - self.width - 8px);
-        y: root.hy + 52px;
+        y: root.hy + 82px;
         width: 236px;
         height: 78px;
-        background: Theme.panel;
+        background: Theme.raised;
+        border-radius: Theme.round;
         border-width: 1px;
-        border-color: Theme.stroke;
+        border-color: Theme.edge;
         Text {
             x: 8px;
             y: 6px;
