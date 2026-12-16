@@ -1,5 +1,233 @@
 [
  {
+  "version": "0.25.0",
+  "date": "2026-12-16",
+  "added": [
+   "Battery icons can be changed in size, number weight, outline and thickness",
+   "The virtual microphone can run only while an app is recording from it, to free memory the rest of the time; turn off “Keep the virtual microphone always running” in Settings",
+   "Ctrl+Tab and Ctrl+Shift+Tab switch tabs"
+  ],
+  "changed": [
+   "New look with rounded controls and animations; the animations follow the Windows animation setting",
+   "Fan sensor tiles show larger readings and turn redder from 60 °C up"
+  ],
+  "fixed": [
+   "The Delete button no longer covers the names in the custom effects list"
+  ],
+  "i18n": {
+   "cs": {
+    "added": [
+     "U ikon baterie lze nastavit velikost, tloušťku čísla, obrys a tloušťku",
+     "Virtuální mikrofon může běžet jen tehdy, když z něj některá aplikace nahrává, a jindy uvolní paměť; v Nastavení vypněte „Nechat virtuální mikrofon stále běžet“",
+     "Ctrl+Tab a Ctrl+Shift+Tab přepínají karty"
+    ],
+    "changed": [
+     "Nový vzhled se zaoblenými prvky a animacemi; animace se řídí nastavením animací ve Windows",
+     "Dlaždice snímačů u ventilátorů ukazují větší hodnoty a od 60 °C postupně červenají"
+    ],
+    "fixed": [
+     "Tlačítko Smazat už nezakrývá názvy v seznamu vlastních efektů"
+    ]
+   },
+   "de": {
+    "added": [
+     "Bei Akkusymbolen lassen sich Größe, Schriftstärke der Zahl, Kontur und Dicke einstellen",
+     "Das virtuelle Mikrofon kann nur laufen, während eine App davon aufnimmt, und gibt sonst seinen Speicher frei; dazu in den Einstellungen „Virtuelles Mikrofon immer laufen lassen“ ausschalten",
+     "Strg+Tab und Strg+Umschalt+Tab wechseln zwischen den Tabs"
+    ],
+    "changed": [
+     "Neues Aussehen mit abgerundeten Bedienelementen und Animationen; die Animationen folgen der Windows-Einstellung",
+     "Die Sensorkacheln bei den Lüftern zeigen größere Werte und färben sich ab 60 °C zunehmend rot"
+    ],
+    "fixed": [
+     "Die Schaltfläche „Löschen“ verdeckt nicht mehr die Namen in der Liste der eigenen Effekte"
+    ]
+   },
+   "es": {
+    "added": [
+     "En los iconos de batería se pueden cambiar el tamaño, el grosor del número, el contorno y el grosor",
+     "El micrófono virtual puede funcionar solo mientras una aplicación graba de él y liberar memoria el resto del tiempo; desactiva «Mantener el micrófono virtual siempre en marcha» en Ajustes",
+     "Ctrl+Tab y Ctrl+Mayús+Tab cambian de pestaña"
+    ],
+    "changed": [
+     "Nuevo aspecto con controles redondeados y animaciones; las animaciones siguen el ajuste de animaciones de Windows",
+     "Los recuadros de sensores de los ventiladores muestran valores más grandes y enrojecen a partir de 60 °C"
+    ],
+    "fixed": [
+     "El botón Eliminar ya no tapa los nombres en la lista de efectos personalizados"
+    ]
+   },
+   "fr": {
+    "added": [
+     "La taille, la graisse du nombre, le contour et l'épaisseur des icônes de batterie sont réglables",
+     "Le microphone virtuel peut ne fonctionner que lorsqu'une application l'enregistre et libérer sa mémoire le reste du temps ; désactivez « Laisser le microphone virtuel toujours actif » dans les paramètres",
+     "Ctrl+Tab et Ctrl+Maj+Tab changent d'onglet"
+    ],
+    "changed": [
+     "Nouvelle apparence avec des commandes arrondies et des animations ; les animations suivent le réglage d'animation de Windows",
+     "Les vignettes des capteurs des ventilateurs affichent des valeurs plus grandes et rougissent à partir de 60 °C"
+    ],
+    "fixed": [
+     "Le bouton Supprimer ne cache plus les noms dans la liste des effets personnalisés"
+    ]
+   },
+   "it": {
+    "added": [
+     "Per le icone della batteria si possono regolare dimensione, spessore del numero, contorno e spessore",
+     "Il microfono virtuale può funzionare solo mentre un'app registra da esso e liberare memoria per il resto del tempo; disattiva “Tieni sempre attivo il microfono virtuale” nelle impostazioni",
+     "Ctrl+Tab e Ctrl+Maiusc+Tab cambiano scheda"
+    ],
+    "changed": [
+     "Nuovo aspetto con controlli arrotondati e animazioni; le animazioni seguono l'impostazione di Windows",
+     "I riquadri dei sensori delle ventole mostrano valori più grandi e diventano più rossi da 60 °C in su"
+    ],
+    "fixed": [
+     "Il pulsante Elimina non copre più i nomi nell'elenco degli effetti personalizzati"
+    ]
+   },
+   "ja": {
+    "added": [
+     "バッテリーアイコンのサイズ、数字の太さ、縁取り、線の太さを変更できるようになりました",
+     "仮想マイクを、アプリが録音している間だけ動作させ、それ以外はメモリを解放できるようになりました。設定で「仮想マイクを常に動かしておく」をオフにしてください",
+     "Ctrl+Tab と Ctrl+Shift+Tab でタブを切り替えられるようになりました"
+    ],
+    "changed": [
+     "丸みのあるコントロールとアニメーションを備えた新しい外観になりました。アニメーションは Windows のアニメーション設定に従います",
+     "ファンのセンサータイルの数値が大きくなり、60 °C 以上では赤みが増します"
+    ],
+    "fixed": [
+     "カスタムエフェクトの一覧で、削除ボタンが名前を隠さなくなりました"
+    ]
+   },
+   "ko": {
+    "added": [
+     "배터리 아이콘의 크기, 숫자 굵기, 윤곽선, 두께를 바꿀 수 있습니다",
+     "앱이 녹음하는 동안에만 가상 마이크를 실행하고 그 외에는 메모리를 비울 수 있습니다. 설정에서 “가상 마이크를 항상 실행”을(를) 끄세요",
+     "Ctrl+Tab과 Ctrl+Shift+Tab으로 탭을 전환합니다"
+    ],
+    "changed": [
+     "둥근 컨트롤과 애니메이션을 적용한 새로운 모습입니다. 애니메이션은 Windows 애니메이션 설정을 따릅니다",
+     "팬 센서 타일의 값이 더 크게 표시되고 60 °C부터 점점 붉어집니다"
+    ],
+    "fixed": [
+     "사용자 지정 효과 목록에서 삭제 버튼이 더 이상 이름을 가리지 않습니다"
+    ]
+   },
+   "nl": {
+    "added": [
+     "Van batterijpictogrammen kun je de grootte, dikte van het getal, omlijning en dikte aanpassen",
+     "De virtuele microfoon kan alleen draaien terwijl een app ervan opneemt en de rest van de tijd geheugen vrijgeven; zet “Virtuele microfoon altijd laten draaien” uit in de instellingen",
+     "Ctrl+Tab en Ctrl+Shift+Tab wisselen van tabblad"
+    ],
+    "changed": [
+     "Nieuw uiterlijk met afgeronde bedieningselementen en animaties; de animaties volgen de animatie-instelling van Windows",
+     "De sensortegels bij de ventilatoren tonen grotere waarden en kleuren vanaf 60 °C steeds roder"
+    ],
+    "fixed": [
+     "De knop Verwijderen bedekt de namen in de lijst met eigen effecten niet meer"
+    ]
+   },
+   "pl": {
+    "added": [
+     "W ikonach baterii można zmienić rozmiar, grubość liczby, kontur i grubość",
+     "Wirtualny mikrofon może działać tylko wtedy, gdy aplikacja z niego nagrywa, a w pozostałym czasie zwalniać pamięć; wyłącz „Zostaw wirtualny mikrofon zawsze włączony” w ustawieniach",
+     "Ctrl+Tab i Ctrl+Shift+Tab przełączają karty"
+    ],
+    "changed": [
+     "Nowy wygląd z zaokrąglonymi elementami i animacjami; animacje są zgodne z ustawieniem animacji w systemie Windows",
+     "Kafelki czujników przy wentylatorach pokazują większe wartości i od 60 °C stają się coraz bardziej czerwone"
+    ],
+    "fixed": [
+     "Przycisk Usuń nie zasłania już nazw na liście własnych efektów"
+    ]
+   },
+   "pt-PT": {
+    "added": [
+     "Nos ícones da bateria é possível alterar o tamanho, a espessura do número, o contorno e a espessura",
+     "O microfone virtual pode funcionar apenas enquanto uma aplicação grava a partir dele e libertar memória no resto do tempo; desative “Manter o microfone virtual sempre a funcionar” nas definições",
+     "Ctrl+Tab e Ctrl+Shift+Tab mudam de separador"
+    ],
+    "changed": [
+     "Novo aspeto com controlos arredondados e animações; as animações seguem a definição de animações do Windows",
+     "Os mosaicos dos sensores das ventoinhas mostram valores maiores e ficam mais vermelhos a partir dos 60 °C"
+    ],
+    "fixed": [
+     "O botão Eliminar já não tapa os nomes na lista de efeitos personalizados"
+    ]
+   },
+   "ru": {
+    "added": [
+     "У значков батареи можно менять размер, толщину числа, контур и толщину линий",
+     "Виртуальный микрофон может работать, только пока приложение записывает с него звук, а в остальное время освобождать память; отключите «Держать виртуальный микрофон всегда включённым» в настройках",
+     "Ctrl+Tab и Ctrl+Shift+Tab переключают вкладки"
+    ],
+    "changed": [
+     "Новый вид со скруглёнными элементами и анимацией; анимация следует настройке анимации Windows",
+     "Плитки датчиков у вентиляторов показывают значения крупнее и краснеют начиная с 60 °C"
+    ],
+    "fixed": [
+     "Кнопка «Удалить» больше не закрывает названия в списке своих эффектов"
+    ]
+   },
+   "tr": {
+    "added": [
+     "Pil simgelerinin boyutu, sayı kalınlığı, dış çizgisi ve kalınlığı değiştirilebilir",
+     "Sanal mikrofon yalnızca bir uygulama ondan kayıt yaparken çalışıp geri kalan zamanda belleği boşaltabilir; Ayarlar'da “Sanal mikrofonu her zaman çalışır tut” seçeneğini kapatın",
+     "Ctrl+Tab ve Ctrl+Shift+Tab sekmeler arasında geçiş yapar"
+    ],
+    "changed": [
+     "Yuvarlatılmış denetimler ve animasyonlarla yeni görünüm; animasyonlar Windows animasyon ayarına uyar",
+     "Fan sensörü kutucukları değerleri daha büyük gösterir ve 60 °C'den itibaren kızarır"
+    ],
+    "fixed": [
+     "Sil düğmesi artık özel efektler listesindeki adların üzerini kapatmıyor"
+    ]
+   },
+   "uk": {
+    "added": [
+     "Для значків батареї можна змінювати розмір, товщину числа, контур і товщину ліній",
+     "Віртуальний мікрофон може працювати, лише поки програма записує з нього звук, а решту часу звільняти пам'ять; вимкніть «Тримати віртуальний мікрофон завжди увімкненим» у налаштуваннях",
+     "Ctrl+Tab і Ctrl+Shift+Tab перемикають вкладки"
+    ],
+    "changed": [
+     "Новий вигляд із заокругленими елементами й анімацією; анімація відповідає налаштуванню анімації Windows",
+     "Плитки датчиків біля вентиляторів показують більші значення й червоніють від 60 °C"
+    ],
+    "fixed": [
+     "Кнопка «Видалити» більше не закриває назви у списку власних ефектів"
+    ]
+   },
+   "zh-Hans": {
+    "added": [
+     "电池图标的大小、数字粗细、描边和粗细均可调整",
+     "虚拟麦克风可以只在有应用从中录音时运行，其余时间释放内存；请在设置中关闭“让虚拟麦克风始终运行”",
+     "Ctrl+Tab 和 Ctrl+Shift+Tab 可切换标签页"
+    ],
+    "changed": [
+     "全新外观，采用圆角控件和动画；动画遵循 Windows 的动画设置",
+     "风扇传感器磁贴的读数更大，并从 60 °C 起逐渐变红"
+    ],
+    "fixed": [
+     "自定义灯效列表中，删除按钮不再遮挡名称"
+    ]
+   },
+   "zh-Hant": {
+    "added": [
+     "電池圖示的大小、數字粗細、外框和粗細均可調整",
+     "虛擬麥克風可以只在有應用程式從中錄音時執行，其餘時間釋放記憶體；請在設定中關閉「讓虛擬麥克風一直執行」",
+     "Ctrl+Tab 和 Ctrl+Shift+Tab 可切換分頁"
+    ],
+    "changed": [
+     "全新外觀，採用圓角控制項和動畫；動畫遵循 Windows 的動畫設定",
+     "風扇感測器磚的讀數更大，並從 60 °C 起逐漸變紅"
+    ],
+    "fixed": [
+     "自訂燈效清單中，刪除按鈕不再遮住名稱"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.24.3",
   "date": "2026-12-15",
   "fixed": [
