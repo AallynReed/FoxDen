@@ -145,6 +145,7 @@
  "Auto-tune": "Automatické ladění",
  "Auto-tune for": "Naladit pro",
  "Automatic": "Automaticky",
+ "Automatic ({0})": "Automaticky ({0})",
  "Automatic detection": "Automatická detekce",
  "Automatic follows the Windows display language.": "Automaticky se řídí jazykem zobrazení Windows.",
  "Automatic uses the integrated one when there is one.": "Automatická volba použije integrovanou kartu, pokud je k dispozici.",

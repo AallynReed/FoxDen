@@ -145,6 +145,7 @@
  "Auto-tune": "Auto-Abstimmung",
  "Auto-tune for": "Abstimmen für",
  "Automatic": "Automatisch",
+ "Automatic ({0})": "Automatisch ({0})",
  "Automatic detection": "Automatische Erkennung",
  "Automatic follows the Windows display language.": "Automatisch folgt der Anzeigesprache von Windows.",
  "Automatic uses the integrated one when there is one.": "Automatisch nutzt die integrierte Grafikkarte, wenn es eine gibt.",

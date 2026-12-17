@@ -145,6 +145,7 @@
  "Auto-tune": "Réglage auto",
  "Auto-tune for": "Régler pour",
  "Automatic": "Automatique",
+ "Automatic ({0})": "Automatique ({0})",
  "Automatic detection": "Détection automatique",
  "Automatic follows the Windows display language.": "Automatique suit la langue d'affichage de Windows.",
  "Automatic uses the integrated one when there is one.": "Automatique utilise la carte intégrée quand il y en a une.",

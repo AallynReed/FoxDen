@@ -1635,7 +1635,12 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
     let cards = card_list(view);
     g.set_hardware_acceleration(accelerated);
     g.set_card_index(cards.iter().position(|c| c.0 == card).unwrap_or(0) as i32);
-    let names = cards.iter().map(|c| tr(app, &c.1).into()).collect();
+    let mut names: Vec<String> = cards.iter().map(|c| tr(app, &c.1)).collect();
+    // The list puts the card Automatic picks first.
+    if let Some(picked) = names.get(1).cloned() {
+        names[0] = tr(app, "Automatic ({0})").replace("{0}", &picked);
+    }
+    let names = names.into_iter().map(SharedString::from).collect();
     fill(g.get_cards(), names, |m| g.set_cards(m));
     g.set_card_failed(accelerated && crate::gpu::failed());
     g.set_card_changed(crate::gpu::changed(accelerated, card));

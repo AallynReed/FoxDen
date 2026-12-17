@@ -188,7 +188,12 @@ fn find_cards() -> Vec<(&'static str, String)> {
     .filter_map(|(kind, is)| {
         Some((
             kind,
-            found.iter().find(|c| c.device_type == is)?.name.clone(),
+            found
+                .iter()
+                .find(|c| c.device_type == is)?
+                .name
+                .replace("(R)", "")
+                .replace("(TM)", ""),
         ))
     })
     .collect()

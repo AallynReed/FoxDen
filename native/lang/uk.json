@@ -145,6 +145,7 @@
  "Auto-tune": "Автоналаштування",
  "Auto-tune for": "Налаштувати для",
  "Automatic": "Автоматично",
+ "Automatic ({0})": "Автоматично ({0})",
  "Automatic detection": "Автоматичне виявлення",
  "Automatic follows the Windows display language.": "«Автоматично» відповідає мові інтерфейсу Windows.",
  "Automatic uses the integrated one when there is one.": "В автоматичному режимі використовується вбудована відеокарта, якщо вона є.",

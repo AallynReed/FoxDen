@@ -145,6 +145,7 @@
  "Auto-tune": "Otomatik ayar",
  "Auto-tune for": "Şunun için ayarla",
  "Automatic": "Otomatik",
+ "Automatic ({0})": "Otomatik ({0})",
  "Automatic detection": "Otomatik algılama",
  "Automatic follows the Windows display language.": "Otomatik, Windows görüntüleme dilini izler.",
  "Automatic uses the integrated one when there is one.": "Otomatik, varsa tümleşik ekran kartını kullanır.",

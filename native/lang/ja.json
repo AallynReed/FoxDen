@@ -145,6 +145,7 @@
  "Auto-tune": "自動調整",
  "Auto-tune for": "調整の用途",
  "Automatic": "自動",
+ "Automatic ({0})": "自動（{0}）",
  "Automatic detection": "自動検出",
  "Automatic follows the Windows display language.": "自動は Windows の表示言語に従います。",
  "Automatic uses the integrated one when there is one.": "「自動」は、内蔵グラフィックスがあればそれを使います。",

@@ -145,6 +145,7 @@
  "Auto-tune": "自动调校",
  "Auto-tune for": "调校用途",
  "Automatic": "自动",
+ "Automatic ({0})": "自动（{0}）",
  "Automatic detection": "自动检测",
  "Automatic follows the Windows display language.": "自动跟随 Windows 显示语言。",
  "Automatic uses the integrated one when there is one.": "有集成显卡时，“自动”会使用集成显卡。",

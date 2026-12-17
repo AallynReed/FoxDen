@@ -807,7 +807,7 @@ component WindowSec inherits Group {
         sub: true;
         cond: SettingsPage.hardware-acceleration;
         whole: root.whole || d.hit;
-        Select { width: 240px; options: SettingsPage.cards; index: SettingsPage.card-index; label: I18n.t("Graphics card"); selected(i) => { SettingsPage.set-card(i); } }
+        Select { width: 300px; options: SettingsPage.cards; index: SettingsPage.card-index; label: I18n.t("Graphics card"); selected(i) => { SettingsPage.set-card(i); } }
     }
 }
 

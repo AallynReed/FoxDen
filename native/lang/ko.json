@@ -145,6 +145,7 @@
  "Auto-tune": "자동 조정",
  "Auto-tune for": "조정 용도",
  "Automatic": "자동",
+ "Automatic ({0})": "자동 ({0})",
  "Automatic detection": "자동 감지",
  "Automatic follows the Windows display language.": "자동은 Windows 표시 언어를 따릅니다.",
  "Automatic uses the integrated one when there is one.": "자동은 내장 그래픽이 있으면 그것을 사용합니다.",
