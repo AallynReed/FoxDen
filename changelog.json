@@ -1,5 +1,89 @@
 [
  {
+  "version": "0.25.2",
+  "date": "2026-12-17",
+  "changed": [
+   "Graphics card: Automatic shows which card it picks"
+  ],
+  "i18n": {
+   "cs": {
+    "changed": [
+     "Grafická karta: Automaticky ukazuje, kterou kartu vybere"
+    ]
+   },
+   "de": {
+    "changed": [
+     "Grafikkarte: Automatisch zeigt, welche Karte gewählt wird"
+    ]
+   },
+   "es": {
+    "changed": [
+     "Tarjeta gráfica: Automático muestra qué tarjeta elige"
+    ]
+   },
+   "fr": {
+    "changed": [
+     "Carte graphique : Automatique indique la carte choisie"
+    ]
+   },
+   "it": {
+    "changed": [
+     "Scheda video: Automatica mostra quale scheda sceglie"
+    ]
+   },
+   "ja": {
+    "changed": [
+     "グラフィックスカード: 自動 に選ばれるカードを表示します"
+    ]
+   },
+   "ko": {
+    "changed": [
+     "그래픽 카드: 자동에 선택되는 카드가 표시됩니다"
+    ]
+   },
+   "nl": {
+    "changed": [
+     "Videokaart: Automatisch toont welke kaart wordt gekozen"
+    ]
+   },
+   "pl": {
+    "changed": [
+     "Karta graficzna: Automatycznie pokazuje, którą kartę wybiera"
+    ]
+   },
+   "pt-PT": {
+    "changed": [
+     "Placa gráfica: Automático mostra que placa escolhe"
+    ]
+   },
+   "ru": {
+    "changed": [
+     "Видеокарта: в пункте Автоматически видно, какая видеокарта выбрана"
+    ]
+   },
+   "tr": {
+    "changed": [
+     "Ekran kartı: Otomatik, hangi kartı seçtiğini gösterir"
+    ]
+   },
+   "uk": {
+    "changed": [
+     "Відеокарта: у пункті Автоматично видно, яку відеокарту вибрано"
+    ]
+   },
+   "zh-Hans": {
+    "changed": [
+     "显卡：自动 会显示选用的显卡"
+    ]
+   },
+   "zh-Hant": {
+    "changed": [
+     "顯示卡：自動 會顯示選用的顯示卡"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.25.1",
   "date": "2026-12-17",
   "added": [
