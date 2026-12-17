@@ -1,5 +1,89 @@
 [
  {
+  "version": "0.25.1",
+  "date": "2026-12-17",
+  "added": [
+   "Hardware acceleration: the window is drawn on a graphics card, the integrated one when there is one; turn it off or pick the card under Settings > Window"
+  ],
+  "i18n": {
+   "cs": {
+    "added": [
+     "Hardwarová akcelerace: okno se vykresluje na grafické kartě, na integrované, pokud je k dispozici; vypnout ji nebo vybrat kartu lze v Nastavení > Okno"
+    ]
+   },
+   "de": {
+    "added": [
+     "Hardwarebeschleunigung: Das Fenster wird auf einer Grafikkarte gezeichnet, auf der integrierten, wenn es eine gibt; unter Einstellungen > Fenster lässt sie sich ausschalten oder die Karte wählen"
+    ]
+   },
+   "es": {
+    "added": [
+     "Aceleración por hardware: la ventana se dibuja en una tarjeta gráfica, la integrada cuando la hay; en Ajustes > Ventana puedes desactivarla o elegir la tarjeta"
+    ]
+   },
+   "fr": {
+    "added": [
+     "Accélération matérielle : la fenêtre est dessinée sur une carte graphique, l'intégrée quand il y en a une ; désactivez-la ou choisissez la carte dans Paramètres > Fenêtre"
+    ]
+   },
+   "it": {
+    "added": [
+     "Accelerazione hardware: la finestra è disegnata su una scheda video, quella integrata quando c'è; in Impostazioni > Finestra puoi disattivarla o scegliere la scheda"
+    ]
+   },
+   "ja": {
+    "added": [
+     "ハードウェアアクセラレーション: ウィンドウをグラフィックスカードで描画します (内蔵グラフィックスがあればそれを使用)。設定 > ウィンドウ でオフにしたり、カードを選んだりできます"
+    ]
+   },
+   "ko": {
+    "added": [
+     "하드웨어 가속: 창을 그래픽 카드로 그리며, 내장 그래픽이 있으면 그것을 사용합니다. 설정 > 창에서 끄거나 카드를 선택할 수 있습니다"
+    ]
+   },
+   "nl": {
+    "added": [
+     "Hardwareversnelling: het venster wordt op een videokaart getekend, op de geïntegreerde als die er is; zet het uit of kies de kaart bij Instellingen > Venster"
+    ]
+   },
+   "pl": {
+    "added": [
+     "Akceleracja sprzętowa: okno jest rysowane na karcie graficznej, na zintegrowanej, jeśli jest dostępna; w Ustawienia > Okno można ją wyłączyć lub wybrać kartę"
+    ]
+   },
+   "pt-PT": {
+    "added": [
+     "Aceleração por hardware: a janela é desenhada numa placa gráfica, a integrada quando existe uma; desative-a ou escolha a placa em Definições > Janela"
+    ]
+   },
+   "ru": {
+    "added": [
+     "Аппаратное ускорение: окно рисуется на видеокарте, на встроенной, если она есть; отключить его или выбрать видеокарту можно в разделе Настройки > Окно"
+    ]
+   },
+   "tr": {
+    "added": [
+     "Donanım hızlandırma: pencere bir ekran kartında, varsa tümleşik olanda çizilir; Ayarlar > Pencere bölümünden kapatabilir veya kartı seçebilirsiniz"
+    ]
+   },
+   "uk": {
+    "added": [
+     "Апаратне прискорення: вікно малюється на відеокарті, на вбудованій, якщо вона є; вимкнути його або вибрати відеокарту можна в розділі Налаштування > Вікно"
+    ]
+   },
+   "zh-Hans": {
+    "added": [
+     "硬件加速：用显卡绘制窗口，有集成显卡时使用集成显卡；可在 设置 > 窗口 中关闭或选择显卡"
+    ]
+   },
+   "zh-Hant": {
+    "added": [
+     "硬體加速：用顯示卡繪製視窗，有內建顯示卡時使用內建顯示卡；可在 設定 > 視窗 中關閉或選擇顯示卡"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.25.0",
   "date": "2026-12-16",
   "added": [
