@@ -1283,6 +1283,8 @@ mod tests {
                 "close_to_tray",
                 "fans_module",
                 "fps",
+                "graphics_card",
+                "hardware_acceleration",
                 "keep_running",
                 "language",
                 "led_strips",

@@ -411,6 +411,17 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
     });
 
     let a = app.clone();
+    g.on_set_card(move |i| {
+        let card = with_view(|view| card_list(view).get(i as usize).map(|c| c.0.clone()));
+        edit_settings(&a, |s| s["graphics_card"] = json!(card.as_deref().unwrap_or("auto")));
+    });
+    let a = app.clone();
+    g.on_restart(move || match crate::gpu::restart() {
+        Ok(()) => crate::quit(&a),
+        Err(e) => report(Err(e.to_string())),
+    });
+
+    let a = app.clone();
     g.on_copy_ai_setup(move || match ai_setup().and_then(|text| super::clipboard::copy(&text)) {
         Ok(()) => {
             with_win(|w| w.global::<SettingsPage>().set_ai_copied(tr(&a, "Copied").into()));
@@ -1578,6 +1589,7 @@ pub fn event(w: &AppWindow, app: &AppHandle, view: &mut View, name: &str) {
             }
             refresh_conflicts(app);
         }
+        "cards" => {}
         "update" => show_update(app, &payload, true),
         "update-progress" => {
             let mb = |n: f64| tf(app, "{0} MB", &[&format!("{:.1}", n / 1048576.0)]);
@@ -1591,6 +1603,13 @@ pub fn event(w: &AppWindow, app: &AppHandle, view: &mut View, name: &str) {
         _ => return,
     }
     apply(w, app, view);
+}
+
+/// The choices for the graphics card: the setting's value and its name.
+fn card_list(view: &View) -> Vec<(String, String)> {
+    let found = view.events.get("cards").cloned().unwrap_or_default();
+    let found: Vec<(String, String)> = serde_json::from_value(found).unwrap_or_default();
+    std::iter::once(("auto".into(), "Automatic".into())).chain(found).collect()
 }
 
 pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
@@ -1609,6 +1628,17 @@ pub fn apply(w: &AppWindow, app: &AppHandle, view: &mut View) {
     let flag = |key: &str, default: bool| settings[key].as_bool().unwrap_or(default);
     g.set_close_to_tray(flag("close_to_tray", true));
     g.set_start_minimized(flag("start_minimized", false));
+    let (accelerated, card) = (
+        flag("hardware_acceleration", true),
+        settings["graphics_card"].as_str().unwrap_or("auto"),
+    );
+    let cards = card_list(view);
+    g.set_hardware_acceleration(accelerated);
+    g.set_card_index(cards.iter().position(|c| c.0 == card).unwrap_or(0) as i32);
+    let names = cards.iter().map(|c| tr(app, &c.1).into()).collect();
+    fill(g.get_cards(), names, |m| g.set_cards(m));
+    g.set_card_failed(accelerated && crate::gpu::failed());
+    g.set_card_changed(crate::gpu::changed(accelerated, card));
     g.set_lighting(flag("lighting_module", true));
     g.set_fans(flag("fans_module", true));
     g.set_battery_tray(flag("battery_tray", true));

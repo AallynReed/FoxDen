@@ -177,6 +177,7 @@ pub fn open(app: &AppHandle, key: &str) {
             return;
         }
     };
+    crate::gpu::watch(win.window());
     win.global::<Theme>().set_light(light_theme());
     win.global::<Theme>().set_motion(super::motion());
     let lang = crate::i18n::language(&crate::state::lock(&super::shared(app)).config.settings.language);

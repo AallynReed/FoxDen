@@ -77,6 +77,13 @@ export global SettingsPage {
     callback set-language(int);
     callback set-close-to-tray(bool);
     callback set-start-minimized(bool);
+    in property <bool> hardware-acceleration;
+    in property <[string]> cards;
+    in property <int> card-index;
+    in property <bool> card-failed;
+    in property <bool> card-changed;
+    callback set-card(int);
+    callback restart();
     in property <bool> update-available;
     in property <string> update-version;
     callback open-update();
@@ -766,7 +773,7 @@ component VmicSec inherits Group {
 
 component WindowSec inherits Group {
     title: I18n.t("Window");
-    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0);
+    hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0) + (d.hit ? 1 : 0) + (e.hit ? 1 : 0);
     a := Row {
         label: I18n.t("Start with Windows");
         whole: root.whole;
@@ -781,6 +788,26 @@ component WindowSec inherits Group {
         label: I18n.t("Close to tray");
         whole: root.whole;
         Toggle { label: I18n.t("Close to tray"); on: SettingsPage.close-to-tray; toggled(v) => { SettingsPage.set-close-to-tray(v); } }
+    }
+    d := Row {
+        label: I18n.t("Hardware acceleration");
+        hint: I18n.t("Draws the window on a graphics card instead of the processor.");
+        note: SettingsPage.card-changed ? I18n.t("Restart FoxDen to apply this.") : "";
+        problem: SettingsPage.card-failed && !SettingsPage.card-changed ? I18n.t("The graphics card failed, so the processor is drawing the window.") : "";
+        whole: root.whole || e.hit;
+        if SettingsPage.card-changed || SettingsPage.card-failed: Button { text: I18n.t("Restart FoxDen"); clicked => { SettingsPage.restart(); } }
+        VerticalLayout {
+            alignment: center;
+            Toggle { label: I18n.t("Hardware acceleration"); on: SettingsPage.hardware-acceleration; toggled(v) => { SettingsPage.set-flag("hardware_acceleration", v); } }
+        }
+    }
+    e := Row {
+        label: I18n.t("Graphics card");
+        hint: I18n.t("Automatic uses the integrated one when there is one.");
+        sub: true;
+        cond: SettingsPage.hardware-acceleration;
+        whole: root.whole || d.hit;
+        Select { width: 240px; options: SettingsPage.cards; index: SettingsPage.card-index; label: I18n.t("Graphics card"); selected(i) => { SettingsPage.set-card(i); } }
     }
 }
 

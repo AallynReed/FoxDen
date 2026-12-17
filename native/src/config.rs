@@ -34,6 +34,10 @@ pub struct Settings {
     pub zone_leds: BTreeMap<String, usize>,
     pub close_to_tray: bool,
     pub start_minimized: bool,
+    /// Draw the window on a graphics card instead of the processor.
+    pub hardware_acceleration: bool,
+    /// The card that draws it: "auto", "integrated" or "dedicated".
+    pub graphics_card: String,
     pub autostart: bool,
     /// Watch for hardware being plugged in or removed and for the OpenRGB server.
     pub auto_detect: bool,
@@ -78,6 +82,8 @@ impl Default for Settings {
             zone_leds: BTreeMap::new(),
             close_to_tray: true,
             start_minimized: false,
+            hardware_acceleration: true,
+            graphics_card: "auto".into(),
             autostart: true,
             auto_detect: true,
             auto_update: false,

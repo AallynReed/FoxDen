@@ -44,7 +44,7 @@ reqwest = { version = "0.13", default-features = false, features = ["json", "mul
 minisign-verify = "0.3"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 windows-service = "0.8"
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"] }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "renderer-femtovg-wgpu", "unstable-wgpu-30", "accessibility"] }
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",

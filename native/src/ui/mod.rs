@@ -158,6 +158,7 @@ pub fn show(app: &AppHandle) {
             return;
         }
     };
+    crate::gpu::watch(win.window());
     let snap = serde_json::to_value(lock(&app.state::<Shared>()).snapshot()).unwrap_or_default();
     VIEW.with_borrow_mut(|view| {
         view.effect = snap["effect"].clone();
@@ -183,6 +184,10 @@ pub fn show(app: &AppHandle) {
         if let Ok(state) = crate::fans::get_fans() {
             let _ = handle.emit("fans", &state);
         }
+    });
+    let handle = app.clone();
+    crate::state::spawn_named("foxden-cards", move || {
+        let _ = handle.emit("cards", &crate::gpu::cards().to_vec());
     });
 }
 

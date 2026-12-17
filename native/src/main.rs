@@ -13,6 +13,7 @@ mod detect;
 mod device_info;
 mod fan_proposal;
 mod fans;
+mod gpu;
 mod headset;
 mod i18n;
 mod key_maps;
@@ -66,15 +67,23 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 
-/// A second launch asks the first to show its window, then leaves.
-fn already_running() -> bool {
-    use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+/// A second launch asks the first to show its window, then leaves. A restart waits for the first to go.
+fn already_running(restarted: bool) -> bool {
+    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
     use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, SetEvent};
-    unsafe {
-        CreateMutexW(std::ptr::null(), 0, wide("Local\\FoxDenNative\0").as_ptr());
-        if GetLastError() != ERROR_ALREADY_EXISTS {
-            return false;
+    for _ in 0..if restarted { 150 } else { 1 } {
+        unsafe {
+            let mutex = CreateMutexW(std::ptr::null(), 0, wide("Local\\FoxDenNative\0").as_ptr());
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                return false;
+            }
+            CloseHandle(mutex);
         }
+        if restarted {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    unsafe {
         let event = CreateEventW(std::ptr::null(), 0, 0, wide(SHOW_EVENT).as_ptr());
         if !event.is_null() {
             SetEvent(event);
@@ -98,6 +107,7 @@ fn watch_show(app: AppHandle) {
 }
 
 pub fn quit(app: &AppHandle) {
+    gpu::clear_mark();
     app.fire_exit();
     if let Some(mixer) = app.try_state::<mixer::Mixer>() {
         mixer.shutdown();
@@ -108,18 +118,16 @@ pub fn quit(app: &AppHandle) {
 }
 
 fn main() {
-    if already_running() {
+    let restarted = std::env::args().any(|arg| arg == gpu::RESTARTED);
+    if already_running(restarted) {
         return;
     }
     report::catch_crashes();
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-    slint::BackendSelector::new()
-        .backend_name("winit".into())
-        .renderer_name("software".into())
-        .select()
-        .expect("no window backend");
+    let config = config::load(&config::dir());
+    gpu::start(config.settings.hardware_acceleration, &config.settings.graphics_card).expect("no window backend");
 
-    let shared: Shared = Arc::new(Mutex::new(AppState::new(config::load(&config::dir()))));
+    let shared: Shared = Arc::new(Mutex::new(AppState::new(config)));
     let app = AppHandle::new();
     app.manage(shared.clone());
     app.set_main_thread(|f| {
@@ -161,8 +169,11 @@ fn main() {
     updater::start(&app, shared.clone());
     state::spawn_saver(shared);
     fans::start(&app, settings.fans_module, fan_backup);
-    if !settings.start_minimized && !at_sign_in {
+    if restarted || (!settings.start_minimized && !at_sign_in) {
         ui::show(&app);
     }
-    let _ = slint::run_event_loop_until_quit();
+    if gpu::run() {
+        quit(&app);
+        gpu::restart_after_failure();
+    }
 }
