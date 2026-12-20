@@ -37,11 +37,12 @@ Releases are built on GitHub only. A setup program built on your own machine is 
 
 - `.github/workflows/build.yml` runs the tests and clippy, downloads PawnIO's setup (checked
   against its SHA-256) and VB-Audio's `VBCABLE_Driver_Pack46.zip` (checked against its SHA-256,
-  and `VBCABLE_Setup_x64.exe` against its Authenticode signer), and builds the installer with its
-  update signature. Start it by hand to test.
+  and `VBCABLE_Setup_x64.exe` against its Authenticode signer), and builds the installer, unsigned.
+  Start it by hand to test.
 - `.github/workflows/release.yml` runs on a tag such as `v0.2.0`. It checks the tag is on `main`
   and matches the workspace version in `Cargo.toml`, builds with
-  `build.yml` and drafts a release with the installer, its signature, `latest.json` and
+  `build.yml`, signs the installer for the updater in a job of its own (the `signing` environment,
+  with the signer locked by `.github/signer/package-lock.json`) and drafts a release with the installer, its signature, `latest.json` and
   `SHA256SUMS.txt`. Publish the draft by hand.
 
 To retry a release after a fix:
@@ -55,7 +56,7 @@ git tag -d v0.2.0
 
 The app checks `releases/latest/download/latest.json` a minute after start and every hour,
 and installs signed updates by itself. The signing key is the `TAURI_SIGNING_PRIVATE_KEY`
-secret; the public key is `PUBKEY` in `native/src/updater.rs`. Losing the private key means no
+secret of the `signing` environment; the public key is `PUBKEY` in `native/src/updater.rs`. Losing the private key means no
 further update can reach installed copies.
 
 Updates run the installer with `/P /UPDATE`: it skips its pages and starts the app again when done.
