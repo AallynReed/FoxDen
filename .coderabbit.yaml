@@ -1,0 +1,155 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-GB
+tone_instructions: >-
+  Plain and short. Report real defects and hardware-safety risks only. No praise, no filler,
+  no style opinions already settled by rustfmt or clippy. Never use em or en dashes.
+early_access: false
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  in_progress_fortune: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches: ["^main$"]
+    ignore_usernames: ["dependabot[bot]"]
+
+  path_filters:
+    - "!vendor/**"
+    - "!target/**"
+    - "!Cargo.lock"
+    - "!**/package-lock.json"
+    - "!changelog.json"
+    # Translations; en.json is the source and stays reviewed.
+    - "!native/lang/*.json"
+    - "native/lang/en.json"
+    - "!.github/brands/**"
+    - "!native/icons/**"
+    # Large lookup tables.
+    - "!crates/foxden-superio/src/board_names.rs"
+    - "!crates/foxden-xpack/src/groups/qmk/boards.rs"
+
+  path_instructions:
+    - path: "**"
+      instructions: |
+        FoxDen controls real hardware on Windows: lighting, fans, pumps, audio and batteries, with
+        its own drivers. Review for defects, not taste.
+
+        House rules to enforce everywhere:
+        - No secrets: no keys, tokens, passwords or signing material in code, tests, logs or
+          workflows.
+        - Nothing personal leaves the machine: no serial numbers, user or machine names, paths,
+          MAC or IP addresses in logs, reports or network requests.
+        - No em or en dashes in code, comments, UI text or docs.
+        - Text shown to the user is one plain sentence that says what the thing does. Flag
+          marketing words and jargon.
+        - Comments are rare and say why. Flag comments that restate the code.
+        - No silent fallbacks that guess. An unknown device, reply or value is an error or a
+          skip, not a default.
+        - Never name or credit other lighting, fan or sensor projects in code, comments or docs,
+          and flag code that looks copied or translated from one. Do not name such projects in
+          your own comments either.
+        - The pull request must not edit changelog.json or the workspace version; the maintainer
+          does that at release.
+        - One logical change per pull request. Flag unrelated reformatting.
+
+    - path: "crates/**/*.rs"
+      instructions: |
+        Hardware safety comes first. Flag any of these as a serious problem:
+        - A write, feature report or control transfer sent before the device is identified by
+          vendor ID and product ID, and by interface or usage page where the device has several.
+        - On SMBus, I2C, Super I/O, embedded controller or WMI: any write before the chip or
+          board identity is read and checked, and any probing done by writing. A wrong SMBus
+          write can corrupt RAM SPD data or a board's firmware settings.
+        - A detector that matches a whole vendor or any device when the protocol is specific to
+          some products.
+        - Buffer lengths, offsets, checksums and LED counts that can overflow, index out of
+          range or panic on a short or unexpected reply. Replies from devices are untrusted
+          input.
+        - Unbounded retries or reads without a timeout, and locks held across sleeps where other
+          drivers share the device.
+        - Writes to a device's own memory, firmware or onboard profiles that do not come from an
+          explicit user action.
+        - A new driver with no unit test asserting the exact bytes it sends (in foxden-hid, the
+          `rec` helpers and `pushes`). A test that only checks it does not panic is not enough.
+        - A driver that was not run on the real device but is on by default. It must say
+          "Untested on hardware" and stay off.
+        - `unsafe` without a short reason, and FFI calls whose lengths or pointers are not
+          checked.
+
+    - path: "crates/{foxden-fan,foxden-superio,foxden-hwmon,foxden-adlx,foxden-service,foxden-wmi}/**"
+      instructions: |
+        This code drives fans and pumps and runs in a Windows service as SYSTEM.
+        - A pump duty must never go below its floor, whatever a curve, an AI assistant or a
+          config file asks. Flag any path that can set a pump lower, including rounding, unit
+          mix-ups between percent and raw 0 to 255 values, and defaults on parse failure.
+        - Failsafe: when a temperature sensor is lost, stale or implausible, or the controller
+          stops, fans go to a safe high speed or control returns to the board. Never to zero,
+          never frozen at the last value. Zero RPM is only for fans the user enabled it for.
+        - Manual control is handed back to the board on exit, crash, sleep and service stop.
+        - Clamp every duty and every value read from a config file or the pipe before use.
+        - The service trusts nothing from its named pipe: check the caller, the lengths and the
+          ranges. Flag any request that lets a normal user run code, write files or touch
+          arbitrary ports or registers as SYSTEM.
+        - Paths the service runs or loads must not be writable by normal users.
+
+    - path: "crates/foxden-pawnio/**"
+      instructions: |
+        Kernel driver interface, needs administrator rights. Check every length and port or
+        register range passed to the driver, and flag anything that widens what an unprivileged
+        caller can reach.
+
+    - path: "native/src/{mcp,fan_proposal}.rs"
+      instructions: |
+        AI assistant control. Fan curves, macros and other risky changes must wait for the user
+        to press Apply in the window, and every microphone recording must ask in the app each
+        time with no cached approval. Flag any path that skips either.
+
+    - path: "native/src/{updater,report,device_info}.rs"
+      instructions: |
+        The updater must verify the signature before running anything it downloaded. Reports
+        must stay anonymous: version, error and hardware ids only.
+
+    - path: "native/ui/**"
+      instructions: |
+        Slint UI. Every user-visible string goes through I18n.t and is one plain sentence.
+        Interactive elements need an accessible label.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        Every action is pinned to a full commit SHA with the version in a trailing comment.
+        Permissions are least privilege. No `pull_request_target`, no secret reachable from a
+        pull request, and the signing key is only used in the `sign` job of release.yml behind
+        the `signing` environment. Downloads are checked against a pinned hash. Flag any use of
+        untrusted event fields inside `run` scripts.
+
+    - path: "packaging/**"
+      instructions: |
+        The installer runs as administrator and installs a SYSTEM service. Flag files or
+        folders left writable by normal users, unquoted service paths, and anything downloaded
+        or run without a hash or signature check.
+
+  tools:
+    # Prose rules here differ from these linters' defaults.
+    languagetool:
+      enabled: false
+    markdownlint:
+      enabled: false
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CONTRIBUTING.md"
