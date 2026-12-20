@@ -155,6 +155,8 @@ cargo build --workspace
 cargo run -p foxden
 ```
 
+To send a fix, a driver or a device report, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Privacy
 
 FoxDen only connects to the places below.

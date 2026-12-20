@@ -13,4 +13,4 @@ body:
     id: area
     attributes:
       label: Area
-      options: [Lighting, Effects, Fans, Interface, Other]
+      options: [Lighting, Effects, Fans, Audio, Batteries, Macros, AI assistants, Interface, Other]

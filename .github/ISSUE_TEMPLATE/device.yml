@@ -19,7 +19,7 @@ body:
     id: kind
     attributes:
       label: Type
-      options: [Keyboard, Mouse, Headset, RAM, Motherboard, Graphics card, Cooler or fan, LED strip, Other]
+      options: [Keyboard, Mouse, Headset, Controller, RAM, Motherboard, Graphics card, Cooler or fan, Fan hub, LED strip, Network light, Laptop, Monitor, Other]
     validations:
       required: true
   - type: dropdown
@@ -30,6 +30,7 @@ body:
         - Works
         - Found but colours are wrong
         - Found but no light
+        - Fans or battery are wrong
         - Not found
     validations:
       required: true
@@ -42,9 +43,15 @@ body:
     id: version
     attributes:
       label: FoxDen version
-      placeholder: "0.3.0"
+      placeholder: "0.23.3"
     validations:
       required: true
+  - type: textarea
+    id: info
+    attributes:
+      label: Device info
+      description: In FoxDen, open Devices, press "Send device info" on the device, then Copy, and paste it here. It holds the device's ids and how it describes itself, nothing about you or your PC.
+      render: json
   - type: textarea
     id: notes
     attributes:

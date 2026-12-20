@@ -10,10 +10,16 @@ body:
     validations:
       required: true
   - type: input
+    id: device
+    attributes:
+      label: Device
+      description: The device it happens on, if it is about one.
+      placeholder: Logitech G515 Lightspeed
+  - type: input
     id: version
     attributes:
       label: FoxDen version
-      placeholder: "0.3.0"
+      placeholder: "0.23.3"
     validations:
       required: true
   - type: dropdown
@@ -27,12 +33,12 @@ body:
     id: area
     attributes:
       label: Area
-      options: [Lighting, Fans, Installer, Updates, Interface, Other]
+      options: [Lighting, Fans, Audio, Batteries, Macros, Headset settings, AI assistants, Installer, Updates, Interface, Other]
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
       label: Logs
-      description: Anything from the log window, or screenshots.
+      description: Anything from the log window. Read it before you post it and remove anything you do not want public.
       render: text
