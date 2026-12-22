@@ -5,7 +5,7 @@ members = ["crates/*", "native", "native/host", "native/host-macros", "native/no
 [workspace.package]
 version = "0.25.2"
 edition = "2024"
-license = "GPL-2.0-or-later"
+license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 foxden-core = { path = "crates/foxden-core" }

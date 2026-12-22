@@ -2,7 +2,7 @@ FoxDen
 Copyright (C) 2026 Aallyn
 
 FoxDen is free software: you can redistribute it and/or modify it under the terms of the
-GNU General Public License, version 2 or (at your option) any later version. See LICENSE.
+GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
 
 Code derived from OpenRGB
 -------------------------
@@ -10,7 +10,8 @@ Code derived from OpenRGB
 Parts of FoxDen's device drivers were translated to Rust from OpenRGB
 (https://gitlab.com/CalcProgrammer1/OpenRGB),
 Copyright (C) Adam Honse and the OpenRGB contributors,
-licensed under the GNU General Public License, version 2 or later.
+licensed under the GNU General Public License, version 2 or later. FoxDen as a whole is
+distributed under version 3 or later.
 
 These files were modified for FoxDen in 2026. Each one is listed with the OpenRGB
 sources it was derived from.

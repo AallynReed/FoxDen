@@ -20,7 +20,7 @@
 ![Slint](https://img.shields.io/badge/Slint-2379F4?style=for-the-badge&logo=slint&logoColor=white)
 
 <!-- Project meta -->
-![License](https://img.shields.io/badge/License-GPL--2.0--or--later-8A2BE2?style=for-the-badge)
+![License](https://img.shields.io/badge/License-GPL--3.0--or--later-8A2BE2?style=for-the-badge)
 [![Discord](https://img.shields.io/badge/Discord-Foxhearth-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/VGTaqW3vwn)
 [![foxhearth.com](https://img.shields.io/badge/foxhearth.com-project_page-E8702A?style=for-the-badge)](https://foxhearth.com/projects/foxden)
 
@@ -170,5 +170,5 @@ FoxDen only connects to the places below.
 
 ## Licence
 
-GPL-2.0-or-later.
+GPL-3.0-or-later.
 Bundled PawnIO modules are LGPL-2.1.
