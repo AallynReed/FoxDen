@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_INCREMENTAL: 0
   CARGO_PROFILE_DEV_DEBUG: 0
@@ -24,7 +28,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -39,7 +43,7 @@ jobs:
       - name: Restore cache
         id: cache
         if: github.ref_type == 'branch'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CACHE_PATHS }}
           key: test-${{ steps.rustc.outputs.version }}-${{ hashFiles('Cargo.lock') }}
@@ -54,7 +58,7 @@ jobs:
 
       - name: Save cache
         if: github.ref_type == 'branch' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CACHE_PATHS }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
@@ -66,7 +70,7 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -82,7 +86,7 @@ jobs:
       - name: Restore cache
         id: cache
         if: github.ref_type == 'branch'
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CACHE_PATHS }}
           key: cargo-${{ steps.rustc.outputs.version }}-${{ hashFiles('Cargo.lock') }}
@@ -111,9 +115,6 @@ jobs:
           }
           "MAKENSIS=$makensis" >> $env:GITHUB_ENV
 
-      - name: Install signer
-        run: npm install --prefix "$env:RUNNER_TEMP\signer" --no-fund --no-audit "@tauri-apps/cli@2.12.4"
-
       - name: Compile app
         run: cargo build --release --locked -p foxden -p foxden-service -p foxden-mcp
 
@@ -125,28 +126,18 @@ jobs:
           $setup = "$PWD\dist\FoxDen_${version}_x64-setup.exe"
           & $env:MAKENSIS -V2 "/DVERSION=$version" "/DAPP=$PWD\target\release\foxden.exe" "/DSERVICE=$PWD\target\release\foxden-service.exe" "/DMCP=$PWD\target\release\foxden-mcp.exe" "/DPAWNIO=$PWD\packaging\PawnIO_setup.exe" "/DVBCABLE=$PWD\packaging\vbcable" "/DOUT=$setup" packaging\native.nsi
           if ($LASTEXITCODE) { throw 'makensis failed' }
-          "SETUP=$setup" >> $env:GITHUB_ENV
 
-      - name: Sign installer
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          & "$env:RUNNER_TEMP\signer\node_modules\.bin\tauri.cmd" signer sign $env:SETUP
-          if ($LASTEXITCODE) { throw 'signing failed' }
-
+      # Unsigned: release.yml signs it in a job of its own, so no secret reaches this workflow.
       - name: Upload installer
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: FoxDen-setup
-          path: |
-            dist/*-setup.exe
-            dist/*-setup.exe.sig
+          name: FoxDen-setup-unsigned
+          path: dist/*-setup.exe
           if-no-files-found: error
 
       - name: Save cache
         if: github.ref_type == 'branch' && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CACHE_PATHS }}
           key: ${{ steps.cache.outputs.cache-primary-key }}

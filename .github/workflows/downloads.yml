@@ -3,16 +3,18 @@ on:
   schedule:
     - cron: "17 */6 * * *"
   workflow_dispatch:
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
   count:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
     steps:
@@ -21,17 +23,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir site
-          n=$(gh api "repos/${{ github.repository }}/releases" --paginate --jq '.[].assets[] | select(.name | endswith(".exe")) | .download_count' | awk '{s+=$1} END {print s+0}')
+          n=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].assets[] | select(.name | endswith(".exe")) | .download_count' | awk '{s+=$1} END {print s+0}')
           printf '{"schemaVersion":1,"label":"downloads","message":"%s","color":"brightgreen"}' "$n" > site/downloads.json
           cat site/downloads.json
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
       - run: sleep 15
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         continue-on-error: true
       - if: steps.deploy.outcome == 'failure'
         run: sleep 60
       - if: steps.deploy.outcome == 'failure'
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

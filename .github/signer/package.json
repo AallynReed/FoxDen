@@ -1,0 +1,8 @@
+{
+  "name": "foxden-signer",
+  "private": true,
+  "description": "Pins the tool that signs the installer for the updater.",
+  "dependencies": {
+    "@tauri-apps/cli": "2.12.4"
+  }
+}
