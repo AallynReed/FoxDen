@@ -20,7 +20,7 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "CompanyName" "FoxDen"
 VIAddVersionKey "FileDescription" "FoxDen setup"
-VIAddVersionKey "LegalCopyright" "GPL-2.0-or-later"
+VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\FoxDen"
 !define MUI_ICON "..\native\icons\icon.ico"
