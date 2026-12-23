@@ -36,6 +36,8 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 
 Var UpdateMode
 Var Passive
+; Run by the service as SYSTEM, which starts the app again itself in the person's session.
+Var ByService
 
 !include "installer-hooks.nsh"
 
@@ -66,6 +68,13 @@ Function .onInit
     StrCpy $Passive 1
   ${Else}
     StrCpy $Passive 0
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "/BYSERVICE" $1
+  ${IfNot} ${Errors}
+    StrCpy $ByService 1
+  ${Else}
+    StrCpy $ByService 0
   ${EndIf}
   ReadRegStr $0 HKLM "${UNINSTALL_KEY}" "InstallLocation"
   ${If} $0 != ""
@@ -98,6 +107,17 @@ FunctionEnd
 
 Function .onInstSuccess
   ${If} $UpdateMode = 1
+  ${AndIf} $ByService <> 1
+    Call Launch
+  ${EndIf}
+FunctionEnd
+
+; A silent update that fails would otherwise leave the app closed with nothing on screen.
+; The service, started again, starts the app for the person who asked.
+Function .onInstFailed
+  ${If} $ByService = 1
+    nsExec::Exec '"$INSTDIR\foxden-service.exe" start'
+  ${ElseIf} $UpdateMode = 1
     Call Launch
   ${EndIf}
 FunctionEnd

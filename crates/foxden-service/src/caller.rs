@@ -12,7 +12,7 @@ use windows_sys::Win32::Security::{
     IsWellKnownSid, RevertToSelf, SECURITY_MAX_SID_SIZE, TOKEN_INFORMATION_CLASS, TOKEN_QUERY,
     TOKEN_USER, TokenSessionId, TokenUser, WinBuiltinAdministratorsSid, WinLocalSystemSid,
 };
-use windows_sys::Win32::System::Pipes::ImpersonateNamedPipeClient;
+use windows_sys::Win32::System::Pipes::{GetNamedPipeClientProcessId, ImpersonateNamedPipeClient};
 use windows_sys::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SERVER_HANDLE, WTS_SESSION_INFOW, WTSActive, WTSEnumerateSessionsW, WTSFreeMemory,
     WTSGetActiveConsoleSessionId, WTSQuerySessionInformationW, WTSUserName,
@@ -32,6 +32,8 @@ pub struct Caller {
     pub admin: bool,
     /// The same account as this process, such as the app with a service it started itself.
     pub same_user: bool,
+    /// The process at the other end of the pipe.
+    pub pid: Option<u32>,
 }
 
 /// Who is at the screen.
@@ -50,6 +52,7 @@ impl Caller {
         session: None,
         admin: false,
         same_user: false,
+        pid: None,
     };
 
     /// May change settings and hardware.
@@ -74,8 +77,12 @@ impl Caller {
             if !opened {
                 return Ok(Caller::NOBODY);
             }
-            let caller = of_token(token);
+            let mut caller = of_token(token);
             CloseHandle(token);
+            let mut pid = 0;
+            if GetNamedPipeClientProcessId(pipe.as_raw_handle() as _, &mut pid) != 0 {
+                caller.pid = Some(pid);
+            }
             Ok(caller)
         }
     }
@@ -159,7 +166,7 @@ unsafe fn info(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> Option<Vec<u64>
     }
 }
 
-unsafe fn user_sid(token: HANDLE) -> Option<Vec<u8>> {
+pub(crate) unsafe fn user_sid(token: HANDLE) -> Option<Vec<u8>> {
     unsafe {
         let buf = info(token, TokenUser)?;
         let sid = (*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid;
@@ -214,6 +221,7 @@ unsafe fn of_token(token: HANDLE) -> Caller {
             session,
             admin,
             same_user,
+            pid: None,
         }
     }
 }
@@ -273,6 +281,7 @@ mod tests {
         let caller = Caller::of_pipe(&server).unwrap();
         assert_eq!(caller.session, Some(own_session()));
         assert!(caller.same_user);
+        assert_eq!(caller.pid, Some(std::process::id()));
     }
 
     #[test]
@@ -280,8 +289,7 @@ mod tests {
     fn the_person_at_the_screen_may_change_things() {
         let caller = Caller {
             session: Some(own_session()),
-            admin: false,
-            same_user: false,
+            ..Caller::NOBODY
         };
         assert!(caller.may_change());
     }
@@ -292,7 +300,7 @@ mod tests {
         let admin = Caller {
             session: far,
             admin: true,
-            same_user: false,
+            ..Caller::NOBODY
         };
         let same = Caller {
             admin: false,

@@ -169,7 +169,8 @@ fn main() {
     updater::start(&app, shared.clone());
     state::spawn_saver(shared);
     fans::start(&app, settings.fans_module, fan_backup);
-    if restarted || (!settings.start_minimized && !at_sign_in) {
+    let after_update = updater::quiet_start();
+    if restarted || (!settings.start_minimized && !at_sign_in && !after_update) {
         ui::show(&app);
     }
     if gpu::run() {

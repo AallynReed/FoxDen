@@ -30,6 +30,7 @@ const LOG_CAP: u64 = 1024 * 1024;
 const NO_SHUTDOWN: &str =
     "shutdown is for console mode; an installed service is stopped with `foxden-service stop`";
 const NO_VIRTUAL_MIC: &str = "the virtual microphone needs the installed service";
+const NO_UPDATE: &str = "updates are installed by the installed service only";
 /// Waits before a control loop that panicked is started again. One more panic ends the process.
 const BACK_OFF: [Duration; 3] = if cfg!(test) {
     [Duration::from_millis(10); 3]
@@ -93,7 +94,7 @@ pub fn data_dir(mode: Mode) -> PathBuf {
 
 /// Opens one of the service's own files. A link put in its place is opened as the link itself,
 /// and refused.
-fn open(path: &Path, options: &mut OpenOptions) -> std::io::Result<File> {
+pub(crate) fn open(path: &Path, options: &mut OpenOptions) -> std::io::Result<File> {
     let file = options
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .open(path)?;
@@ -217,6 +218,13 @@ enum Request {
         #[serde(default)]
         setting: Option<HardwareSetting>,
     },
+    /// Runs a signed installer for a newer FoxDen as SYSTEM. `handle` is the caller's own open
+    /// handle to it: the service never opens a path it is given.
+    InstallUpdate {
+        handle: u64,
+        version: String,
+        signature: String,
+    },
     #[cfg(test)]
     Panic,
 }
@@ -236,7 +244,8 @@ impl Request {
             | Request::HubLights { .. }
             | Request::SetHubLights { .. }
             | Request::ReleaseHubLights { .. }
-            | Request::SetHubHardware { .. } => true,
+            | Request::SetHubHardware { .. }
+            | Request::InstallUpdate { .. } => true,
             #[cfg(test)]
             Request::Panic => false,
         }
@@ -488,6 +497,18 @@ impl Host {
                 }
                 json!({"ok": true})
             }
+            Request::InstallUpdate {
+                handle,
+                version,
+                signature,
+            } => match self.mode {
+                Mode::Service => {
+                    let out = crate::update::install(&self.dir, caller, handle, &version, &signature);
+                    log(&self.dir, &format!("update to {version}: {out:?}"));
+                    done(out)
+                }
+                Mode::Console => fail(NO_UPDATE.into()),
+            },
             #[cfg(test)]
             Request::Panic => panic!("the request panics on purpose"),
         };
@@ -1306,6 +1327,7 @@ pub(crate) mod tests {
         session: Some(7),
         admin: true,
         same_user: false,
+        pid: None,
     };
 
     pub fn scratch(name: &str) -> PathBuf {
@@ -1386,8 +1408,7 @@ pub(crate) mod tests {
         let host = host("away");
         let away = Caller {
             session: Some(u32::MAX - 1),
-            admin: false,
-            same_user: false,
+            ..Caller::NOBODY
         };
         let ask =
             |line: &str| -> Value { serde_json::from_str(&host.handle(line, &away).0).unwrap() };
@@ -1405,6 +1426,7 @@ pub(crate) mod tests {
             json!({"cmd": "set_hub_lights", "frames": []}),
             json!({"cmd": "release_hub_lights"}),
             json!({"cmd": "set_hub_hardware", "device": "x"}),
+            json!({"cmd": "install_update", "handle": 4, "version": "999.0.0", "signature": ""}),
         ];
         for request in changes {
             let (line, shutdown) = host.handle(&request.to_string(), &away);
@@ -1440,6 +1462,14 @@ pub(crate) mod tests {
         let service = Host::new(scratch("vmic-service"), Vec::new, Mode::Service);
         let r = reply(&service, r#"{"cmd":"virtual_mic","action":"format"}"#);
         assert_eq!(r["ok"], false);
+    }
+
+    #[test]
+    fn updates_are_for_the_installed_service_only() {
+        let request = r#"{"cmd":"install_update","handle":4,"version":"999.0.0","signature":""}"#;
+        assert_eq!(reply(&host("update"), request)["error"], NO_UPDATE);
+        let service = Host::new(scratch("update-service"), Vec::new, Mode::Service);
+        assert_eq!(reply(&service, request)["ok"], false);
     }
 
     #[test]

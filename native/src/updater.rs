@@ -1,15 +1,20 @@
 //! New releases from GitHub: checks shortly after start, then every hour, and tells the user.
 //! With `auto_update` on it installs by itself once the app is in the tray or a minute has passed.
+//! The installed service runs the installer when it can, so Windows asks for no administrator rights.
+//! Otherwise Windows asks, and the installer shows its progress.
+//! An app that was out of sight comes back in the tray.
 //! It reads the same latest.json as the Tauri build, so releases must publish a native installer there.
 
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use base64::Engine;
+use foxden_client::Installed;
+use foxden_release::{MAX_INSTALLER, setup_name};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
@@ -19,15 +24,17 @@ use crate::state::{Shared, lock};
 const ENDPOINT: &str = "https://github.com/AallynReed/FoxDen/releases/latest/download/latest.json";
 const DOWNLOADS: &str = "https://github.com/AallynReed/FoxDen/releases/download/";
 const CHANGELOG: &str = "https://github.com/AallynReed/FoxDen/releases/latest/download/changelog.json";
-const PUBKEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEI2OUExOEQ0OTdDRTBEMDEKUldRQkRjNlgxQmlhdHNRcDlJR2xIcVh4R1dobE1tU0JCMW0yall4U3BoRVdJcW9jTXh1WmVldVQK";
 const TARGETS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
 const FIRST: Duration = Duration::from_secs(5);
 const EVERY: Duration = Duration::from_secs(60 * 60);
 const GRACE: Duration = Duration::from_secs(60);
 const DEV: &str = "development builds do not install updates";
-const MAX_INSTALLER: u64 = 200 << 20;
 const MAX_CHANGELOG: u64 = 1 << 20;
 const FILE_SHARE_READ: u32 = 1;
+/// Copying and checking the installer as the service does takes a few seconds.
+const SERVICE_TIMEOUT: Duration = Duration::from_secs(120);
+/// How long after an update the next start still counts as its relaunch.
+const QUIET_FOR: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Info {
@@ -88,9 +95,7 @@ async fn wait_and_install(app: &AppHandle, info: &Info) {
     let found = Instant::now();
     loop {
         let put_off = lock(&LATER).as_deref() == Some(info.version.as_str());
-        let idle = app
-            .get_webview_window("main")
-            .is_none_or(|w| !w.is_visible().unwrap_or(false));
+        let idle = hidden(app);
         if put_off || *lock(&INSTALLING) {
             break;
         }
@@ -103,6 +108,31 @@ async fn wait_and_install(app: &AppHandle, info: &Info) {
         tokio_sleep(Duration::from_secs(1)).await;
     }
     *lock(&WAITING) = false;
+}
+
+fn hidden(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_none_or(|w| !w.is_visible().unwrap_or(false))
+}
+
+fn out_of_sight(app: &AppHandle) -> bool {
+    app.get_webview_window("main")
+        .is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false))
+}
+
+fn quiet_marker() -> PathBuf {
+    crate::config::dir().join("quiet-start")
+}
+
+/// Whether this start is the relaunch after an update made while the window was out of sight.
+pub fn quiet_start() -> bool {
+    take_recent(&quiet_marker(), QUIET_FOR)
+}
+
+fn take_recent(file: &Path, within: Duration) -> bool {
+    let age = std::fs::metadata(file).and_then(|m| m.modified()).map(|t| t.elapsed());
+    let _ = std::fs::remove_file(file);
+    matches!(age, Ok(Ok(age)) if age < within)
 }
 
 /// Test-only path for development builds: `FOXDEN_FAKE_UPDATE=<version>` shows the UI for a release that is not there.
@@ -132,30 +162,7 @@ fn client(timeout: Duration) -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
-fn numbers(version: &str) -> (Vec<u64>, bool) {
-    let v = version.trim().trim_start_matches('v');
-    let (core, pre) = match v.split_once(['-', '+']) {
-        Some((c, rest)) => (c, v.as_bytes()[c.len()] == b'-' && !rest.is_empty()),
-        None => (v, false),
-    };
-    (core.split('.').map(|n| n.parse().unwrap_or(0)).collect(), pre)
-}
-
-/// Whether `remote` is a newer release than `current`; a pre-release ranks below its release.
-pub fn newer(remote: &str, current: &str) -> bool {
-    let (r, r_pre) = numbers(remote);
-    let (c, c_pre) = numbers(current);
-    let len = r.len().max(c.len()).max(3);
-    let pad = |mut v: Vec<u64>| {
-        v.resize(len, 0);
-        v
-    };
-    match pad(r).cmp(&pad(c)) {
-        std::cmp::Ordering::Greater => true,
-        std::cmp::Ordering::Less => false,
-        std::cmp::Ordering::Equal => c_pre && !r_pre,
-    }
-}
+pub use foxden_release::newer;
 
 fn read_release(json: &Value) -> Result<Release, String> {
     let version = json["version"].as_str().ok_or("the release has no version")?;
@@ -228,36 +235,6 @@ async fn changelog() -> Value {
     match fetched.await {
         Some(v) => v,
         None => crate::changelog::built_in(),
-    }
-}
-
-fn text64(b64: &str) -> Result<String, String> {
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(b64.trim())
-        .map_err(|_| "the update signature could not be read")?;
-    String::from_utf8(bytes).map_err(|_| "the update signature could not be read".into())
-}
-
-/// The installer must carry the release key's signature, made for the announced version.
-fn verify(data: &[u8], release: &Release) -> Result<(), String> {
-    let bad = |e: minisign_verify::Error| format!("the update signature is not valid ({e})");
-    let key = minisign_verify::PublicKey::decode(&text64(PUBKEY)?).map_err(bad)?;
-    let signature = minisign_verify::Signature::decode(&text64(&release.signature)?).map_err(bad)?;
-    key.verify(data, &signature, true).map_err(bad)?;
-    signed_for(signature.trusted_comment(), &release.version)
-}
-
-fn setup_name(version: &str) -> String {
-    format!("FoxDen_{version}_x64-setup.exe")
-}
-
-/// The signer names the signed file in the trusted comment, which ties the signature to one version.
-fn signed_for(trusted_comment: &str, version: &str) -> Result<(), String> {
-    let want = setup_name(version);
-    match trusted_comment.split('\t').find_map(|f| f.strip_prefix("file:")) {
-        Some(f) if f == want => Ok(()),
-        Some(f) => Err(format!("the update was signed as {f}, not {want}")),
-        None => Err("the update signature does not name its file".into()),
     }
 }
 
@@ -355,18 +332,41 @@ async fn download_and_run(app: &AppHandle, release: &Release) -> Result<(), Stri
         let _ = app.emit("update-progress", Progress { done, total });
     })
     .await?;
-    verify(&data, release)?;
-    if data.starts_with(b"PK") {
-        return Err("the update is a zip archive, which this build cannot install".into());
-    }
+    foxden_release::verify(&data, &release.signature, &release.version)?;
     let file = fresh_dir()?.join(setup_name(&release.version));
     let held = write_locked(&file, &data)?;
-    let started = run_installer(&file);
+    let quiet = out_of_sight(app);
+    if quiet {
+        let _ = std::fs::write(quiet_marker(), b"");
+    }
+    // The service reads the installer through this handle, which stays open until it answers.
+    let handle = held.as_raw_handle() as u64;
+    let (version, signature) = (release.version.clone(), release.signature.clone());
+    let by_service = tauri::async_runtime::spawn_blocking(move || {
+        foxden_client::install_update(foxden_client::PIPE, SERVICE_TIMEOUT, handle, &version, &signature)
+    })
+    .await
+    .unwrap_or_else(|e| Installed::Unknown(e.to_string()));
+    let started = match by_service {
+        Installed::Started => Ok(()),
+        Installed::Refused(e) => {
+            crate::log::info(
+                "updates",
+                format!("the service did not install {} ({e}), so Windows asks for administrator rights", release.version),
+            );
+            run_installer(&file)
+        }
+        // A second installer must not start beside one the service may have started.
+        Installed::Unknown(e) => Err(format!("the service did not answer ({e}); the update may be installing")),
+    };
     drop(held);
+    if started.is_err() && quiet {
+        let _ = std::fs::remove_file(quiet_marker());
+    }
     started
 }
 
-/// Starts the installer in passive mode, as the Tauri updater does.
+/// Starts the installer in passive mode, which shows only its progress.
 fn run_installer(file: &Path) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -431,29 +431,17 @@ mod tests {
     }
 
     #[test]
-    fn versions_compare_by_number() {
-        assert!(newer("0.18.0", "0.17.0"));
-        assert!(newer("0.17.10", "0.17.9"));
-        assert!(!newer("0.17.0", "0.17.0"));
-        assert!(!newer("0.16.5", "0.17.0"));
-        assert!(newer("0.17.0", "0.17.0-beta"));
-        assert!(!newer("0.17.0-beta", "0.17.0"));
-    }
-
-    #[test]
-    fn the_signature_must_name_the_versions_installer() {
-        let real = "timestamp:1795450659\tfile:FoxDen_0.18.2_x64-setup.exe";
-        assert!(signed_for(real, "0.18.2").is_ok());
-        assert!(signed_for(real, "0.18.3").is_err());
-        assert!(signed_for("timestamp:1795450659", "0.18.2").is_err());
-        assert!(signed_for("timestamp:1\tfile:FoxDen_0.18.2_x64-setup.exe.zip", "0.18.2").is_err());
-    }
-
-    #[test]
-    fn a_released_signature_names_its_file() {
-        let sig = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRQkRjNlgxQmlhdHVnd3RZaUdjeGsxL2FmUXBEYmYrcjllTkErN2huYlZtUDdqOUw1eUlEc0YwZ0pTa3FUcFFWSkJ6RTk3bXgyR0tQcytFYXdBYXlBbFdSYnZLbGJzNWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1NDUwNjU5CWZpbGU6Rm94RGVuXzAuMTguMl94NjQtc2V0dXAuZXhlCmVIekFGRWl5WU9kMnh5RUFRanRST002M3NBbDhBRUF6MGYxdkt4Vkduc1Y4bmV5eDVOcTRmYjZHVzdUQ29SSm1ENDdjajZiYkdKS0QvRlFVWHA3MUF3PT0K";
-        let signature = minisign_verify::Signature::decode(&text64(sig).unwrap()).unwrap();
-        assert!(signed_for(signature.trusted_comment(), "0.18.2").is_ok());
+    fn only_a_recent_marker_starts_the_app_in_the_tray() {
+        let dir = fresh_dir().unwrap();
+        let file = dir.join("quiet-start");
+        assert!(!take_recent(&file, QUIET_FOR));
+        std::fs::write(&file, b"").unwrap();
+        assert!(take_recent(&file, QUIET_FOR));
+        assert!(!file.exists());
+        std::fs::write(&file, b"").unwrap();
+        assert!(!take_recent(&file, Duration::ZERO));
+        assert!(!file.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

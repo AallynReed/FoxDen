@@ -99,6 +99,11 @@ enum Request<'a> {
         action: &'a str,
     },
     SmbusReport,
+    InstallUpdate {
+        handle: u64,
+        version: &'a str,
+        signature: &'a str,
+    },
 }
 
 /// One device's colours in a `set_hub_lights` batch, as `rrggbb` hex.
@@ -377,6 +382,50 @@ fn verdict<T: DeserializeOwned>(line: &str) -> Result<T, String> {
             .unwrap_or_else(|| "the service refused the request".into()));
     }
     serde_json::from_str(line).map_err(odd)
+}
+
+/// What became of a request to install an update.
+#[derive(Debug, PartialEq)]
+pub enum Installed {
+    Started,
+    /// The service did not start the installer, so the update may go another way.
+    Refused(String),
+    /// No answer came after the request went out, so the installer may be running.
+    Unknown(String),
+}
+
+/// Has the installed service run a signed installer for a newer version as SYSTEM.
+/// `handle` is this process's open handle to the installer, which the service reads itself.
+pub fn install_update(pipe: &str, timeout: Duration, handle: u64, version: &str, signature: &str) -> Installed {
+    let request = Request::InstallUpdate {
+        handle,
+        version,
+        signature,
+    };
+    let line = match serde_json::to_string(&request) {
+        Ok(line) => line,
+        Err(e) => return Installed::Refused(e.to_string()),
+    };
+    let (reply, answer) = mpsc::channel();
+    let pipe = pipe.to_string();
+    let asked = thread::Builder::new().name("foxden-client-update".into()).spawn(move || {
+        let _ = reply.send(match connect(&pipe) {
+            Err(e) => Err(Installed::Refused(e)),
+            Ok(mut conn) => send(&mut conn, &line).map_err(Installed::Unknown),
+        });
+    });
+    if let Err(e) = asked {
+        return Installed::Refused(e.to_string());
+    }
+    match answer.recv_timeout(timeout) {
+        Ok(Ok(line)) => match serde_json::from_str::<Verdict>(&line) {
+            Ok(v) if v.ok => Installed::Started,
+            Ok(v) => Installed::Refused(v.error.unwrap_or_else(|| "the service refused the request".into())),
+            Err(e) => Installed::Unknown(format!("the service sent a reply that makes no sense: {e}")),
+        },
+        Ok(Err(outcome)) => outcome,
+        Err(_) => Installed::Unknown(SILENT.into()),
+    }
 }
 
 /// The id of the process that serves `pipe`, if one does.

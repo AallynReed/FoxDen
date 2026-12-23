@@ -257,6 +257,10 @@ fn run() -> Result<(), String> {
         running.stop();
         return Err(fail(describe(e)));
     }
+    {
+        let dir = dir.clone();
+        thread::Builder::new().name("foxden-relaunch".into()).spawn(move || crate::update::relaunch(&dir)).map_err(|e| fail(e.to_string()))?;
+    }
     // Ends on a stop request, or when the host has given up on its control loop.
     let outcome = loop {
         match stop_rx.recv_timeout(Duration::from_millis(200)) {

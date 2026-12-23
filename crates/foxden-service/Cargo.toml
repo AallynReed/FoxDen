@@ -14,6 +14,7 @@ foxden-vcable = { path = "../foxden-vcable" }
 foxden-superio = { path = "../foxden-superio" }
 foxden-wmi = { path = "../foxden-wmi" }
 foxden-xpack = { path = "../foxden-xpack" }
+foxden-release = { path = "../foxden-release" }
 serde.workspace = true
 serde_json.workspace = true
 windows-service = "0.8"
@@ -24,6 +25,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_Console",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Environment",
     "Win32_System_IO",
     "Win32_System_Pipes",
     "Win32_System_RemoteDesktop",

@@ -1702,6 +1702,7 @@ dependencies = [
  "foxden-net",
  "foxden-notify",
  "foxden-openrgb",
+ "foxden-release",
  "foxden-screen",
  "foxden-script",
  "foxden-smbus",
@@ -1709,7 +1710,6 @@ dependencies = [
  "foxden-vcable",
  "foxden-wmi",
  "foxden-xpack",
- "minisign-verify",
  "reqwest",
  "rustls",
  "serde",
@@ -1912,6 +1912,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "foxden-release"
+version = "0.25.2"
+dependencies = [
+ "base64",
+ "minisign-verify",
+]
+
+[[package]]
 name = "foxden-screen"
 version = "0.25.2"
 dependencies = [
@@ -1935,6 +1943,7 @@ dependencies = [
  "foxden-fan",
  "foxden-hid",
  "foxden-hwmon",
+ "foxden-release",
  "foxden-smbus",
  "foxden-superio",
  "foxden-vcable",

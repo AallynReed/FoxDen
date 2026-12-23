@@ -55,10 +55,13 @@ git tag -d v0.2.0
 
 The app checks `releases/latest/download/latest.json` a minute after start and every hour,
 and installs signed updates by itself. The signing key is the `TAURI_SIGNING_PRIVATE_KEY`
-secret; the public key is `PUBKEY` in `native/src/updater.rs`. Losing the private key means no
+secret; the public key is `PUBKEY` in `crates/foxden-release/src/lib.rs`. Losing the private key means no
 further update can reach installed copies.
 
 Updates run the installer with `/P /UPDATE`: it skips its pages and starts the app again when done.
+The installed service runs it as SYSTEM with
+`/S /UPDATE /BYSERVICE`, so Windows asks for no administrator rights; the installer then leaves
+starting the app to the service.
 
 ## Local test build
 

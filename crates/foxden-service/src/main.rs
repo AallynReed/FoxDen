@@ -4,6 +4,7 @@ mod guard;
 mod host;
 mod pipe;
 mod service;
+mod update;
 mod vmic;
 
 use std::process::ExitCode;

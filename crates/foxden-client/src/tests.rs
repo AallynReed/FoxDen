@@ -716,3 +716,40 @@ fn a_pipe_this_account_made_is_accepted() {
 fn the_installed_service_owns_its_pipe() {
     assert!(connect(PIPE).is_ok());
 }
+
+#[test]
+fn an_update_goes_another_way_only_when_the_service_surely_did_not_start_it() {
+    let ask = |pipe: &str| install_update(pipe, QUICK, 4, "9.9.9", "sig");
+    let absent = format!(r"\\.\pipe\foxden-client-test-{}-update-absent", std::process::id());
+    assert_eq!(ask(&absent), Installed::Refused(NOT_RUNNING.into()));
+
+    let started = serve("update-ok", |mut peer| {
+        let request: Value = serde_json::from_str(&peer.read().unwrap()).unwrap();
+        let want = json!({"cmd": "install_update", "handle": 4, "version": "9.9.9", "signature": "sig"});
+        peer.write(if request == want { r#"{"ok":true}"# } else { r#"{"ok":false}"# });
+    });
+    assert_eq!(ask(&started), Installed::Started);
+
+    let older = serve("update-older", |mut peer| {
+        peer.read();
+        peer.write(r#"{"ok":false,"error":"bad request: unknown variant `install_update`"}"#);
+    });
+    assert!(matches!(ask(&older), Installed::Refused(e) if e.contains("unknown variant")));
+
+    let hangup = serve("update-hangup", |mut peer| {
+        peer.read();
+    });
+    assert_eq!(ask(&hangup), Installed::Unknown(CLOSED.into()));
+
+    let silent = serve("update-silent", |mut peer| {
+        peer.read();
+        thread::sleep(QUICK * 3);
+    });
+    assert_eq!(ask(&silent), Installed::Unknown(SILENT.into()));
+
+    let odd = serve("update-odd", |mut peer| {
+        peer.read();
+        peer.write("hello");
+    });
+    assert!(matches!(ask(&odd), Installed::Unknown(_)));
+}
