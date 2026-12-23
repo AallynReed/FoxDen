@@ -25,7 +25,7 @@ thread_local! {
     static POLL: Timer = Timer::default();
 }
 
-fn store(app: &AppHandle) -> Option<tauri::State<'static, Macros>> {
+pub fn store(app: &AppHandle) -> Option<tauri::State<'static, Macros>> {
     macros::get(app).ok()
 }
 
@@ -77,6 +77,7 @@ pub fn apply(w: &AppWindow, app: &AppHandle, _view: &mut View) {
     if !UI.with_borrow(|u| u.scanned) {
         scan_mouse(app);
     }
+    super::pads::scan(app);
 }
 
 fn show_mouse(app: &AppHandle, found: Option<crate::mouse_macros::MouseView>) {
@@ -236,7 +237,11 @@ fn add_preset(app: &AppHandle, id: &str) {
                 u.selected = id;
                 u.section = 0;
             });
-            with_win(|w| w.global::<MacrosPage>().set_name("".into()));
+            with_win(|w| {
+                let g = w.global::<MacrosPage>();
+                g.set_name("".into());
+                g.set_pad_open(false);
+            });
             problem(app, Ok(()));
             macros::changed(app);
             catch(app, "hotkey");
@@ -284,7 +289,7 @@ fn new_name(m: &Macros, base: &str) -> String {
         .unwrap_or_default()
 }
 
-fn catch(app: &AppHandle, what: &'static str) {
+pub fn catch(app: &AppHandle, what: &'static str) {
     let Some(m) = store(app) else { return };
     UI.with_borrow_mut(|u| u.catch_for = what);
     let a = app.clone();
@@ -294,6 +299,10 @@ fn catch(app: &AppHandle, what: &'static str) {
             match (what, h) {
                 ("hotkey", Some(h)) => edit(&a, |e| e.hotkey = Some(h)),
                 ("step", Some(h)) => add(&a, chord_steps(h)),
+                ("pad", Some(h)) => {
+                    redraw(&a);
+                    super::pads::caught(&a, h);
+                }
                 _ => redraw(&a),
             }
         });
@@ -354,7 +363,11 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
                     u.selected = id;
                     u.section = 0;
                 });
-                with_win(|w| w.global::<MacrosPage>().set_name("".into()));
+                with_win(|w| {
+                    let g = w.global::<MacrosPage>();
+                    g.set_name("".into());
+                    g.set_pad_open(false);
+                });
                 problem(&a, Ok(()));
             }
             Err(e) => problem(&a, Err(e)),
@@ -366,7 +379,11 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
             u.selected = id.to_string();
             u.section = 0;
         });
-        with_win(|w| w.global::<MacrosPage>().set_name("".into()));
+        with_win(|w| {
+            let g = w.global::<MacrosPage>();
+            g.set_name("".into());
+            g.set_pad_open(false);
+        });
         problem(&a, Ok(()));
     });
     let a = app.clone();
@@ -513,6 +530,7 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
                 && let Some(m) = store(&a)
             {
                 status(&w, &m);
+                super::pads::tick(&a);
             }
         })
     });

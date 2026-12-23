@@ -10,6 +10,7 @@ pub(crate) mod effects_keys;
 mod fans;
 mod logs;
 mod macros;
+mod pads;
 mod profiles;
 pub(crate) mod settings;
 mod stage;
@@ -205,6 +206,7 @@ fn build(app: &AppHandle) -> Result<AppWindow, slint::PlatformError> {
     audio::bind(&w, app);
     profiles::bind(&w, app);
     macros::bind(&w, app);
+    pads::bind(&w, app);
     settings::bind(&w, app);
     stage::bind(&w, app);
     approval::bind(&w);

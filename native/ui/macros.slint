@@ -1,4 +1,4 @@
-import { Theme, I18n, Ring, Hint, Button, Toggle, Select, Pick, Scroll, RowFace, Frame } from "widgets.slint";
+import { Theme, I18n, Ring, Hint, Button, Toggle, Select, Pick, Scroll, RowFace, Frame, Segments } from "widgets.slint";
 
 export struct MacroItem {
     id: string,
@@ -24,6 +24,11 @@ export struct MouseButton {
     slot: int,
     label: string,
     holds: string,
+}
+
+export struct PadCell {
+    name: string,
+    action: string,
 }
 
 export global MacrosPage {
@@ -57,6 +62,24 @@ export global MacrosPage {
     in property <bool> mouse-busy;
     in property <string> mouse-status;
     in property <string> mouse-problem;
+    in-out property <bool> pad-open;
+    // Empty while no key pad is plugged in.
+    in property <string> pad-name;
+    in property <[PadCell]> pad-keys;
+    in property <[PadCell]> pad-knobs;
+    in property <int> pad-columns: 3;
+    in property <int> pad-sel;
+    in property <string> pad-control;
+    // 0 keys, 1 media, 2 mouse.
+    in property <int> pad-kind;
+    in property <string> pad-chord;
+    in property <int> pad-pick: -1;
+    in property <[string]> pad-media;
+    in property <[string]> pad-mouse;
+    in property <bool> pad-changed;
+    in property <bool> pad-busy;
+    in property <string> pad-status;
+    in property <string> pad-problem;
 
     callback set-enabled(bool);
     callback dismiss-note();
@@ -91,6 +114,14 @@ export global MacrosPage {
     callback scan-mouse();
     callback store-on-mouse(int);
     callback reset-mouse-button(int);
+    callback pad-select(int);
+    callback pad-turn();
+    callback set-pad-kind(int);
+    callback set-pad-pick(int);
+    callback pad-catch();
+    callback pad-type(string);
+    callback pad-undo();
+    callback pad-save();
 }
 
 component Label inherits Text {
@@ -207,7 +238,7 @@ component MacroRow inherits Rectangle {
     in property <MacroItem> m;
     in property <int> index;
     in-out property <bool> nav;
-    property <bool> selected: m.id == MacrosPage.selected;
+    property <bool> selected: m.id == MacrosPage.selected && !MacrosPage.pad-open;
     property <bool> kb;
     changed selected => { if root.selected && root.nav { root.nav = false; fs.focus(); root.kb = true; } }
     height: 34px;
@@ -272,9 +303,261 @@ component MacroRow inherits Rectangle {
     }
 }
 
+component PadRow inherits Rectangle {
+    property <bool> kb;
+    height: 34px;
+    accessible-role: list-item;
+    accessible-label: I18n.t("Key pad");
+    accessible-item-selectable: true;
+    accessible-item-selected: MacrosPage.pad-open;
+    accessible-action-default => { MacrosPage.pad-open = true; }
+    forward-focus: fs;
+    RowFace { selected: MacrosPage.pad-open; hot: ta.has-hover; down: ta.pressed; ringed: fs.has-focus && root.kb; }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: I18n.t("Key pad");
+            color: Theme.text;
+            font-size: 13px;
+            font-weight: MacrosPage.pad-open ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Text {
+            text: MacrosPage.pad-name;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+    }
+    fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { MacrosPage.pad-open = true; return accept; }
+            reject
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { MacrosPage.pad-open = true; }
+    }
+}
+
+component PadKey inherits Rectangle {
+    in property <PadCell> cell;
+    in property <int> index;
+    property <bool> selected: MacrosPage.pad-sel == index;
+    property <bool> kb;
+    height: 56px;
+    border-radius: Theme.radius;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : Theme.edge;
+    background: ta.pressed ? Theme.press : ta.has-hover ? Theme.hover : Theme.raised;
+    animate background { duration: ta.has-hover ? 0ms : Theme.quick; }
+    animate border-color { duration: Theme.quick; }
+    accessible-role: list-item;
+    accessible-label: cell.name;
+    accessible-description: cell.action;
+    accessible-item-selectable: true;
+    accessible-item-selected: selected;
+    accessible-action-default => { MacrosPage.pad-select(root.index); }
+    forward-focus: fs;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 2px;
+        alignment: center;
+        Text { text: root.cell.name; color: Theme.muted; font-size: 11px; overflow: elide; }
+        Text {
+            text: root.cell.action == "" ? I18n.t("Not set here") : root.cell.action;
+            color: root.cell.action == "" ? Theme.muted : Theme.text;
+            font-size: 13px;
+            font-weight: root.cell.action == "" ? 400 : 600;
+            overflow: elide;
+        }
+    }
+    if fs.has-focus && root.kb: Ring { width: parent.width + 8px; height: parent.height + 8px; }
+    fs := FocusScope {
+        focus-gained(r) => { root.kb = r == FocusReason.tab-navigation; }
+        key-pressed(e) => {
+            if e.text == " " || e.text == "\n" { MacrosPage.pad-select(root.index); return accept; }
+            reject
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { fs.focus(); MacrosPage.pad-select(root.index); }
+    }
+}
+
+component PadGrid inherits Rectangle {
+    in property <[PadCell]> cells;
+    in property <int> first;
+    in property <int> columns: 3;
+    property <length> gap: 8px;
+    property <length> cell: min(168px, (root.width - (root.columns - 1) * root.gap) / root.columns);
+    height: ceil(root.cells.length / root.columns) * (56px + root.gap) - root.gap;
+    accessible-role: list;
+    for c[i] in root.cells: PadKey {
+        x: mod(i, root.columns) * (root.cell + root.gap);
+        y: floor(i / root.columns) * (56px + root.gap);
+        width: root.cell;
+        cell: c;
+        index: root.first + i;
+    }
+}
+
+component PadEditor inherits VerticalLayout {
+    property <bool> catching: MacrosPage.catching && MacrosPage.catch-for == "pad";
+    padding-left: 16px;
+    padding-right: 16px;
+    alignment: start;
+    HorizontalLayout {
+        spacing: 8px;
+        height: 48px;
+        Caps { caps: I18n.t("Key pad"); horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            Small { text: I18n.t("Rotate"); label: I18n.t("Show the keys the other way round"); clicked => { MacrosPage.pad-turn(); } }
+        }
+    }
+    Rule { }
+    Section {
+        title: I18n.t("Keys");
+        PadGrid { cells: MacrosPage.pad-keys; columns: MacrosPage.pad-columns; accessible-label: I18n.t("Keys"); }
+    }
+    if MacrosPage.pad-knobs.length > 0: Section {
+        title: I18n.t("Knob");
+        padding-top: 0;
+        PadGrid { cells: MacrosPage.pad-knobs; first: MacrosPage.pad-keys.length; accessible-label: I18n.t("Knob"); }
+    }
+    Rule { }
+    Section {
+        title: MacrosPage.pad-control;
+        Row {
+            label: I18n.t("Action");
+            VerticalLayout {
+                alignment: center;
+                Segments {
+                    width: 320px;
+                    options: [I18n.t("Keys"), I18n.t("Media"), I18n.t("Mouse")];
+                    index: MacrosPage.pad-kind;
+                    label: I18n.t("Action");
+                    font: 13px;
+                    picked(i) => { MacrosPage.set-pad-kind(i); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if MacrosPage.pad-kind == 0: Row {
+            label: I18n.t("Key or chord");
+            Rectangle {
+                width: 200px;
+                height: 28px;
+                background: Theme.field;
+                border-radius: Theme.radius;
+                border-width: 1px;
+                border-color: root.catching ? Theme.accent : Theme.stroke;
+                accessible-role: AccessibleRole.text;
+                accessible-label: I18n.t("Key or chord") + " " + chord.text;
+                chord := Text {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    text: root.catching ? I18n.t("Press a key or chord") : MacrosPage.pad-chord == "" ? I18n.t("None") : MacrosPage.pad-chord;
+                    color: MacrosPage.pad-chord == "" || root.catching ? Theme.muted : Theme.text;
+                    font-family: MacrosPage.pad-chord == "" || root.catching ? "" : Theme.mono;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Small {
+                    text: root.catching ? I18n.t("Cancel") : I18n.t("Set keys");
+                    clicked => { if root.catching { MacrosPage.cancel-catch(); } else { MacrosPage.pad-catch(); } }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if MacrosPage.pad-kind == 0: Row {
+            label: "";
+            Input {
+                horizontal-stretch: 1;
+                max-width: 320px;
+                placeholder: I18n.t("Or type it, such as Ctrl+Shift+Esc");
+                accepted(t) => { MacrosPage.pad-type(t); self.text = ""; }
+            }
+            Rectangle { }
+        }
+        if MacrosPage.pad-kind == 1: Row {
+            label: I18n.t("Media key");
+            VerticalLayout {
+                alignment: center;
+                Select {
+                    width: 200px;
+                    h: 28px;
+                    font: 13px;
+                    options: MacrosPage.pad-media;
+                    index: MacrosPage.pad-pick;
+                    label: I18n.t("Media key");
+                    selected(i) => { MacrosPage.set-pad-pick(i); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if MacrosPage.pad-kind == 2: Row {
+            label: I18n.t("Mouse");
+            VerticalLayout {
+                alignment: center;
+                Select {
+                    width: 200px;
+                    h: 28px;
+                    font: 13px;
+                    options: MacrosPage.pad-mouse;
+                    index: MacrosPage.pad-pick;
+                    label: I18n.t("Mouse");
+                    selected(i) => { MacrosPage.set-pad-pick(i); }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        Row {
+            label: "";
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    height: 28px;
+                    primary: true;
+                    enabled: MacrosPage.pad-changed && !MacrosPage.pad-busy;
+                    text: MacrosPage.pad-busy ? I18n.t("Writing…") : I18n.t("Save to pad");
+                    clicked => { MacrosPage.pad-save(); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Small { height: 28px; text: I18n.t("Undo"); enabled: MacrosPage.pad-changed && !MacrosPage.pad-busy; clicked => { MacrosPage.pad-undo(); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if MacrosPage.pad-problem != "": Row {
+            label: "";
+            Problem { text: MacrosPage.pad-problem; horizontal-stretch: 1; }
+        }
+        if MacrosPage.pad-status != "": Row {
+            label: "";
+            Hint { text: MacrosPage.pad-status; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        Hint { text: I18n.t("The pad can't be read, so FoxDen shows only what it put there itself."); }
+    }
+}
+
 component MacroList inherits VerticalLayout {
     property <bool> nav;
     alignment: start;
+    if MacrosPage.pad-name != "": PadRow { }
+    if MacrosPage.pad-name != "": Rule { }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -870,8 +1153,13 @@ export component MacrosPanel inherits Rectangle {
             }
         }
         Rectangle { width: 1px; background: Theme.line; }
-        if MacrosPage.macros.length == 0: Empty { horizontal-stretch: 1; }
-        if MacrosPage.macros.length > 0: Scroll {
+        if MacrosPage.pad-open: Scroll {
+            horizontal-stretch: 1;
+            content-height: pad.preferred-height;
+            pad := PadEditor { width: parent.view-width; }
+        }
+        if !MacrosPage.pad-open && MacrosPage.macros.length == 0: Empty { horizontal-stretch: 1; }
+        if !MacrosPage.pad-open && MacrosPage.macros.length > 0: Scroll {
             horizontal-stretch: 1;
             content-height: editor.preferred-height;
             editor := Editor { width: parent.view-width; }
@@ -883,9 +1171,10 @@ export component MacrosPanel inherits Rectangle {
             width: parent.view-width;
             alignment: start;
             MacroList { }
-            if MacrosPage.macros.length == 0: Empty { }
-            if MacrosPage.macros.length > 0: Rule { }
-            if MacrosPage.macros.length > 0: Editor { }
+            if MacrosPage.pad-open || MacrosPage.macros.length > 0: Rule { }
+            if MacrosPage.pad-open: PadEditor { }
+            if !MacrosPage.pad-open && MacrosPage.macros.length == 0: Empty { }
+            if !MacrosPage.pad-open && MacrosPage.macros.length > 0: Editor { }
             Rule { }
             ReadyMade { }
         }

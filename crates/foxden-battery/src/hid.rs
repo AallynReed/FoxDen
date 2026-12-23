@@ -38,6 +38,7 @@ pub struct Coll {
     pub out_len: u16,
     pub feat_len: u16,
     pub product: String,
+    pub serial: String,
 }
 
 /// Every HID collection on the system, with its report lengths.
@@ -80,6 +81,7 @@ fn list_now() -> Vec<Coll> {
                 out_len: caps.1,
                 feat_len: caps.2,
                 product: d.product_string().unwrap_or_default().to_string(),
+                serial: d.serial_number().unwrap_or_default().to_string(),
                 path,
             }
         })

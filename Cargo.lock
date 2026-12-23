@@ -1697,6 +1697,7 @@ dependencies = [
  "foxden-headset",
  "foxden-hid",
  "foxden-host",
+ "foxden-macropad",
  "foxden-macros",
  "foxden-mixer",
  "foxden-net",
@@ -1843,6 +1844,14 @@ version = "0.25.2"
 dependencies = [
  "foxden-fan",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "foxden-macropad"
+version = "0.25.2"
+dependencies = [
+ "foxden-battery",
+ "serde",
 ]
 
 [[package]]
