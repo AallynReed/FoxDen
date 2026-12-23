@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "native", "native/host", "native/host-macros", "native/notify"]
 
 [workspace.package]
-version = "0.25.2"
+version = "0.26.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 

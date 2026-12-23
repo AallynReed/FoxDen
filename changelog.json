@@ -1,5 +1,153 @@
 [
  {
+  "version": "0.26.0",
+  "date": "2026-12-23",
+  "added": [
+   "Key pads: set what the keys and knobs of a CH552 key pad do, under Macros"
+  ],
+  "changed": [
+   "Updates install in the background without asking for administrator rights when the FoxDen service is installed, starting with the update after this one",
+   "FoxDen's license is now GPL-3.0-or-later"
+  ],
+  "i18n": {
+   "cs": {
+    "added": [
+     "Klávesové panely: v části Makra lze nastavit, co dělají klávesy a otočné knoflíky panelu CH552"
+    ],
+    "changed": [
+     "Pokud je nainstalována služba FoxDen, aktualizace se instalují na pozadí bez žádosti o oprávnění správce, počínaje aktualizací po této",
+     "Licence FoxDenu je nyní GPL-3.0-or-later"
+    ]
+   },
+   "de": {
+    "added": [
+     "Tastenpads: Unter Makros lässt sich festlegen, was die Tasten und Drehknöpfe eines CH552-Tastenpads tun"
+    ],
+    "changed": [
+     "Ist der FoxDen-Dienst installiert, werden Updates im Hintergrund ohne Abfrage von Administratorrechten installiert, ab dem nächsten Update nach diesem",
+     "Die Lizenz von FoxDen ist jetzt GPL-3.0-or-later"
+    ]
+   },
+   "es": {
+    "added": [
+     "Teclados auxiliares: en Macros puedes elegir qué hacen las teclas y ruedas de un teclado CH552"
+    ],
+    "changed": [
+     "Si el servicio de FoxDen está instalado, las actualizaciones se instalan en segundo plano sin pedir permisos de administrador, a partir de la siguiente a esta",
+     "La licencia de FoxDen es ahora GPL-3.0-or-later"
+    ]
+   },
+   "fr": {
+    "added": [
+     "Pavés de touches : sous Macros, choisissez ce que font les touches et molettes d'un pavé CH552"
+    ],
+    "changed": [
+     "Si le service FoxDen est installé, les mises à jour s'installent en arrière-plan sans demander les droits d'administrateur, à partir de la prochaine",
+     "La licence de FoxDen est désormais GPL-3.0-or-later"
+    ]
+   },
+   "it": {
+    "added": [
+     "Tastierini: in Macro puoi scegliere cosa fanno i tasti e le manopole di un tastierino CH552"
+    ],
+    "changed": [
+     "Se il servizio FoxDen è installato, gli aggiornamenti si installano in background senza chiedere i diritti di amministratore, a partire dal prossimo",
+     "La licenza di FoxDen è ora GPL-3.0-or-later"
+    ]
+   },
+   "ja": {
+    "added": [
+     "キーパッド: CH552 キーパッドのキーとノブの動作を「マクロ」で設定できます"
+    ],
+    "changed": [
+     "FoxDen サービスがインストールされていれば、次回の更新から、管理者権限を求めずにバックグラウンドで更新されます",
+     "FoxDen のライセンスが GPL-3.0-or-later になりました"
+    ]
+   },
+   "ko": {
+    "added": [
+     "키 패드: 매크로에서 CH552 키 패드의 키와 노브 동작을 설정할 수 있습니다"
+    ],
+    "changed": [
+     "FoxDen 서비스가 설치되어 있으면 다음 업데이트부터 관리자 권한을 묻지 않고 백그라운드에서 설치됩니다",
+     "FoxDen의 라이선스가 GPL-3.0-or-later로 바뀌었습니다"
+    ]
+   },
+   "nl": {
+    "added": [
+     "Toetsenpanelen: stel bij Macro's in wat de toetsen en draaiknoppen van een CH552-paneel doen"
+    ],
+    "changed": [
+     "Als de FoxDen-service is geïnstalleerd, worden updates op de achtergrond geïnstalleerd zonder om beheerdersrechten te vragen, vanaf de update na deze",
+     "De licentie van FoxDen is nu GPL-3.0-or-later"
+    ]
+   },
+   "pl": {
+    "added": [
+     "Panele klawiszy: w sekcji Makra można ustawić, co robią klawisze i pokrętła panelu CH552"
+    ],
+    "changed": [
+     "Jeśli usługa FoxDen jest zainstalowana, aktualizacje instalują się w tle bez pytania o uprawnienia administratora, począwszy od następnej",
+     "Licencja FoxDen to teraz GPL-3.0-or-later"
+    ]
+   },
+   "pt-PT": {
+    "added": [
+     "Teclados de atalhos: em Macros pode definir o que fazem as teclas e os botões rotativos de um teclado CH552"
+    ],
+    "changed": [
+     "Se o serviço do FoxDen estiver instalado, as atualizações são instaladas em segundo plano sem pedir direitos de administrador, a partir da próxima",
+     "A licença do FoxDen é agora GPL-3.0-or-later"
+    ]
+   },
+   "ru": {
+    "added": [
+     "Панели клавиш: в разделе «Макросы» можно задать действия клавиш и ручек панели CH552"
+    ],
+    "changed": [
+     "Если установлена служба FoxDen, обновления устанавливаются в фоне без запроса прав администратора, начиная со следующего",
+     "Лицензия FoxDen теперь GPL-3.0-or-later"
+    ]
+   },
+   "tr": {
+    "added": [
+     "Tuş takımları: Makrolar bölümünde bir CH552 tuş takımının tuşlarının ve düğmelerinin ne yapacağını ayarlayın"
+    ],
+    "changed": [
+     "FoxDen hizmeti yüklüyse güncellemeler, bir sonrakinden itibaren yönetici hakkı istemeden arka planda yüklenir",
+     "FoxDen'in lisansı artık GPL-3.0-or-later"
+    ]
+   },
+   "uk": {
+    "added": [
+     "Панелі клавіш: у розділі «Макроси» можна задати дії клавіш і ручок панелі CH552"
+    ],
+    "changed": [
+     "Якщо встановлено службу FoxDen, оновлення встановлюються у фоні без запиту прав адміністратора, починаючи з наступного",
+     "Ліцензія FoxDen тепер GPL-3.0-or-later"
+    ]
+   },
+   "zh-Hans": {
+    "added": [
+     "小键盘：可在“宏”中设置 CH552 小键盘的按键和旋钮的功能"
+    ],
+    "changed": [
+     "如果已安装 FoxDen 服务，从下一次更新开始，更新会在后台安装，不再请求管理员权限",
+     "FoxDen 的许可证现为 GPL-3.0-or-later"
+    ]
+   },
+   "zh-Hant": {
+    "added": [
+     "小鍵盤：可在「巨集」中設定 CH552 小鍵盤的按鍵和旋鈕的功能"
+    ],
+    "changed": [
+     "如果已安裝 FoxDen 服務，從下一次更新開始，更新會在背景安裝，不再要求系統管理員權限",
+     "FoxDen 的授權條款現為 GPL-3.0-or-later"
+    ]
+   }
+  }
+ },
+ {
   "version": "0.25.2",
   "date": "2026-12-17",
   "changed": [
