@@ -43,12 +43,11 @@ pub fn bios(name: &str) -> Option<String> {
     Some(text.trim_end_matches('\0').trim().to_string())
 }
 
-#[cfg(not(windows))]
-pub fn bios(_name: &str) -> Option<String> {
-    None
-}
-
 /// DMIInfo::getMainboard: the baseboard product.
+#[cfg(windows)]
 pub fn board() -> Option<String> {
     bios("BaseBoardProduct").filter(|b| !b.is_empty())
 }
+
+#[cfg(target_os = "linux")]
+pub use foxden_core::dmi::board_name as board;

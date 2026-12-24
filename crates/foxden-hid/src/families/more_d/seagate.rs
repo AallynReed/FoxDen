@@ -66,7 +66,7 @@ pub fn probe() -> Vec<Box<dyn Backend>> {
         .filter_map(|d| {
             let io = Scsi::open(&d.path).ok()?;
             let dev = rows(
-                named_id(FAMILY, &d.path),
+                named_id(FAMILY, &d.id),
                 "Seagate Device",
                 DeviceKind::Strip,
                 &[LEDS],

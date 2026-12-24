@@ -1821,6 +1821,8 @@ dependencies = [
  "foxden-8bitdo",
  "foxden-core",
  "hidapi",
+ "nix 0.30.1",
+ "serialport",
  "windows-sys 0.61.2",
 ]
 

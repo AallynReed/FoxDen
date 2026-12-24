@@ -97,7 +97,6 @@ impl<A: Acpi> Backend for Tuf<A> {
     }
 }
 
-#[cfg(windows)]
 mod win {
     use super::Acpi;
     use std::ffi::c_void;
@@ -217,7 +216,6 @@ mod win {
 }
 
 /// DetectAsusTUFLaptopWMIControllers: a "TUF Gaming" system with the ATK ACPI device.
-#[cfg(windows)]
 pub fn probe() -> Option<Box<dyn Backend>> {
     let name = super::dmi::bios("SystemProductName")?;
     if !name.contains("TUF Gaming") {
@@ -225,11 +223,6 @@ pub fn probe() -> Option<Box<dyn Backend>> {
     }
     let atk = win::Atk::open()?;
     Some(Box::new(Tuf::new(atk)))
-}
-
-#[cfg(not(windows))]
-pub fn probe() -> Option<Box<dyn Backend>> {
-    None
 }
 
 #[cfg(test)]

@@ -7,7 +7,9 @@ license.workspace = true
 [dependencies]
 foxden-core.workspace = true
 foxden-8bitdo = { path = "../foxden-8bitdo" }
-hidapi = "2"
+hidapi.workspace = true
+
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Devices_Communication",
     "Win32_Devices_DeviceAndDriverInstallation",
@@ -21,3 +23,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_IO",
     "Win32_System_Registry",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.30", features = ["ioctl"] }
+serialport = { version = "4", default-features = false }

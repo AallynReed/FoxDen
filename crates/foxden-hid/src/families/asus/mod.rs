@@ -19,6 +19,7 @@ mod laptop_layouts;
 mod legacy;
 mod mouse_gen1;
 mod mousemat;
+#[cfg(windows)]
 mod tuf_laptop;
 
 use super::small::klm;
@@ -46,8 +47,14 @@ pub fn detectors() -> Vec<&'static Detector> {
 }
 
 /// Lighting that is not on USB HID: the TUF laptop keyboard through ATKACPI.
+#[cfg(windows)]
 pub fn others() -> Vec<Box<dyn Backend>> {
     tuf_laptop::probe().into_iter().collect()
+}
+
+#[cfg(not(windows))]
+pub fn others() -> Vec<Box<dyn Backend>> {
+    Vec::new()
 }
 
 #[cfg(test)]

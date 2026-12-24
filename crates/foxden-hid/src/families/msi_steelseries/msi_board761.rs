@@ -157,10 +157,8 @@ fn board_product() -> Option<String> {
     Some(text.trim_end_matches('\0').trim().to_string())
 }
 
-#[cfg(not(windows))]
-fn board_product() -> Option<String> {
-    None
-}
+#[cfg(target_os = "linux")]
+use foxden_core::dmi::board_name as board_product;
 
 fn pipe1_for(board: &str) -> Option<usize> {
     BOARDS_761.iter().find(|b| b.0 == board).map(|b| b.1)
