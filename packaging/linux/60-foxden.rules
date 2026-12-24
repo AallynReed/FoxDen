@@ -7,6 +7,8 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", GOTO="foxden_usb"
 GOTO="foxden_end"
 
 LABEL="foxden_hid"
+# No access to what the kernel adds for each keyboard or mouse paired to a receiver.
+DEVPATH=="*/????:????:????.????/????:????:????.????/hidraw/*", GOTO="foxden_end"
 ATTRS{bInterfaceNumber}=="00", GOTO="foxden_first"
 GOTO="foxden_typing"
 

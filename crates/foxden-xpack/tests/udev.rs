@@ -17,6 +17,12 @@ SUBSYSTEM==\"usb\", ENV{DEVTYPE}==\"usb_device\", GOTO=\"foxden_usb\"
 GOTO=\"foxden_end\"
 ";
 
+/// FoxDen reaches these through their receiver, and lists only that.
+const PAIRED: &str = "\
+# No access to what the kernel adds for each keyboard or mouse paired to a receiver.
+DEVPATH==\"*/????:????:????.????/????:????:????.????/hidraw/*\", GOTO=\"foxden_end\"
+";
+
 /// The rules after it are for the first interface alone.
 const FIRST_ONLY: &str = "\
 ATTRS{bInterfaceNumber}==\"00\", GOTO=\"foxden_first\"
@@ -120,6 +126,7 @@ fn rules() -> String {
     let mut out = HEAD.to_string();
     let whole = vendors();
     out += "\nLABEL=\"foxden_hid\"\n";
+    out += PAIRED;
     out += FIRST_ONLY;
     hid_rules(&mut out, first());
     out += TYPING;
