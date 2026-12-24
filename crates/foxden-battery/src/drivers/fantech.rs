@@ -66,8 +66,10 @@ fn query(cmd: &Dev, readers: &[&Dev]) -> Option<Reading> {
 }
 
 pub fn poll_fantech(ctx: &mut Ctx) {
-    let known = |pid| [CABLE, DONGLE, INVADER].contains(&pid);
-    for (vid, pid) in ctx.products_in(VID, known) {
+    for (vid, pid) in ctx.products(VID) {
+        if ![CABLE, DONGLE, INVADER].contains(&pid) {
+            continue;
+        }
         let all = ctx.find(vid, pid, |_| true);
         let Some(feat) = all.iter().find(|c| c.feat_len >= 17) else {
             continue;

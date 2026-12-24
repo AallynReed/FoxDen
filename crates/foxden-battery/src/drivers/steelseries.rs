@@ -423,7 +423,7 @@ fn collection(pid: u16) -> Option<Pick> {
 }
 
 pub fn poll_steel_series(ctx: &mut Ctx) {
-    for (vid, pid) in ctx.products_in(VID, |pid| collection(pid).is_some()) {
+    for (vid, pid) in ctx.products(VID) {
         let Some(pick) = collection(pid) else {
             continue;
         };

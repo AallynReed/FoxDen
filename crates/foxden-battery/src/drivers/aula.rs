@@ -439,7 +439,7 @@ impl Hero<'_> {
 }
 
 fn poll_hero(ctx: &mut Ctx) {
-    if ctx.products_in(HERO_VID, |pid| pid == HERO_PID).is_empty() {
+    if !ctx.products(HERO_VID).contains(&(HERO_VID, HERO_PID)) {
         return;
     }
     for coll in ctx.find(HERO_VID, HERO_PID, |c| {

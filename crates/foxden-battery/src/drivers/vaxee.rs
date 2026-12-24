@@ -34,8 +34,10 @@ fn percent(steps: u8) -> Option<u8> {
 }
 
 pub fn poll_vaxee(ctx: &mut Ctx) {
-    let known = |pid| [RECEIVER_4K, RECEIVER_8K, ZYGEN_CABLE].contains(&pid);
-    for (vid, pid) in ctx.products_in(VID, known) {
+    for (vid, pid) in ctx.products(VID) {
+        if ![RECEIVER_4K, RECEIVER_8K, ZYGEN_CABLE].contains(&pid) {
+            continue;
+        }
         for c in ctx.find(vid, pid, |c| {
             c.page == 0xFF05 && c.usage == 1 && c.feat_len == 64
         }) {

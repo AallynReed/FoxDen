@@ -62,9 +62,11 @@ fn query(dev: &Dev) -> Option<Reply> {
 }
 
 pub fn poll_royal_kludge(ctx: &mut Ctx) {
-    let known = |pid| CABLES.contains(&pid) || RECEIVERS.contains(&pid);
-    for (_, pid) in ctx.products_in(VID, known) {
+    for (_, pid) in ctx.products(VID) {
         let cable = CABLES.contains(&pid);
+        if !cable && !RECEIVERS.contains(&pid) {
+            continue;
+        }
         let page = if cable { 0xFFF2 } else { 0xFF00 };
         let colls = ctx.find(VID, pid, |c| {
             c.page == page && c.usage == 1 && c.out_len == 65 && c.in_len == 65

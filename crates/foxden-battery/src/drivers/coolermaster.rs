@@ -39,8 +39,10 @@ fn model_name(pid: u16, model: u8) -> &'static str {
 }
 
 pub fn poll_cooler_master(ctx: &mut Ctx) {
-    let known = |pid| matches!(pid, DONGLE | MM712_CABLE | MM731_CABLE);
-    for (_, pid) in ctx.products_in(VID, known) {
+    for (_, pid) in ctx.products(VID) {
+        if !matches!(pid, DONGLE | MM712_CABLE | MM731_CABLE) {
+            continue;
+        }
         for c in ctx.find(VID, pid, |c| c.iface == 3 && c.page == 0xFF0A) {
             let Some(d) = Dev::open(&c) else { continue };
             d.flush();

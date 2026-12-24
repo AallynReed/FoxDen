@@ -97,31 +97,6 @@ pub fn model(pid: u16) -> Option<Model> {
         .or_else(|| arctis::model(pid))
 }
 
-const VENDORS: [u16; 14] = [
-    0x1038,
-    crate::sony::VID,
-    crate::jbl::VID,
-    0x1B1C,
-    crate::logitech::VID,
-    crate::epos::VID,
-    crate::jabra::VID,
-    crate::poly::VID,
-    0x03F0,
-    0x0951,
-    crate::turtlebeach::VID,
-    crate::astro::VID,
-    crate::audeze::VID,
-    crate::razer::VID,
-];
-
-/// Every product `any_model` knows.
-pub fn known() -> impl Iterator<Item = (u16, u16)> {
-    VENDORS
-        .into_iter()
-        .flat_map(|vid| (0..=u16::MAX).map(move |pid| (vid, pid)))
-        .filter(|&(vid, pid)| any_model(vid, pid).is_some())
-}
-
 /// A headset FoxDen has settings for, SteelSeries or Corsair.
 pub fn any_model(vid: u16, pid: u16) -> Option<Model> {
     match vid {

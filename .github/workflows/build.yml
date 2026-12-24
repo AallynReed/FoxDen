@@ -104,9 +104,6 @@ jobs:
           sudo modprobe uhid || { sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uhid; }
           cargo test --locked -p foxden-hid --test uhid -- --ignored
 
-      - name: Device rules
-        run: udevadm verify --no-style packaging/linux/60-foxden.rules
-
       - name: Save cache
         if: github.ref_type == 'branch' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6

@@ -190,9 +190,11 @@ fn display_name(dn: Option<&str>) -> String {
 }
 
 pub fn poll_rawm(ctx: &mut Ctx) {
-    let known = |pid| RECEIVERS.contains(&pid) || MICE.contains(&pid);
-    for (vid, pid) in ctx.products_in(VID, known) {
+    for (vid, pid) in ctx.products(VID) {
         let receiver = RECEIVERS.contains(&pid);
+        if !receiver && !MICE.contains(&pid) {
+            continue;
+        }
         let colls = ctx.find(vid, pid, |c| {
             c.page == 0xFF00 && c.usage == 0x0001 && c.in_len == 65 && c.out_len == 65
         });

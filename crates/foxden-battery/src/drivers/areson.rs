@@ -61,7 +61,10 @@ fn probe(cmd: &Coll, reply: &Coll) -> Option<(u8, bool)> {
 }
 
 pub fn poll_areson(ctx: &mut Ctx) {
-    for (_, pid) in ctx.products_in(VID, |pid| PIDS.contains(&pid)) {
+    for (_, pid) in ctx.products(VID) {
+        if !PIDS.contains(&pid) {
+            continue;
+        }
         let cmds = ctx.find(VID, pid, |c| {
             c.iface == 1 && c.page == 0xFF02 && c.usage == 0x0002 && c.feat_len >= 17
         });

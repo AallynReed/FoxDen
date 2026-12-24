@@ -17,9 +17,11 @@ fn reading(s: &Status15, cable: bool) -> Option<(u8, bool)> {
 }
 
 pub fn poll_sprime(ctx: &mut Ctx) {
-    let known = |pid| CABLES.contains(&pid) || RECEIVERS.contains(&pid);
-    for (vid, pid) in ctx.products_in(VID, known) {
+    for (vid, pid) in ctx.products(VID) {
         let cable = CABLES.contains(&pid);
+        if !cable && !RECEIVERS.contains(&pid) {
+            continue;
+        }
         for c in ctx.find(vid, pid, |c| {
             c.page == 0xFFA0 && c.usage == 1 && c.feat_len >= 32
         }) {

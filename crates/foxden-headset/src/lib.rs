@@ -21,9 +21,7 @@ use std::time::{Duration, Instant};
 
 use foxden_battery::Bragi;
 use foxden_battery::hid::{Coll, Dev, enumerate};
-pub use proto::{
-    Control, EQ_BANDS, EQ_CUSTOM, EQ_MAX, EQ_MIN, Family, Model, Save, Shape, Status, known,
-};
+pub use proto::{Control, EQ_BANDS, EQ_CUSTOM, EQ_MAX, EQ_MIN, Family, Model, Save, Shape, Status};
 const WAIT: Duration = Duration::from_secs(1);
 
 /// A supported headset's receiver or base station.

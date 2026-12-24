@@ -30,11 +30,6 @@ const MODELS: [Model; 4] = [
     (0x1203, "ATK N9 Ultra", true),
 ];
 
-/// The headsets read over a serial port.
-pub fn ids() -> Vec<(u16, u16)> {
-    MODELS.iter().map(|m| (VID, m.0)).collect()
-}
-
 fn request((cmd, sub): (u8, u8)) -> [u8; FRAME] {
     let mut f = [0u8; FRAME];
     f[..3].copy_from_slice(&[2, cmd, sub]);

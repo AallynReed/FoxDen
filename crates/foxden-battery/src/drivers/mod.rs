@@ -225,7 +225,6 @@ pub const ORDER: &[fn(&mut Ctx)] = &[
 ];
 
 pub use crate::hid::feature_byte as jbl_feature_byte;
-pub use atk_serial::ids as serial_ids;
 pub use eightbitdo::lock as eightbitdo_lock;
 pub use razer_headset::last_reading as razer_headset_reading;
 pub use sony_inzone::next_tid as inzone_tid;

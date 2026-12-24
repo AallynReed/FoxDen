@@ -12,8 +12,3 @@ foxden-net = { path = "../foxden-net" }
 hidapi.workspace = true
 serialport = { version = "4", default-features = false }
 serde_json.workspace = true
-
-[dev-dependencies]
-foxden-battery = { path = "../foxden-battery" }
-foxden-headset = { path = "../foxden-headset" }
-foxden-macropad = { path = "../foxden-macropad" }
