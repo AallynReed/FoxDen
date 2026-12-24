@@ -720,7 +720,7 @@ static wchar_t *hid_internal_UTF8toUTF16(const char *src)
 	return dst;
 }
 
-static struct hid_device_info *hid_internal_get_device_info(const wchar_t *path, HANDLE handle)
+static struct hid_device_info *hid_internal_get_device_info(const wchar_t *path, HANDLE handle, BOOL ask_strings)
 {
 	struct hid_device_info *dev = NULL; /* return object */
 	HIDD_ATTRIBUTES attrib;
@@ -771,19 +771,24 @@ static struct hid_device_info *hid_internal_get_device_info(const wchar_t *path,
 	string[len] = L'\0';
 	size = len * sizeof(wchar_t);
 
+	/* A device that never answers costs 5 s per string, so opening one asks for none. */
+
 	/* Serial Number */
 	string[0] = L'\0';
-	HidD_GetSerialNumberString(handle, string, size);
+	if (ask_strings)
+		HidD_GetSerialNumberString(handle, string, size);
 	dev->serial_number = _wcsdup(string);
 
 	/* Manufacturer String */
 	string[0] = L'\0';
-	HidD_GetManufacturerString(handle, string, size);
+	if (ask_strings)
+		HidD_GetManufacturerString(handle, string, size);
 	dev->manufacturer_string = _wcsdup(string);
 
 	/* Product String */
 	string[0] = L'\0';
-	HidD_GetProductString(handle, string, size);
+	if (ask_strings)
+		HidD_GetProductString(handle, string, size);
 	dev->product_string = _wcsdup(string);
 
 	/* now, the portion that depends on string descriptors */
@@ -880,7 +885,7 @@ struct hid_device_info HID_API_EXPORT * HID_API_CALL hid_enumerate(unsigned shor
 		    (product_id == 0x0 || attrib.ProductID == product_id)) {
 
 			/* VID/PID match. Create the record. */
-			struct hid_device_info *tmp = hid_internal_get_device_info(device_interface, device_handle);
+			struct hid_device_info *tmp = hid_internal_get_device_info(device_interface, device_handle, TRUE);
 
 			if (tmp == NULL) {
 				goto cont_close;
@@ -1041,7 +1046,7 @@ HID_API_EXPORT hid_device * HID_API_CALL hid_open_path(const char *path)
 	dev->input_report_length = caps.InputReportByteLength;
 	dev->feature_report_length = caps.FeatureReportByteLength;
 	dev->read_buf = (char*) malloc(dev->input_report_length);
-	dev->device_info = hid_internal_get_device_info(interface_path, dev->device_handle);
+	dev->device_info = hid_internal_get_device_info(interface_path, dev->device_handle, FALSE);
 
 end_of_function:
 	free(interface_path);
@@ -1403,6 +1408,25 @@ void HID_API_EXPORT HID_API_CALL hid_close(hid_device *dev)
 	free_hid_device(dev);
 }
 
+/* Asks an opened device for a string; without an answer the one from Windows' records stays. */
+static void hid_internal_ask_string(hid_device *dev, BOOLEAN (__stdcall *ask)(HANDLE, PVOID, ULONG), wchar_t **kept)
+{
+	wchar_t string[MAX_STRING_WCHARS + 1];
+	ULONG len = dev->device_info->bus_type == HID_API_BUS_USB ? MAX_STRING_WCHARS_USB : MAX_STRING_WCHARS;
+	wchar_t *copy;
+
+	string[0] = L'\0';
+	string[len] = L'\0';
+	if (!ask(dev->device_handle, string, len * sizeof(wchar_t)) || !*string)
+		return;
+
+	copy = _wcsdup(string);
+	if (copy) {
+		free(*kept);
+		*kept = copy;
+	}
+}
+
 int HID_API_EXPORT_CALL HID_API_CALL hid_get_manufacturer_string(hid_device *dev, wchar_t *string, size_t maxlen)
 {
 	if (!string || !maxlen) {
@@ -1414,6 +1438,8 @@ int HID_API_EXPORT_CALL HID_API_CALL hid_get_manufacturer_string(hid_device *dev
 		register_string_error(dev, L"NULL device info");
 		return -1;
 	}
+
+	hid_internal_ask_string(dev, HidD_GetManufacturerString, &dev->device_info->manufacturer_string);
 
 	wcsncpy(string, dev->device_info->manufacturer_string, maxlen);
 	string[maxlen - 1] = L'\0';
@@ -1435,6 +1461,8 @@ int HID_API_EXPORT_CALL HID_API_CALL hid_get_product_string(hid_device *dev, wch
 		return -1;
 	}
 
+	hid_internal_ask_string(dev, HidD_GetProductString, &dev->device_info->product_string);
+
 	wcsncpy(string, dev->device_info->product_string, maxlen);
 	string[maxlen - 1] = L'\0';
 
@@ -1454,6 +1482,8 @@ int HID_API_EXPORT_CALL HID_API_CALL hid_get_serial_number_string(hid_device *de
 		register_string_error(dev, L"NULL device info");
 		return -1;
 	}
+
+	hid_internal_ask_string(dev, HidD_GetSerialNumberString, &dev->device_info->serial_number);
 
 	wcsncpy(string, dev->device_info->serial_number, maxlen);
 	string[maxlen - 1] = L'\0';

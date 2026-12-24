@@ -174,6 +174,7 @@ fn compile_illumos() {
 fn compile_windows() {
     #[cfg(not(feature = "windows-native"))]
     {
+        println!("cargo:rerun-if-changed=etc/hidapi/windows/hid.c");
         let linkage = env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
 
         let mut cc = cc::Build::new();
