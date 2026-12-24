@@ -97,6 +97,24 @@ pub fn model(pid: u16) -> Option<Model> {
         .or_else(|| arctis::model(pid))
 }
 
+/// The vendors `any_model` knows.
+pub const VENDORS: [u16; 14] = [
+    0x1038,
+    crate::sony::VID,
+    crate::jbl::VID,
+    0x1B1C,
+    crate::logitech::VID,
+    crate::epos::VID,
+    crate::jabra::VID,
+    crate::poly::VID,
+    0x03F0,
+    0x0951,
+    crate::turtlebeach::VID,
+    crate::astro::VID,
+    crate::audeze::VID,
+    crate::razer::VID,
+];
+
 /// A headset FoxDen has settings for, SteelSeries or Corsair.
 pub fn any_model(vid: u16, pid: u16) -> Option<Model> {
     match vid {

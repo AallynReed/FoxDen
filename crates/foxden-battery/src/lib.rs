@@ -10,7 +10,7 @@ pub use ctx::Ctx;
 pub use drivers::corsair::Channel as Bragi;
 pub use drivers::eightbitdo_lock;
 pub use drivers::razer_headset_reading;
-pub use drivers::{inzone_tid, jbl_feature_byte};
+pub use drivers::{inzone_tid, jbl_feature_byte, serial_ids};
 
 /// Read-only HID++ answers of a Logitech receiver and its devices, for device reports.
 pub fn logitech_diagnose(pid: u16) -> Vec<String> {
@@ -82,4 +82,14 @@ pub fn poll() -> Vec<Battery> {
         driver(&mut ctx);
     }
     ctx.out
+}
+
+/// Every product the drivers look for, or a vendor without one when they ask all its products.
+/// Found by running them with no devices to talk to.
+pub fn wanted() -> std::collections::BTreeSet<(u16, Option<u16>)> {
+    let mut ctx = Ctx::new(Vec::new());
+    for driver in drivers::ORDER {
+        driver(&mut ctx);
+    }
+    ctx.asked.into_inner()
 }

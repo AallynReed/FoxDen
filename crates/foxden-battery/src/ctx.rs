@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::Battery;
 use crate::hid::Coll;
@@ -12,6 +13,8 @@ pub struct Ctx {
     /// Bluetooth container ids already reported.
     pub bt_containers: HashSet<String>,
     pub out: Vec<Battery>,
+    /// What the drivers looked for: one product, or every product of a vendor.
+    pub asked: RefCell<BTreeSet<(u16, Option<u16>)>>,
 }
 
 impl Ctx {
@@ -53,6 +56,7 @@ impl Ctx {
 
     /// Distinct unclaimed products of a vendor.
     pub fn products(&self, vid: u16) -> Vec<(u16, u16)> {
+        self.asked.borrow_mut().insert((vid, None));
         let mut v: Vec<_> = self
             .colls
             .iter()
@@ -66,6 +70,7 @@ impl Ctx {
 
     /// Collections of one product that pass `pred`.
     pub fn find(&self, vid: u16, pid: u16, pred: impl Fn(&Coll) -> bool) -> Vec<Coll> {
+        self.asked.borrow_mut().insert((vid, Some(pid)));
         self.colls
             .iter()
             .filter(|c| c.vid == vid && c.pid == pid && pred(c))

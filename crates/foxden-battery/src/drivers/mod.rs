@@ -1,5 +1,6 @@
 //! Battery drivers, in the order they run. Specific drivers claim their products before the generic fallbacks.
 
+#[cfg(windows)]
 mod airpods;
 mod ajazz_ak992;
 mod akg;
@@ -16,6 +17,7 @@ mod aula;
 mod aula_mouse;
 mod barracuda_pro;
 mod beitong;
+#[cfg(windows)]
 mod bt;
 mod cherry;
 mod chimera;
@@ -33,10 +35,13 @@ mod fantech;
 mod finalmouse;
 mod flydigi;
 mod fractal;
+#[cfg(windows)]
 mod galaxy_buds;
 mod gamesir;
+#[cfg(windows)]
 mod gamesir_ble;
 mod gamesir_sapjoy;
+#[cfg(windows)]
 mod generic;
 mod glorious;
 mod hyperx;
@@ -61,13 +66,17 @@ mod moondrop;
 mod msi;
 mod niceboy;
 mod ninjutso;
+#[cfg(windows)]
 mod nothing_ear;
 mod nuphy;
 mod nzxt;
 mod oem_frames;
+#[cfg(windows)]
 mod phonelink;
 mod plantronics;
 mod playstation;
+#[cfg(target_os = "linux")]
+mod power_supply;
 mod pressplay_icarus;
 mod pulsar;
 mod raigor;
@@ -96,6 +105,7 @@ mod vgn;
 mod via_dongle;
 mod waizowl;
 mod wlmouse;
+#[cfg(windows)]
 mod xinput;
 mod zenith;
 mod zowie;
@@ -187,25 +197,36 @@ pub const ORDER: &[fn(&mut Ctx)] = &[
     flydigi::poll_flydigi,
     gamesir::poll_game_sir_cyclone,
     gamesir_sapjoy::poll_game_sir_sapjoy,
+    #[cfg(windows)]
     gamesir_ble::poll_game_sir_ble,
     eightbitdo::poll_8_bit_do,
     beitong::poll_beitong,
+    #[cfg(windows)]
     airpods::poll_air_pods,
+    #[cfg(windows)]
     phonelink::poll_phone_link,
+    #[cfg(windows)]
     galaxy_buds::poll_galaxy_buds,
+    #[cfg(windows)]
     nothing_ear::poll_nothing_ear,
     moondrop::poll_moondrop,
     darkrim::poll_darkrim,
     alienware::poll_alienware,
     maono::poll_maono,
     pressplay_icarus::poll_press_play_icarus,
+    #[cfg(windows)]
     generic::poll_bluetooth,
+    #[cfg(windows)]
     generic::poll_generic_hid,
+    #[cfg(windows)]
     xinput::poll_x_input,
+    #[cfg(target_os = "linux")]
+    power_supply::poll_power_supply,
 ];
 
+pub use crate::hid::feature_byte as jbl_feature_byte;
+pub use atk_serial::ids as serial_ids;
 pub use eightbitdo::lock as eightbitdo_lock;
-pub use jbl::get_feature_byte as jbl_feature_byte;
 pub use razer_headset::last_reading as razer_headset_reading;
 pub use sony_inzone::next_tid as inzone_tid;
 

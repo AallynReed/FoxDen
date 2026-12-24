@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::hid::{Coll, Dev};
+use crate::hid::{Coll, Dev, interface_path};
 use crate::util::{guess_kind, hex4, interpolate};
 use crate::{Battery, Ctx, Kind};
 
@@ -282,7 +282,7 @@ fn interface_of(path: &str) -> String {
     let p = path.to_lowercase();
     let parts: Vec<&str> = p.split('#').collect();
     if parts.len() < 4 {
-        return String::new();
+        return interface_path(&p).to_string();
     }
     let hw: Vec<&str> = parts[1]
         .split('&')
@@ -290,11 +290,6 @@ fn interface_of(path: &str) -> String {
         .collect();
     let inst = parts[2].rsplit_once('&').map_or(parts[2], |(a, _)| a);
     format!("{}#{inst}", hw.join("&"))
-}
-
-fn is_bluetooth(path: &str) -> bool {
-    let p = path.to_lowercase();
-    p.contains("{00001812-") || p.contains("{00001124-")
 }
 
 struct Link {
@@ -529,7 +524,7 @@ fn poll_link(
         return false;
     }
     let receiver = main.product.contains("Receiver");
-    let bluetooth = is_bluetooth(&main.path);
+    let bluetooth = main.bluetooth;
     let headset_page = long.is_some_and(|c| c.page == 0xFF43);
     let relay = passthrough(pid);
 
@@ -922,9 +917,9 @@ mod tests {
         let c = r"\\?\HID#VID_046D&PID_C547&MI_02&Col01#8&99999999&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
         assert_eq!(interface_of(a), interface_of(b));
         assert_ne!(interface_of(a), interface_of(c));
-        assert!(is_bluetooth(
-            r"\\?\HID#{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&02046d_PID&b023#9&1&0000#{x}"
-        ));
+        let (d, e) = ("/dev/hidraw3&col01", "/dev/hidraw3&col02");
+        assert_eq!(interface_of(d), interface_of(e));
+        assert_ne!(interface_of(d), interface_of("/dev/hidraw4&col01"));
     }
 
     #[test]

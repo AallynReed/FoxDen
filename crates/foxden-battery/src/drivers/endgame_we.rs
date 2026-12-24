@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::oem_frames::{frame55, sum55_ok};
-use crate::hid::Dev;
+use crate::hid::{Dev, interface_path};
 use crate::{Battery, Ctx, Kind};
 
 const VID: u16 = 0x3367;
@@ -23,7 +23,7 @@ fn receiver_id(path: &str) -> String {
     let p = path.to_lowercase();
     let parts: Vec<&str> = p.split('#').collect();
     if parts.len() < 4 {
-        return p;
+        return interface_path(&p).to_string();
     }
     let mut hw = parts[1].to_string();
     if let Some(i) = hw.find("&col") {
@@ -102,5 +102,6 @@ mod tests {
         let a = r"\\?\HID#VID_3367&PID_1961&MI_01&Col01#8&1a2b3c&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}";
         let b = r"\\?\HID#VID_3367&PID_1961&MI_01&Col02#8&1a2b3c&0&0001#{4d1e55b2-f16f-11cf-88cb-001111000030}";
         assert_eq!(receiver_id(a), receiver_id(b));
+        assert_eq!(receiver_id("/dev/hidraw1&col01"), receiver_id("/dev/hidraw1&col02"));
     }
 }
