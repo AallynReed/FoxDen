@@ -59,6 +59,61 @@ jobs:
           path: ${{ env.CACHE_PATHS }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
+  # The crates that build for Linux so far.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CRATES: >-
+        -p hidapi -p foxden-8bitdo -p foxden-battery -p foxden-core -p foxden-fan -p foxden-goxlr
+        -p foxden-headset -p foxden-hid -p foxden-macropad -p foxden-macros -p foxden-net
+        -p foxden-openrgb -p foxden-release -p foxden-script -p foxden-xpack
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component clippy --no-self-update
+
+      - name: Rust version
+        id: rustc
+        run: echo "version=$(rustc --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cache
+        id: cache
+        if: github.ref_type == 'branch'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: linux-${{ steps.rustc.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: linux-${{ steps.rustc.outputs.version }}-
+
+      - name: Test
+        run: cargo test --locked $CRATES
+
+      - name: Lint
+        run: cargo clippy --all-targets --locked $CRATES -- -D warnings
+
+      # The kernel makes up a device, which needs root.
+      - name: Made-up device
+        env:
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: sudo
+        run: |
+          sudo modprobe uhid || { sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uhid; }
+          cargo test --locked -p foxden-hid --test uhid -- --ignored
+
+      - name: Device rules
+        run: udevadm verify --no-style packaging/linux/60-foxden.rules
+
+      - name: Save cache
+        if: github.ref_type == 'branch' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CACHE_PATHS }}
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
   installer:
     needs: test
     if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
