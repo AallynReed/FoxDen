@@ -1,31 +1,36 @@
-//! This backend uses libudev to discover devices and then talks to hidraw directly
+//! This backend reads devices from sysfs and then talks to hidraw directly.
+//!
+//! hidraw has one node per interface where Windows has one per top-level collection. Here every
+//! collection gets a path of its own, and a device opened by it only reads that collection's
+//! reports and pads what it sends to the declared length.
+//!
+//! In `/dev/hidraw3#pci0000:00/0000:00:14.0/usb/4:1.0/1462:7d99&col02` the part after `#` is where
+//! the device is plugged in. It stays the same across restarts, unlike the node's number, and
+//! `&col02` is there when the node has several collections.
 
 mod ioctl;
 
-#[cfg(feature = "linux-native-basic-udev")]
-use basic_udev as udev;
-
 use std::{
     cell::{Cell, Ref, RefCell},
-    ffi::{CStr, CString, OsStr, OsString},
-    fs::{File, OpenOptions},
-    io::{Cursor, Read, Seek, SeekFrom},
+    ffi::{CStr, CString},
+    fs::{self, OpenOptions},
     os::{
         fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd},
-        unix::{ffi::OsStringExt, fs::OpenOptionsExt},
+        unix::fs::OpenOptionsExt,
     },
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
-use libc::wchar_t;
 use nix::{
     errno::Errno,
-    poll::{poll, PollFd, PollFlags, PollTimeout},
+    poll::{PollFd, PollFlags, PollTimeout, poll},
     sys::stat::{fstat, major, minor},
     unistd::{read, write},
 };
 
 use super::{BusType, DeviceInfo, HidDeviceBackendBase, HidError, HidResult, WcharString};
+use crate::descriptor::{self, Collection};
 use ioctl::{
     hidraw_ioc_get_feature, hidraw_ioc_get_input, hidraw_ioc_grdescsize, hidraw_ioc_set_feature,
     hidraw_ioc_set_output,
@@ -37,30 +42,28 @@ const BUS_BLUETOOTH: u16 = 0x05;
 const BUS_I2C: u16 = 0x18;
 const BUS_SPI: u16 = 0x1C;
 
+const CLASS: &str = "/sys/class/hidraw";
+/// Comes before the two hex digits of a collection's place in its node, counted from 1.
+const COLLECTION: &str = "&col";
+/// Comes before the place a node's device is plugged in.
+const PLACE: char = '#';
+
 pub struct HidApiBackend;
 
 impl HidApiBackend {
     pub fn get_hid_device_info_vector(vid: u16, pid: u16) -> HidResult<Vec<DeviceInfo>> {
-        // The C version assumes these can't fail, and they should only fail in case
-        // of memory allocation issues, at which point maybe we should panic
-        let mut enumerator = match udev::Enumerator::new() {
-            Ok(e) => e,
-            Err(_) => return Ok(Vec::new()),
+        let Ok(nodes) = fs::read_dir(CLASS) else {
+            return Ok(Vec::new());
         };
-        enumerator.match_subsystem("hidraw").unwrap();
-        let scan = match enumerator.scan_devices() {
-            Ok(s) => s,
-            Err(_) => return Ok(Vec::new()),
-        };
-
-        let devices = scan
-            .filter_map(|device| device_to_hid_device_info(&device))
+        let mut paths: Vec<PathBuf> = nodes.flatten().map(|n| n.path()).collect();
+        paths.sort_by_key(|p| (p.as_os_str().len(), p.clone()));
+        Ok(paths
+            .iter()
+            .filter_map(|p| device_infos(p))
             .flatten()
-            .filter(|device| vid == 0 || device.vendor_id == vid)
-            .filter(|device| pid == 0 || device.product_id == pid)
-            .collect::<Vec<_>>();
-
-        Ok(devices)
+            .filter(|d| vid == 0 || d.vendor_id == vid)
+            .filter(|d| pid == 0 || d.product_id == pid)
+            .collect())
     }
 
     pub fn open(vid: u16, pid: u16) -> HidResult<HidDevice> {
@@ -76,329 +79,134 @@ impl HidApiBackend {
     }
 }
 
-fn device_to_hid_device_info(raw_device: &udev::Device) -> Option<Vec<DeviceInfo>> {
-    let mut infos = Vec::new();
+/// One attribute by name. Others are left alone: reading some makes a driver ask its device.
+fn attribute(dir: &Path, name: &str) -> Option<String> {
+    let bytes = fs::read(dir.join(name)).ok()?;
+    Some(String::from_utf8_lossy(&bytes).trim().to_string())
+}
 
-    // We're given the hidraw device, but we actually want to go and check out
-    // the info for the parent hid device.
-    let device = match raw_device.parent_with_subsystem("hid") {
-        Ok(Some(dev)) => dev,
-        _ => return None,
+fn hex(dir: &Path, name: &str) -> Option<u16> {
+    u16::from_str_radix(&attribute(dir, name)?, 16).ok()
+}
+
+/// Every top-level collection of the hidraw node at `node` in sysfs.
+fn device_infos(node: &Path) -> Option<Vec<DeviceInfo>> {
+    let node = node.canonicalize().ok()?;
+    let hid = node.join("device").canonicalize().ok()?;
+    let uevent = attribute(&hid, "uevent")?;
+    let property = |key: &str| {
+        uevent
+            .lines()
+            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+            .unwrap_or_default()
     };
-
-    let (bus, vid, pid) = device
-        .property_value("HID_ID")
-        .and_then(|s| s.to_str())
-        .and_then(parse_hid_vid_pid)?;
-    let bus_type = match bus {
-        BUS_USB => BusType::Usb,
-        BUS_BLUETOOTH => BusType::Bluetooth,
-        BUS_I2C => BusType::I2c,
-        BUS_SPI => BusType::Spi,
-        _ => return None,
-    };
-    let name = device.property_value("HID_NAME")?;
-
-    // The C version parses HID_UNIQ from the raw uevent sysfs text, where the
-    // kernel always includes HID_UNIQ= even when empty, returning an empty
-    // string. property_value() can instead return None for an empty value, so
-    // we replace None with an empty string to avoid dropping the entry from
-    // enumeration.
-    let serial = device.property_value("HID_UNIQ").unwrap_or(OsStr::new(""));
-    let path = match raw_device
-        .devnode()
-        .map(|p| p.as_os_str().to_os_string().into_vec())
-        .map(CString::new)
-    {
-        Some(Ok(s)) => s,
-        None | Some(Err(_)) => return None,
-    };
-
-    // Thus far we've gathered all the common attributes.
-    let info = DeviceInfo {
-        path,
-        vendor_id: vid,
-        product_id: pid,
-        serial_number: osstring_to_string(serial.into()),
+    let (bus, vendor_id, product_id) = parse_hid_vid_pid(property("HID_ID"))?;
+    let parent = hid.parent()?;
+    // A receiver's driver adds the devices paired to it below its own. Windows has only the receiver.
+    if parent.join("report_descriptor").exists() {
+        return None;
+    }
+    let mut info = DeviceInfo {
+        path: CString::default(),
+        vendor_id,
+        product_id,
+        serial_number: WcharString::String(property("HID_UNIQ").into()),
         release_number: 0,
-        manufacturer_string: WcharString::None,
-        product_string: WcharString::None,
+        manufacturer_string: WcharString::String(String::new()),
+        product_string: WcharString::String(property("HID_NAME").into()),
         usage_page: 0,
         usage: 0,
         interface_number: -1,
-        bus_type,
-    };
-
-    // USB has a bunch more information but everything else gets the same empty
-    // manufacturer and the product we read from the property above.
-    let info = match bus_type {
-        BusType::Usb => fill_in_usb(raw_device, info, name),
-        _ => DeviceInfo {
-            manufacturer_string: WcharString::String("".into()),
-            product_string: osstring_to_string(name.into()),
-            ..info
+        bus_type: match bus {
+            BUS_USB => BusType::Usb,
+            BUS_BLUETOOTH => BusType::Bluetooth,
+            BUS_I2C => BusType::I2c,
+            BUS_SPI => BusType::Spi,
+            _ => BusType::Unknown,
         },
     };
+    if let (Some(interface), Some(device)) = (hex(parent, "bInterfaceNumber"), parent.parent()) {
+        let text = |name| WcharString::String(attribute(device, name).unwrap_or_default());
+        info.manufacturer_string = text("manufacturer");
+        info.product_string = text("product");
+        info.release_number = hex(device, "bcdDevice").unwrap_or(0);
+        // Windows only numbers the interfaces of a device that has more than one.
+        if hex(device, "bNumInterfaces") != Some(1) {
+            info.interface_number = interface.into();
+        }
+    }
+    let name = format!(
+        "/dev/{}{PLACE}{}/{vendor_id:04x}:{product_id:04x}",
+        node.file_name()?.to_str()?,
+        place(parent),
+    );
+    let descriptor = fs::read(hid.join("report_descriptor")).unwrap_or_default();
+    let collections = descriptor::collections(&descriptor);
+    if collections.is_empty() {
+        info.path = CString::new(name).ok()?;
+        return Some(vec![info]);
+    }
+    let several = collections.len() > 1;
+    collections
+        .iter()
+        .enumerate()
+        .map(|(i, c)| {
+            let path = if several {
+                format!("{name}{COLLECTION}{:02x}", i + 1)
+            } else {
+                name.clone()
+            };
+            Some(DeviceInfo {
+                path: CString::new(path).ok()?,
+                usage_page: c.usage_page,
+                usage: c.usage,
+                ..info.clone()
+            })
+        })
+        .collect()
+}
 
-    if let Ok(descriptor) = HidrawReportDescriptor::from_syspath(raw_device.syspath()) {
-        let mut usages = descriptor.usages();
-
-        // Get the first usage page and usage for our current DeviceInfo
-        if let Some((usage_page, usage)) = usages.next() {
-            infos.push(DeviceInfo {
-                usage_page,
-                usage,
-                ..info
-            });
-
-            // Now we can create DeviceInfo for all the other usages
-            for (usage_page, usage) in usages {
-                let prev = infos.last().unwrap();
-
-                infos.push(DeviceInfo {
-                    usage_page,
-                    usage,
-                    ..prev.clone()
-                })
+/// A device's place in sysfs without the USB bus numbers, which depend on start order.
+pub fn place(dir: &Path) -> String {
+    let parts = dir.strip_prefix("/sys/devices").unwrap_or(dir).iter();
+    let mut usb = false;
+    let parts: Vec<String> = parts
+        .map(|part| {
+            let part = part.to_string_lossy();
+            if usb {
+                return part.split_once('-').map_or(&*part, |(_, port)| port).into();
             }
-        }
-    } else {
-        infos.push(info);
-    }
-
-    Some(infos)
+            usb = part
+                .strip_prefix("usb")
+                .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            if usb { "usb".into() } else { part.into_owned() }
+        })
+        .collect();
+    parts.join("/")
 }
 
-/// Fill in the extra information that's available for a USB device.
-fn fill_in_usb(device: &udev::Device, info: DeviceInfo, name: &OsStr) -> DeviceInfo {
-    let usb_dev = match device.parent_with_subsystem_devtype("usb", "usb_device") {
-        Ok(Some(dev)) => dev,
-        Ok(None) | Err(_) => {
-            return DeviceInfo {
-                manufacturer_string: WcharString::String("".into()),
-                product_string: osstring_to_string(name.into()),
-                ..info
-            }
-        }
-    };
-    let manufacturer_string = attribute_as_wchar(&usb_dev, "manufacturer");
-    let product_string = attribute_as_wchar(&usb_dev, "product");
-    let release_number = attribute_as_u16(&usb_dev, "bcdDevice").unwrap_or(0);
-    let interface_number = device
-        .parent_with_subsystem_devtype("usb", "usb_interface")
-        .ok()
-        .flatten()
-        .and_then(|ref dev| attribute_as_i32(dev, "bInterfaceNumber"))
-        .unwrap_or(-1);
-
-    DeviceInfo {
-        release_number,
-        manufacturer_string,
-        product_string,
-        interface_number,
-        ..info
-    }
+/// A path's node with its place, and which of its collections it names, counted from 0.
+fn split_path(path: &str) -> (&str, usize) {
+    path.split_once(COLLECTION)
+        .and_then(|(node, n)| Some((node, usize::from_str_radix(n, 16).ok()?.checked_sub(1)?)))
+        .unwrap_or((path, 0))
 }
 
-#[derive(Default)]
-struct HidrawReportDescriptor(Vec<u8>);
-
-impl HidrawReportDescriptor {
-    /// Open and parse given the "base" sysfs of the device
-    pub fn from_syspath(syspath: &Path) -> HidResult<Self> {
-        let path = syspath.join("device/report_descriptor");
-        let mut f = File::open(path)?;
-        let mut buf = Vec::new();
-        f.read_to_end(&mut buf)?;
-
-        Ok(HidrawReportDescriptor(buf))
-    }
-
-    /// Create a descriptor from a slice
-    ///
-    /// It returns an error if the value slice is too large for it to be a HID
-    /// descriptor
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn from_slice(value: &[u8]) -> HidResult<Self> {
-        Ok(HidrawReportDescriptor(value.to_vec()))
-    }
-
-    pub fn usages(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
-        UsageIterator {
-            usage_page: 0,
-            cursor: Cursor::new(&self.0),
-        }
-    }
+fn node_of(path: &str) -> &str {
+    path.split_once(PLACE).map_or(path, |(node, _)| node)
 }
 
-/// Iterates over the values in a HidrawReportDescriptor
-struct UsageIterator<'a> {
-    usage_page: u16,
-    cursor: Cursor<&'a Vec<u8>>,
+/// Every collection on the system.
+pub fn devices() -> Vec<DeviceInfo> {
+    HidApiBackend::get_hid_device_info_vector(0, 0).unwrap_or_default()
 }
 
-impl<'a> Iterator for UsageIterator<'a> {
-    type Item = (u16, u16);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        let (usage_page, page) = next_hid_usage(&mut self.cursor, self.usage_page)?;
-
-        self.usage_page = usage_page;
-        Some((usage_page, page))
-    }
-}
-
-// This comes from hidapi which apparently comes from Apple's implementation of
-// this
-fn next_hid_usage(cursor: &mut Cursor<&Vec<u8>>, mut usage_page: u16) -> Option<(u16, u16)> {
-    let mut usage = None;
-    let mut usage_pair = None;
-    let initial = cursor.position() == 0;
-
-    while let Some(Ok(key)) = cursor.bytes().next() {
-        // The amount to skip is calculated based off of the start of the
-        // iteration so we need to keep track of that.
-        let position = cursor.position() - 1;
-        let key_cmd = key & 0xfc;
-
-        let (data_len, key_size) = hid_item_size(key, cursor)?;
-
-        match key_cmd {
-            // Usage Page 6.2.2.7 (Global)
-            0x4 => {
-                usage_page = match hid_report_bytes(cursor, data_len) {
-                    Ok(v) => v as u16,
-                    Err(_) => break,
-                }
-            }
-            // Usage 6.2.2.8 (Local)
-            0x8 => {
-                usage = match hid_report_bytes(cursor, data_len) {
-                    Ok(v) => Some(v as u16),
-                    Err(_) => break,
-                }
-            }
-            // Collection 6.2.2.4 (Main)
-            0xa0 => {
-                // Usage is a Local Item, unset it
-                if let Some(u) = usage.take() {
-                    usage_pair = Some((usage_page, u))
-                }
-            }
-            // Input 6.2.2.4 (Main)
-		        0x80 |
-            // Output 6.2.2.4 (Main)
-		        0x90 |
-            // Feature 6.2.2.4 (Main)
-		        0xb0 |
-            // End Collection 6.2.2.4 (Main)
-	    0xc0  =>  {
-		// Usage is a Local Item, unset it
-                usage.take();
-            }
-            _ => {}
-        }
-
-        if cursor
-            .seek(SeekFrom::Start(position + (data_len + key_size) as u64))
-            .is_err()
-        {
-            return None;
-        }
-
-        if let Some((usage_page, usage)) = usage_pair {
-            return Some((usage_page, usage));
-        }
-    }
-
-    if let (true, Some(usage)) = (initial, usage) {
-        return Some((usage_page, usage));
-    }
-
-    None
-}
-
-/// Gets the size of the HID item at the given position
-///
-/// Returns data_len and key_size when successful
-fn hid_item_size(key: u8, cursor: &mut Cursor<&Vec<u8>>) -> Option<(usize, usize)> {
-    // Long Item. Next byte contains the length of the data section.
-    if (key & 0xf0) == 0xf0 {
-        if let Some(Ok(len)) = cursor.bytes().next() {
-            return Some((len.into(), 3));
-        }
-
-        // Malformed report
-        return None;
-    }
-
-    // Short Item. Bottom two bits contains the size code
-    match key & 0x03 {
-        v @ 0..=2 => Some((v.into(), 1)),
-        3 => Some((4, 1)),
-        _ => unreachable!(), // & 0x03 means this can't happen
-    }
-}
-
-/// Get the bytes from a HID report descriptor
-///
-/// Must only be called with `num_bytes` 0, 1, 2 or 4.
-fn hid_report_bytes(cursor: &mut Cursor<&Vec<u8>>, num_bytes: usize) -> HidResult<u32> {
-    let mut bytes: [u8; 4] = [0; 4];
-    cursor.read_exact(&mut bytes[..num_bytes])?;
-
-    Ok(u32::from_le_bytes(bytes))
-}
-
-/// Get the attribute from the device and convert it into a [`WcharString`].
-fn attribute_as_wchar(dev: &udev::Device, attr: &str) -> WcharString {
-    dev.attribute_value(attr)
-        .map(Into::into)
-        .map(osstring_to_string)
-        .unwrap_or(WcharString::None)
-}
-
-/// Get the attribute from the device and convert it into a i32
-///
-/// On error or if the attribute is not found, it returns None.
-fn attribute_as_i32(dev: &udev::Device, attr: &str) -> Option<i32> {
-    dev.attribute_value(attr)
-        .and_then(OsStr::to_str)
-        .and_then(|v| i32::from_str_radix(v, 16).ok())
-}
-
-/// Get the attribute from the device and convert it into a u16
-///
-/// On error or if the attribute is not found, it returns None.
-fn attribute_as_u16(dev: &udev::Device, attr: &str) -> Option<u16> {
-    dev.attribute_value(attr)
-        .and_then(OsStr::to_str)
-        .and_then(|v| u16::from_str_radix(v, 16).ok())
-}
-
-/// Convert a [`OsString`] into a [`WcharString`]
-fn osstring_to_string(s: OsString) -> WcharString {
-    match s.into_string() {
-        Ok(s) => WcharString::String(s),
-        Err(s) => {
-            // We have an array of u8s but wchar_t is i32 so we need to convert
-            // them. This comes from hidapi starting from wchar_t but we start
-            // from UTF-8 or whatever the OS or device gave us. We can at least
-            // try to copy as much valid Unicode as there might be in the string
-            let mut buf: Vec<wchar_t> = Vec::with_capacity(s.len());
-            for chunk in s.into_vec().utf8_chunks() {
-                // Each chunk contains first the valid portion and then invalid portion
-                for c in chunk.valid().chars() {
-                    buf.push(c as wchar_t);
-                }
-                for c in chunk.invalid() {
-                    buf.push(*c as wchar_t);
-                }
-            }
-
-            WcharString::Raw(buf)
-        }
-    }
+/// The reports of the collection a listed path names, without opening the device.
+pub fn collection(path: &CStr) -> Option<Collection> {
+    let (node, nth) = split_path(path.to_str().ok()?);
+    let node = Path::new(CLASS).join(node_of(node).strip_prefix("/dev/")?);
+    let descriptor = fs::read(node.join("device/report_descriptor")).ok()?;
+    descriptor::collections(&descriptor).into_iter().nth(nth)
 }
 
 /// Parse a HID_ID string to find the bus type, the vendor and product id
@@ -420,6 +228,11 @@ pub struct HidDevice {
     blocking: Cell<bool>,
     fd: OwnedFd,
     info: RefCell<Option<DeviceInfo>>,
+    /// The collection this was opened for, when the descriptor could be read.
+    collection: Option<Collection>,
+    /// The node carries reports of other collections, told apart by their ids.
+    mixed: bool,
+    nth: usize,
 }
 
 unsafe impl Send for HidDevice {}
@@ -434,7 +247,7 @@ impl HidDevice {
             match (sn, &device.serial_number) {
                 (None, _) => return Self::open_path(&device.path),
                 (Some(sn), WcharString::String(serial_number)) if sn == serial_number => {
-                    return Self::open_path(&device.path)
+                    return Self::open_path(&device.path);
                 }
                 _ => continue,
             };
@@ -447,7 +260,11 @@ impl HidDevice {
 
     pub(crate) fn open_path(device_path: &CStr) -> HidResult<HidDevice> {
         // Paths on Linux can be anything but devnode paths are going to be ASCII
-        let path = device_path.to_str().expect("path must be utf-8");
+        let path = device_path.to_str().map_err(|_| HidError::HidApiError {
+            message: "path is not utf-8".into(),
+        })?;
+        let (full, nth) = split_path(path);
+        let path = node_of(full);
         let fd: OwnedFd = match OpenOptions::new()
             .read(true)
             .write(true)
@@ -468,12 +285,70 @@ impl HidDevice {
                 message: format!("ioctl(GRDESCSIZE) error for {path}, not a HIDRAW device?: {e}"),
             });
         }
-
+        // The node's number can belong to another device by now.
+        if full != path {
+            let now = syspath(&fd).ok().and_then(|p| device_infos(&p));
+            let same = now.is_some_and(|all| {
+                all.iter()
+                    .any(|d| d.path.to_str().is_ok_and(|p| split_path(p).0 == full))
+            });
+            if !same {
+                return Err(Errno::ENODEV.into());
+            }
+        }
+        let all = syspath(&fd)
+            .ok()
+            .and_then(|p| fs::read(p.join("device/report_descriptor")).ok())
+            .map(|d| descriptor::collections(&d))
+            .unwrap_or_default();
         Ok(Self {
             blocking: Cell::new(true),
             fd,
             info: RefCell::new(None),
+            mixed: all.len() > 1 && all.iter().any(Collection::numbered),
+            collection: all.into_iter().nth(nth),
+            nth,
         })
+    }
+
+    /// `data` with zeros up to the length its report has in the descriptor.
+    fn padded(&self, data: &[u8], length: fn(&Collection, u8) -> Option<usize>) -> Vec<u8> {
+        let mut data = data.to_vec();
+        if let Some(len) = self.collection.as_ref().and_then(|c| length(c, data[0])) {
+            data.resize(data.len().max(len), 0);
+        }
+        data
+    }
+
+    fn is_ours(&self, report: &[u8]) -> bool {
+        match (&self.collection, report.first()) {
+            (Some(c), Some(&id)) if self.mixed => c.has_input(id),
+            _ => true,
+        }
+    }
+
+    /// One report of any collection, empty when none came in time.
+    fn read_any(&self, buf: &mut [u8], timeout: PollTimeout) -> HidResult<usize> {
+        let mut pollfds = [PollFd::new(self.fd.as_fd(), PollFlags::POLLIN)];
+        let res = poll(&mut pollfds, timeout)?;
+
+        if res == 0 {
+            return Ok(0);
+        }
+
+        let events = pollfds[0]
+            .revents()
+            .map(|e| e.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL));
+
+        if events.is_none() || events == Some(true) {
+            return Err(Errno::ENODEV.into());
+        }
+
+        match read(self.fd.as_fd(), buf) {
+            Ok(w) => Ok(w),
+            Err(Errno::EAGAIN) | Err(Errno::EINPROGRESS) => Ok(0),
+            Err(e) => Err(e.into()),
+        }
     }
 
     fn info(&self) -> HidResult<Ref<'_, DeviceInfo>> {
@@ -499,7 +374,8 @@ impl HidDeviceBackendBase for HidDevice {
             return Err(HidError::InvalidZeroSizeData);
         }
 
-        Ok(write(self.fd.as_fd(), data)?)
+        let data = self.padded(data, Collection::output_len_of);
+        Ok(write(self.fd.as_fd(), &data)?)
     }
 
     fn read(&self, buf: &mut [u8]) -> HidResult<usize> {
@@ -509,31 +385,25 @@ impl HidDeviceBackendBase for HidDevice {
     }
 
     fn read_timeout(&self, buf: &mut [u8], timeout: i32) -> HidResult<usize> {
-        let poll_timeout = PollTimeout::try_from(timeout).map_err(|_| HidError::HidApiError {
+        let invalid = |_| HidError::HidApiError {
             message: format!("invalid timeout value {timeout}"),
-        })?;
-
-        let mut pollfds = [PollFd::new(self.fd.as_fd(), PollFlags::POLLIN)];
-        let res = poll(&mut pollfds, poll_timeout)?;
-
-        if res == 0 {
-            return Ok(0);
+        };
+        if timeout < 0 {
+            loop {
+                let n = self.read_any(buf, PollTimeout::NONE)?;
+                if n == 0 || self.is_ours(&buf[..n]) {
+                    return Ok(n);
+                }
+            }
         }
-
-        let events = pollfds[0]
-            .revents()
-            .map(|e| e.intersects(PollFlags::POLLERR | PollFlags::POLLHUP | PollFlags::POLLNVAL));
-
-        if events.is_none() || events == Some(true) {
-            return Err(HidError::HidApiError {
-                message: "unexpected poll error (device disconnected)".into(),
-            });
-        }
-
-        match read(self.fd.as_fd(), buf) {
-            Ok(w) => Ok(w),
-            Err(Errno::EAGAIN) | Err(Errno::EINPROGRESS) => Ok(0),
-            Err(e) => Err(e.into()),
+        let end = Instant::now() + Duration::from_millis(timeout as u64);
+        let mut left = timeout;
+        loop {
+            let n = self.read_any(buf, PollTimeout::try_from(left).map_err(invalid)?)?;
+            if n == 0 || self.is_ours(&buf[..n]) {
+                return Ok(n);
+            }
+            left = end.saturating_duration_since(Instant::now()).as_millis() as i32;
         }
     }
 
@@ -542,10 +412,7 @@ impl HidDeviceBackendBase for HidDevice {
             return Err(HidError::InvalidZeroSizeData);
         }
 
-        // Have to crate owned buffer, because its not safe to cast shared
-        // reference to mutable reference, even if the underlying function never
-        // tries to mutate it.
-        let mut d = data.to_vec();
+        let mut d = self.padded(data, Collection::feature_len_of);
 
         // The ioctl is marked as read-write so we need to mess with the
         // mutability even though nothing should get written
@@ -553,15 +420,15 @@ impl HidDeviceBackendBase for HidDevice {
             Ok(n) => n as usize,
             Err(e) => {
                 return Err(HidError::HidApiError {
-                    message: format!("ioctl (GFEATURE): {e}"),
-                })
+                    message: format!("ioctl (SFEATURE): {}", std::io::Error::from(e)),
+                });
             }
         };
 
-        if res != data.len() {
+        if res != d.len() {
             return Err(HidError::IncompleteSendError {
                 sent: res,
-                all: data.len(),
+                all: d.len(),
             });
         }
 
@@ -573,8 +440,8 @@ impl HidDeviceBackendBase for HidDevice {
             Ok(n) => n as usize,
             Err(e) => {
                 return Err(HidError::HidApiError {
-                    message: format!("ioctl (GFEATURE): {e}"),
-                })
+                    message: format!("ioctl (GFEATURE): {}", std::io::Error::from(e)),
+                });
             }
         };
 
@@ -582,10 +449,11 @@ impl HidDeviceBackendBase for HidDevice {
     }
 
     fn send_output_report(&self, buf: &[u8]) -> HidResult<()> {
-        // Have to crate owned buffer, because its not safe to cast shared
-        // reference to mutable reference, even if the underlying function never
-        // tries to mutate it.
-        let mut d = buf.to_vec();
+        if buf.is_empty() {
+            return Err(HidError::InvalidZeroSizeData);
+        }
+
+        let mut d = self.padded(buf, Collection::output_len_of);
 
         // The ioctl is marked as read-write so we need to mess with the
         // mutability even though nothing should get written
@@ -593,15 +461,15 @@ impl HidDeviceBackendBase for HidDevice {
             Ok(n) => n,
             Err(e) => {
                 return Err(HidError::HidApiError {
-                    message: format!("ioctl (SOUTPUT): {e}"),
+                    message: format!("ioctl (SOUTPUT): {}", std::io::Error::from(e)),
                 });
             }
         };
 
-        if res as usize != buf.len() {
+        if res as usize != d.len() {
             return Err(HidError::IncompleteSendError {
                 sent: res as usize,
-                all: buf.len(),
+                all: d.len(),
             });
         }
 
@@ -612,7 +480,7 @@ impl HidDeviceBackendBase for HidDevice {
         match unsafe { hidraw_ioc_get_input(self.fd.as_raw_fd(), data) } {
             Ok(n) => Ok(n as usize),
             Err(e) => Err(HidError::HidApiError {
-                message: format!("ioctl (GINPUT): {e}"),
+                message: format!("ioctl (GINPUT): {}", std::io::Error::from(e)),
             }),
         }
     }
@@ -638,31 +506,25 @@ impl HidDeviceBackendBase for HidDevice {
     }
 
     fn get_device_info(&self) -> HidResult<DeviceInfo> {
-        // What we have is a descriptor to a file in /dev but we need a syspath
-        // so we get the major/minor from there and generate our syspath
-        let devnum = fstat(self.fd.as_fd())?.st_rdev;
-        let syspath: PathBuf = format!("/sys/dev/char/{}:{}", major(devnum), minor(devnum)).into();
-
-        // The clone is a bit silly but we can't implement Copy. Maybe it's not
-        // much worse than doing the conversion to Rust from interacting with C.
-        let device = udev::Device::from_syspath(&syspath)?;
-        match device_to_hid_device_info(&device) {
-            Some(info) => Ok(info[0].clone()),
-            None => Err(HidError::HidApiError {
+        device_infos(&syspath(&self.fd)?)
+            .and_then(|all| all.into_iter().nth(self.nth))
+            .ok_or_else(|| HidError::HidApiError {
                 message: "failed to create device info".into(),
-            }),
-        }
+            })
     }
 
     fn get_report_descriptor(&self, buf: &mut [u8]) -> HidResult<usize> {
-        let devnum = fstat(self.fd.as_fd())?.st_rdev;
-        let syspath: PathBuf = format!("/sys/dev/char/{}:{}", major(devnum), minor(devnum)).into();
-
-        let descriptor = HidrawReportDescriptor::from_syspath(&syspath)?;
-        let min_size = buf.len().min(descriptor.0.len());
-        buf[..min_size].copy_from_slice(&descriptor.0[..min_size]);
+        let descriptor = fs::read(syspath(&self.fd)?.join("device/report_descriptor"))?;
+        let min_size = buf.len().min(descriptor.len());
+        buf[..min_size].copy_from_slice(&descriptor[..min_size]);
         Ok(min_size)
     }
+}
+
+/// The sysfs directory of an open node.
+fn syspath(fd: &OwnedFd) -> HidResult<PathBuf> {
+    let devnum = fstat(fd.as_fd())?.st_rdev;
+    Ok(format!("/sys/dev/char/{}:{}", major(devnum), minor(devnum)).into())
 }
 
 #[cfg(test)]
@@ -677,41 +539,22 @@ mod test {
     }
 
     #[test]
-    fn test_hidraw_report_descriptor_1() {
-        let data = include_bytes!("../tests/assets/mouse1.data");
-        let desc = HidrawReportDescriptor::from_slice(&data[..]).expect("descriptor");
-        let values = desc.usages().collect::<Vec<_>>();
-
-        assert_eq!(vec![(65468, 136)], values);
+    fn paths_name_a_collection() {
+        assert_eq!(split_path("/dev/hidraw3"), ("/dev/hidraw3", 0));
+        assert_eq!(split_path("/dev/hidraw12&col0a"), ("/dev/hidraw12", 9));
+        assert_eq!(split_path("/dev/hidraw3&col00"), ("/dev/hidraw3&col00", 0));
+        assert_eq!(node_of("/dev/hidraw3#pci0000:00/usb/4:1.0"), "/dev/hidraw3");
+        assert_eq!(node_of("/dev/hidraw3"), "/dev/hidraw3");
     }
 
     #[test]
-    fn test_hidraw_report_descriptor_2() {
-        let data = include_bytes!("../tests/assets/mouse2.data");
-        let desc = HidrawReportDescriptor::from_slice(&data[..]).expect("descriptor");
-        let values = desc.usages().collect::<Vec<_>>();
-
-        let expected = vec![(1, 2), (1, 1), (1, 128), (12, 1), (65280, 14)];
-        assert_eq!(expected, values);
-    }
-
-    #[test]
-    fn invalid_string_conversion() {
-        let good = OsStr::new("hello world").to_os_string();
-        assert!(matches!(osstring_to_string(good), WcharString::String(s) if s == "hello world"));
-
-        // Value found in the field that made us panic
-        let bad_bytes: Vec<u8> = vec![0xD6, 0x34, 0x25, 0xB9, 0x04, 0x1c, 0xA4, 0xFD];
-        let bad_chars = bad_bytes.iter().map(|c| *c as wchar_t).collect::<Vec<_>>();
-        let bad = OsString::from_vec(bad_bytes);
-        assert!(matches!(osstring_to_string(bad), WcharString::Raw(v) if v == bad_chars));
-
-        // Check that we do convert Unicode chars into wchar_t rather than their
-        // bytes when we deal with a partially valid Unicode string.
-        let mut crab_vec = OsStr::new("🦀").to_os_string().into_encoded_bytes();
-        crab_vec.push(0xD6_u8);
-        let crab = unsafe { OsString::from_encoded_bytes_unchecked(crab_vec) };
-        let crab_wchar: Vec<wchar_t> = vec![0x1F980, 0xD6];
-        assert!(matches!(osstring_to_string(crab), WcharString::Raw(v) if v == crab_wchar));
+    fn a_place_has_no_bus_number() {
+        let at = |bus: u8| {
+            place(Path::new(&format!(
+                "/sys/devices/pci0000:00/0000:00:14.0/usb{bus}/{bus}-4/{bus}-4.2/{bus}-4.2:1.1"
+            )))
+        };
+        assert_eq!(at(1), "pci0000:00/0000:00:14.0/usb/4/4.2/4.2:1.1");
+        assert_eq!(at(1), at(3));
     }
 }

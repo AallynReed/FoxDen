@@ -49,7 +49,7 @@ fn compile_linux() {
     // First check the features enabled for the crate.
     // Only one linux backend should be enabled at a time.
 
-    let avail_backends: [(&'static str, &dyn Fn()); 6] = [
+    let avail_backends: [(&'static str, &dyn Fn()); 5] = [
         ("LINUX_STATIC_HIDRAW", &|| {
             let mut config = cc::Build::new();
             println!("cargo:rerun-if-changed=etc/hidapi/linux/hid.c");
@@ -87,15 +87,7 @@ fn compile_linux() {
             println!("cargo:rustc-cfg=libusb");
             println!("cargo:rustc-cfg=hidapi");
         }),
-        ("LINUX_NATIVE", &|| {
-            // The udev crate takes care of finding its library
-        }),
-        ("LINUX_NATIVE_BASIC_UDEV", &|| {
-            // Enable `feature="linux-native"` to reuse the existing
-            // linux-native code. It is considered an error in
-            // basic-udev if this fails to compile.
-            println!("cargo:rustc-cfg=feature=\"linux-native\"");
-        }),
+        ("LINUX_NATIVE", &|| {}),
     ];
 
     let mut backends = avail_backends

@@ -76,14 +76,7 @@ default = [
 ]
 illumos-shared-libusb = []
 illumos-static-libusb = []
-linux-native = [
-    "dep:udev",
-    "dep:nix",
-]
-linux-native-basic-udev = [
-    "dep:basic-udev",
-    "dep:nix",
-]
+linux-native = ["dep:nix"]
 linux-shared-hidraw = []
 linux-shared-libusb = []
 linux-static-hidraw = []
@@ -116,10 +109,6 @@ version = "1.2"
 [build-dependencies.pkg-config]
 version = "0.3"
 
-[target.'cfg(target_os = "linux")'.dependencies.basic-udev]
-version = "0.1"
-optional = true
-
 [target.'cfg(target_os = "linux")'.dependencies.nix]
 version = "0.30"
 features = [
@@ -127,10 +116,6 @@ features = [
     "ioctl",
     "poll",
 ]
-optional = true
-
-[target.'cfg(target_os = "linux")'.dependencies.udev]
-version = "0.9"
 optional = true
 
 [target."cfg(windows)".dependencies.windows-sys]
