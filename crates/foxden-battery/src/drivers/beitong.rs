@@ -50,7 +50,7 @@ fn parse(r: &[u8], pid: u16) -> Option<(u8, bool)> {
 }
 
 pub fn poll_beitong(ctx: &mut Ctx) {
-    for (vid, pid) in ctx.products(VID) {
+    for (vid, pid) in ctx.products_in(VID, |pid| name(pid).is_some()) {
         let Some(model) = name(pid) else { continue };
         let colls = ctx.find(vid, pid, |c| {
             c.page == 0x00FF && c.usage == 0x0003 && c.out_len >= 3 && c.in_len >= 5

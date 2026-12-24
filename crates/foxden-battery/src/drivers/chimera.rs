@@ -47,7 +47,7 @@ fn read_level(dev: &Dev) -> Option<Level> {
 }
 
 pub fn poll_chimera(ctx: &mut Ctx) {
-    if !ctx.products(VID).contains(&(VID, V2)) {
+    if ctx.products_in(VID, |pid| pid == V2).is_empty() {
         return;
     }
     let colls = ctx.find(VID, V2, |c| {

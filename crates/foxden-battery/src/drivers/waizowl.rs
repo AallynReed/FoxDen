@@ -59,11 +59,9 @@ fn query(dev: &Dev, target: u8) -> Option<Vec<u8>> {
 }
 
 pub fn poll_waizowl(ctx: &mut Ctx) {
-    for (vid, pid) in ctx.products(VID) {
+    let known = |pid| RECEIVERS.contains(&pid) || cable_name(pid).is_some();
+    for (vid, pid) in ctx.products_in(VID, known) {
         let receiver = RECEIVERS.contains(&pid);
-        if !receiver && cable_name(pid).is_none() {
-            continue;
-        }
         let colls = ctx.find(vid, pid, |c: &Coll| {
             c.iface == 3 && c.page == 0xFF0A && c.usage == 1 && c.in_len >= 65 && c.out_len >= 65
         });

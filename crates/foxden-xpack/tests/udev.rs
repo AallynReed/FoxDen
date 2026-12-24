@@ -17,6 +17,14 @@ SUBSYSTEM==\"usb\", ENV{DEVTYPE}==\"usb_device\", GOTO=\"foxden_usb\"
 GOTO=\"foxden_end\"
 ";
 
+/// Comes after the devices that need it.
+const TYPING: &str = "\
+# No access to the interface a USB keyboard types on.
+ATTRS{bInterfaceClass}==\"03\", ATTRS{bInterfaceProtocol}==\"01\", GOTO=\"foxden_end\"
+";
+
+const ALLOW: &str = "TAG+=\"uaccess\"";
+
 /// The JGINYUE board controller, which is on HID and on a serial port.
 const JGINYUE: Id = (0x1A86, 0xE30B);
 
@@ -27,7 +35,6 @@ fn vendors() -> BTreeSet<u16> {
         .into_iter()
         .filter(|(_, pid)| pid.is_none())
         .map(|(vid, _)| vid)
-        .chain(foxden_headset::VENDORS)
         .chain(matchers.iter().filter_map(|m| m.vid))
         .collect()
 }
@@ -57,7 +64,27 @@ fn hid() -> BTreeSet<Id> {
                 .into_iter()
                 .filter_map(|(vid, pid)| Some((vid, pid?))),
         )
+        .chain(foxden_headset::known())
         .chain([(foxden_macropad::VID, foxden_macropad::PID)])
+        .collect()
+}
+
+/// Keyboards whose battery is read on their first interface: DAREU A84 and three from SEMICO.
+const FIRST: [Id; 4] = [
+    (0x260D, 0x0022),
+    (0x1A2C, 0x8FFF),
+    (0x1A2C, 0xA034),
+    (0x1A2C, 0xA036),
+];
+
+/// Devices driven on their first interface, which is where a keyboard usually types.
+fn first() -> BTreeSet<Id> {
+    foxden_hid::detectors()
+        .iter()
+        .chain(&foxden_xpack::detectors())
+        .filter(|d| d.interface == Some(0) || (d.usage_page, d.usage) == (Some(1), Some(6)))
+        .map(|d| (d.vid, d.pid))
+        .chain(FIRST)
         .collect()
 }
 
@@ -69,28 +96,36 @@ fn by_vendor(ids: impl IntoIterator<Item = Id>) -> BTreeMap<u16, Vec<u16>> {
     all
 }
 
-fn rules() -> String {
-    let mut out = HEAD.to_string();
-    let whole = vendors();
-    out += "\nLABEL=\"foxden_hid\"\n";
-    for vid in &whole {
-        writeln!(out, "KERNELS==\"*:{vid:04X}:*\", TAG+=\"uaccess\"").unwrap();
-    }
-    let single = hid().into_iter().filter(|(vid, _)| !whole.contains(vid));
-    for (vid, pids) in by_vendor(single) {
+fn hid_rules(out: &mut String, ids: impl IntoIterator<Item = Id>) {
+    for (vid, pids) in by_vendor(ids) {
         let names: Vec<String> = pids
             .iter()
             .map(|pid| format!("*:{vid:04X}:{pid:04X}.*"))
             .collect();
-        writeln!(out, "KERNELS==\"{}\", TAG+=\"uaccess\"", names.join("|")).unwrap();
+        writeln!(out, "KERNELS==\"{}\", {ALLOW}", names.join("|")).unwrap();
     }
+}
+
+fn rules() -> String {
+    let mut out = HEAD.to_string();
+    let whole = vendors();
+    out += "\nLABEL=\"foxden_hid\"\n";
+    hid_rules(&mut out, first());
+    out += TYPING;
+    for vid in &whole {
+        writeln!(out, "KERNELS==\"*:{vid:04X}:*\", {ALLOW}").unwrap();
+    }
+    hid_rules(
+        &mut out,
+        hid().into_iter().filter(|(vid, _)| !whole.contains(vid)),
+    );
     for (label, attr) in [("tty", "ATTRS"), ("usb", "ATTR")] {
         write!(out, "GOTO=\"foxden_end\"\n\nLABEL=\"foxden_{label}\"\n").unwrap();
         for (vid, pids) in by_vendor(others()) {
             let pids: Vec<String> = pids.iter().map(|p| format!("{p:04x}")).collect();
             writeln!(
                 out,
-                "{attr}{{idVendor}}==\"{vid:04x}\", {attr}{{idProduct}}==\"{}\", TAG+=\"uaccess\"",
+                "{attr}{{idVendor}}==\"{vid:04x}\", {attr}{{idProduct}}==\"{}\", {ALLOW}",
                 pids.join("|")
             )
             .unwrap();

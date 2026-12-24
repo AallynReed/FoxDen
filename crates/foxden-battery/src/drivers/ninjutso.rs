@@ -81,10 +81,8 @@ fn ten_read(dev: &Dev, cmd: u8) -> Option<u8> {
 }
 
 fn ten(ctx: &mut Ctx) {
-    for (vid, pid) in ctx.products(TEN_VID) {
-        if pid != TEN_RECEIVER && pid != TEN_CABLE {
-            continue;
-        }
+    let known = |pid| pid == TEN_RECEIVER || pid == TEN_CABLE;
+    for (vid, pid) in ctx.products_in(TEN_VID, known) {
         for c in ctx.find(vid, pid, |c| {
             c.page == 0xFF01 && c.usage == 1 && c.feat_len == 16
         }) {

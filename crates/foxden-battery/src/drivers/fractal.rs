@@ -34,10 +34,7 @@ fn ask(dev: &Dev, target: u8) -> Option<Vec<u8>> {
 }
 
 pub fn poll_fractal(ctx: &mut Ctx) {
-    for (_, pid) in ctx.products(VID) {
-        if pid != DONGLE && pid != CABLE {
-            continue;
-        }
+    for (_, pid) in ctx.products_in(VID, |pid| pid == DONGLE || pid == CABLE) {
         let cable = pid == CABLE;
         let colls = ctx.find(VID, pid, |c| {
             c.page == 0xFF00 && c.usage == 0x0001 && c.out_len >= 4 && c.in_len >= 24

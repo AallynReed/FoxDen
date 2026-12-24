@@ -86,10 +86,11 @@ pub fn poll() -> Vec<Battery> {
 
 /// Every product the drivers look for, or a vendor without one when they ask all its products.
 /// Found by running them with no devices to talk to.
-pub fn wanted() -> std::collections::BTreeSet<(u16, Option<u16>)> {
+pub fn wanted() -> ctx::Asked {
     let mut ctx = Ctx::new(Vec::new());
+    ctx.asked = Some(Default::default());
     for driver in drivers::ORDER {
         driver(&mut ctx);
     }
-    ctx.asked.into_inner()
+    ctx.asked.unwrap_or_default().into_inner()
 }

@@ -4,6 +4,9 @@ use std::collections::{BTreeSet, HashSet};
 use crate::Battery;
 use crate::hid::Coll;
 
+/// Products by vendor and product id, or a whole vendor without one.
+pub type Asked = BTreeSet<(u16, Option<u16>)>;
+
 /// What one poll knows: the HID collections, which products a driver already handled, and the results.
 /// Vendor drivers run first and claim their products, so the generic fallbacks skip them.
 #[derive(Default)]
@@ -13,8 +16,8 @@ pub struct Ctx {
     /// Bluetooth container ids already reported.
     pub bt_containers: HashSet<String>,
     pub out: Vec<Battery>,
-    /// What the drivers looked for: one product, or every product of a vendor.
-    pub asked: RefCell<BTreeSet<(u16, Option<u16>)>>,
+    /// Kept only to write down what the drivers look for.
+    pub asked: Option<RefCell<Asked>>,
 }
 
 impl Ctx {
@@ -56,11 +59,31 @@ impl Ctx {
 
     /// Distinct unclaimed products of a vendor.
     pub fn products(&self, vid: u16) -> Vec<(u16, u16)> {
-        self.asked.borrow_mut().insert((vid, None));
+        self.note(|| [(vid, None)]);
+        self.unclaimed(vid, |_| true)
+    }
+
+    /// Distinct unclaimed products of a vendor that `known` accepts.
+    pub fn products_in(&self, vid: u16, known: impl Fn(u16) -> bool) -> Vec<(u16, u16)> {
+        self.note(|| {
+            (0..=u16::MAX)
+                .filter(|&pid| known(pid))
+                .map(|pid| (vid, Some(pid)))
+        });
+        self.unclaimed(vid, known)
+    }
+
+    fn note<I: IntoIterator<Item = (u16, Option<u16>)>>(&self, ids: impl FnOnce() -> I) {
+        if let Some(asked) = &self.asked {
+            asked.borrow_mut().extend(ids());
+        }
+    }
+
+    fn unclaimed(&self, vid: u16, known: impl Fn(u16) -> bool) -> Vec<(u16, u16)> {
         let mut v: Vec<_> = self
             .colls
             .iter()
-            .filter(|c| c.vid == vid && !self.is_claimed(c.vid, c.pid))
+            .filter(|c| c.vid == vid && known(c.pid) && !self.is_claimed(c.vid, c.pid))
             .map(|c| (c.vid, c.pid))
             .collect();
         v.sort();
@@ -70,7 +93,7 @@ impl Ctx {
 
     /// Collections of one product that pass `pred`.
     pub fn find(&self, vid: u16, pid: u16, pred: impl Fn(&Coll) -> bool) -> Vec<Coll> {
-        self.asked.borrow_mut().insert((vid, Some(pid)));
+        self.note(|| [(vid, Some(pid))]);
         self.colls
             .iter()
             .filter(|c| c.vid == vid && c.pid == pid && pred(c))

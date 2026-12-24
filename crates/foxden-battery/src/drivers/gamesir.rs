@@ -58,10 +58,7 @@ fn key(pid: u16) -> String {
 }
 
 pub fn poll_game_sir(ctx: &mut Ctx) {
-    for (_, pid) in ctx.products(VID) {
-        if !is_nova(pid) {
-            continue;
-        }
+    for (_, pid) in ctx.products_in(VID, is_nova) {
         for c in ctx.find(VID, pid, |c| c.page == 0xFF7A && c.out_len >= 3) {
             let Some(level) = exchange(&c, &[0x00, 0x01, 0x01], 800, 19, parse_nova) else {
                 continue;

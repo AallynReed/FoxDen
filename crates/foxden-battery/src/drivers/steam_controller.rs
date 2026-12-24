@@ -51,9 +51,8 @@ fn read_battery(d: &Dev, legacy: bool, puck: bool) -> Option<(u8, bool)> {
 
 pub fn poll_steam_controller(ctx: &mut Ctx) {
     let colls: Vec<_> = ctx
-        .products(VID)
+        .products_in(VID, |pid| transport(pid).is_some())
         .into_iter()
-        .filter(|&(_, pid)| transport(pid).is_some())
         .flat_map(|(vid, pid)| {
             ctx.find(vid, pid, |c| {
                 c.page == 0xFF00 && c.in_len >= 15 && (pid != PUCK || c.usage == 0x01)

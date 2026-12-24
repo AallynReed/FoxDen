@@ -20,10 +20,7 @@ fn parse_frame(r: &[u8]) -> Option<u8> {
 }
 
 pub fn poll_raigor(ctx: &mut Ctx) {
-    for (vid, pid) in ctx.products(VID) {
-        if pid != 0x0066 && pid != 0x0064 {
-            continue;
-        }
+    for (vid, pid) in ctx.products_in(VID, |pid| matches!(pid, 0x0064 | 0x0066)) {
         for c in ctx.find(vid, pid, |c| {
             c.page == 0xFFB5 && c.usage == 0x0001 && c.in_len == 8 && c.out_len == 8
         }) {

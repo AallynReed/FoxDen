@@ -61,10 +61,9 @@ fn keyboard_name(c: &Coll, cable_pid: Option<u16>) -> String {
 
 pub fn poll_semico(ctx: &mut Ctx) {
     let mut products: Vec<u16> = ctx
-        .products(VID)
+        .products_in(VID, known)
         .into_iter()
         .map(|p| p.1)
-        .filter(|&p| known(p))
         .collect();
     let cable_pid = products.iter().copied().find(|&p| p != DONGLE);
     // The dongle first: a cable plugged in only to charge times out while the keyboard is on 2.4 GHz.

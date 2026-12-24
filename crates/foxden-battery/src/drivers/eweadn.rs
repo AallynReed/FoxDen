@@ -51,10 +51,8 @@ fn query(dev: &Dev, cmd: u8, sub: u8) -> Option<Vec<u8>> {
 }
 
 pub fn poll_eweadn(ctx: &mut Ctx) {
-    for (vid, pid) in ctx.products(VID) {
-        if pid != RECEIVER && pid != S9_ULTRA_CABLE {
-            continue;
-        }
+    let known = |pid| pid == RECEIVER || pid == S9_ULTRA_CABLE;
+    for (vid, pid) in ctx.products_in(VID, known) {
         let cable = pid == S9_ULTRA_CABLE;
         for coll in ctx.find(vid, pid, |c| {
             c.page == 0xFF00 && c.usage == 1 && c.feat_len == 64
