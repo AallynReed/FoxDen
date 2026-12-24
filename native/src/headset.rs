@@ -198,22 +198,6 @@ pub async fn headset_eq(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn saved_round_trips() {
-        let mut s = Saved::default();
-        s.values.insert(Control::Sidetone, 2);
-        s.values.insert(Control::AutoOff, 30);
-        s.eq = Some(vec![0, -4, 6, 0, 0, 0, 0, 0, 0, 20]);
-        let text = serde_json::to_string(&s).unwrap();
-        assert!(text.contains("\"sidetone\":2"));
-        assert_eq!(serde_json::from_str::<Saved>(&text).unwrap(), s);
-    }
-}
-
 /// A headset's ChatMix dial: game and chat, 0..=100.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Dial {
@@ -317,4 +301,20 @@ pub fn spawn_dial(app: AppHandle) {
 #[tauri::command]
 pub fn headset_dial() -> Option<Dial> {
     *lock(&DIAL)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_round_trips() {
+        let mut s = Saved::default();
+        s.values.insert(Control::Sidetone, 2);
+        s.values.insert(Control::AutoOff, 30);
+        s.eq = Some(vec![0, -4, 6, 0, 0, 0, 0, 0, 0, 20]);
+        let text = serde_json::to_string(&s).unwrap();
+        assert!(text.contains("\"sidetone\":2"));
+        assert_eq!(serde_json::from_str::<Saved>(&text).unwrap(), s);
+    }
 }
