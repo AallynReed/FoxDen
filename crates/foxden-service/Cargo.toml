@@ -17,6 +17,8 @@ foxden-xpack = { path = "../foxden-xpack" }
 foxden-release = { path = "../foxden-release" }
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
 windows-service = "0.8"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
