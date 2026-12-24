@@ -2004,9 +2004,12 @@ dependencies = [
 name = "foxden-xpack"
 version = "0.26.0"
 dependencies = [
+ "foxden-battery",
  "foxden-core",
  "foxden-fan",
+ "foxden-headset",
  "foxden-hid",
+ "foxden-macropad",
  "foxden-net",
  "hidapi",
  "serde_json",
