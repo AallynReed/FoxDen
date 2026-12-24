@@ -3,6 +3,8 @@ mod color;
 mod compose;
 pub mod conflicts;
 mod device;
+#[cfg(target_os = "linux")]
+pub mod dmi;
 mod effect;
 mod engine;
 mod hardware;
@@ -14,6 +16,8 @@ mod post;
 pub mod recover;
 mod scene;
 mod scripts;
+#[cfg(target_os = "linux")]
+pub mod tty;
 
 pub use backend::{Backend, VirtualBackend};
 pub use color::{Color, from_hex, to_hex};

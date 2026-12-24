@@ -61,6 +61,7 @@
 //! an opt-in that can be enabled with the `macos-shared-device` feature flag.
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+pub mod descriptor;
 mod error;
 mod ffi;
 
@@ -78,6 +79,7 @@ cfg_if! {
     if #[cfg(all(feature = "linux-native", target_os = "linux"))] {
         //#[cfg_attr(docsrs, doc(cfg(all(feature = "linux-native", target_os = "linux"))))]
         mod linux_native;
+        pub use linux_native::{collection, devices, place};
         use linux_native::HidApiBackend;
     } else if #[cfg(all(feature = "windows-native", target_os = "windows"))] {
         //#[cfg_attr(docsrs, doc(cfg(all(feature = "windows-native", target_os = "windows"))))]

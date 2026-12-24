@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-/// Windows error codes in a message, written `(0x000001B1)` or `(os error 433)`.
+/// System error codes in a message, written `(0x000001B1)` or `(os error 433)`.
 pub fn os_codes(text: &str) -> Vec<u32> {
     let mut codes = Vec::new();
     for (i, _) in text.match_indices('(') {
@@ -21,12 +21,16 @@ pub fn os_codes(text: &str) -> Vec<u32> {
     codes
 }
 
+/// ERROR_GEN_FAILURE, ERROR_DEV_NOT_EXIST, ERROR_NO_SUCH_DEVICE, ERROR_DEVICE_NOT_CONNECTED, ERROR_DEVICE_REMOVED
+#[cfg(not(target_os = "linux"))]
+const GONE: [u32; 5] = [31, 55, 433, 1167, 1617];
+/// EIO, ENXIO, ENODEV, EPROTO, ESHUTDOWN
+#[cfg(target_os = "linux")]
+const GONE: [u32; 5] = [5, 6, 19, 71, 108];
+
 /// A device that was unplugged, went to sleep or moved to another connection.
 pub fn unplugged(text: &str) -> bool {
-    // ERROR_GEN_FAILURE, ERROR_DEV_NOT_EXIST, ERROR_NO_SUCH_DEVICE, ERROR_DEVICE_NOT_CONNECTED, ERROR_DEVICE_REMOVED
-    os_codes(text)
-        .iter()
-        .any(|c| matches!(c, 31 | 55 | 433 | 1167 | 1617))
+    os_codes(text).iter().any(|c| GONE.contains(c))
 }
 
 /// Waits that double after each failure, up to a ceiling, and start over after a success.
@@ -68,6 +72,14 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "linux")]
+    fn a_missing_device_counts_as_unplugged() {
+        assert!(unplugged("G512: No such device (os error 19)"));
+        assert!(!unplugged("G512: Connection timed out (os error 110)"));
+    }
+
+    #[test]
+    #[cfg(windows)]
     fn the_reported_dropouts_count_as_unplugged() {
         for text in [
             "Logitech G515 Lightspeed TKL (cable): function 0x17: hidapi error: hid_write/GetOverlappedResult: (0x000001B1) A device which does not exist was specified.",

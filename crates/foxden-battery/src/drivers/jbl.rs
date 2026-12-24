@@ -1,25 +1,11 @@
-use std::ffi::CString;
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_IO_PENDING, GENERIC_READ, GetLastError, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
-};
-use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileA, FILE_FLAG_OVERLAPPED, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
-};
-use windows_sys::Win32::System::IO::{
-    CancelIoEx, DeviceIoControl, GetOverlappedResult, OVERLAPPED,
-};
-use windows_sys::Win32::System::Threading::{CreateEventA, WaitForSingleObject};
-
-use crate::hid::{Coll, Dev};
+use crate::hid::{Dev, feature_byte};
 use crate::util::hex4;
 use crate::{Battery, Ctx, Kind};
 
 const VID: u16 = 0x0ECB;
 const BATTERY_FEATURE: u16 = 0x000D;
-/// CTL_CODE(FILE_DEVICE_KEYBOARD, 100, METHOD_OUT_DIRECT, FILE_ANY_ACCESS).
-const IOCTL_HID_GET_FEATURE: u32 = 0x000B_0192;
 
 /// HIDV3 models: (pid, name, on the 2.4 GHz dongle).
 const HIDV3: &[(u16, &str, bool)] = &[
@@ -50,49 +36,6 @@ fn key(pid: u16) -> String {
     format!("jbl-{}:{}", hex4(VID), hex4(pid))
 }
 
-/// A numbered 2-byte feature report, read with an exact-size buffer.
-pub fn get_feature_byte(c: &Coll, id: u8) -> Option<u8> {
-    let path = CString::new(c.path.as_str()).ok()?;
-    unsafe {
-        let h = CreateFileA(
-            path.as_ptr() as _,
-            GENERIC_READ,
-            FILE_SHARE_READ | FILE_SHARE_WRITE,
-            std::ptr::null(),
-            OPEN_EXISTING,
-            FILE_FLAG_OVERLAPPED,
-            std::ptr::null_mut(),
-        );
-        if h == INVALID_HANDLE_VALUE {
-            return None;
-        }
-        let mut buf = [id, 0xFF];
-        let mut ov: OVERLAPPED = std::mem::zeroed();
-        ov.hEvent = CreateEventA(std::ptr::null(), 1, 0, std::ptr::null());
-        let mut got = 0u32;
-        let p = buf.as_mut_ptr();
-        let mut ok = DeviceIoControl(
-            h,
-            IOCTL_HID_GET_FEATURE,
-            p as _,
-            2,
-            p as _,
-            2,
-            &mut got,
-            &mut ov,
-        ) != 0;
-        if !ok && GetLastError() == ERROR_IO_PENDING {
-            if WaitForSingleObject(ov.hEvent, 200) != WAIT_OBJECT_0 {
-                CancelIoEx(h, &ov);
-            }
-            ok = GetOverlappedResult(h, &ov, &mut got, 1) != 0;
-        }
-        CloseHandle(ov.hEvent);
-        CloseHandle(h);
-        (ok && got == 2 && buf[0] == id).then_some(buf[1])
-    }
-}
-
 fn poll_hidv1(ctx: &mut Ctx) {
     for &(pid, iface, page, name) in HIDV1 {
         if ctx.is_claimed(VID, pid) {
@@ -103,10 +46,10 @@ fn poll_hidv1(ctx: &mut Ctx) {
         });
         for c in colls {
             // 68 = wireless link (01 = headset on), 49 = battery percent.
-            if get_feature_byte(&c, 0x68) != Some(1) {
+            if feature_byte(&c, 0x68) != Some(1) {
                 continue;
             }
-            let Some(percent) = get_feature_byte(&c, 0x49).filter(|&p| p <= 100) else {
+            let Some(percent) = feature_byte(&c, 0x49).filter(|&p| p <= 100) else {
                 continue;
             };
             let b = Battery {

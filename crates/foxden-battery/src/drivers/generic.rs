@@ -483,13 +483,10 @@ pub fn poll_generic_hid(ctx: &mut Ctx) {
         if kind == Kind::Other {
             kind = guess_kind(&name);
         }
-        let p = c.path.to_lowercase();
-        let bt = p.contains("00001124-0000-1000-8000-00805f9b34fb")
-            || p.contains("00001812-0000-1000-8000-00805f9b34fb");
         let b = Battery {
             key: ctx.stable_key(&format!("hid-{:04x}:{:04x}", c.vid, c.pid)),
             name,
-            via: if bt { "Bluetooth" } else { "USB" }.into(),
+            via: if c.bluetooth { "Bluetooth" } else { "USB" }.into(),
             kind,
             percent: Some(pct),
             ..Default::default()

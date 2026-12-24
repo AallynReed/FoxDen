@@ -9,6 +9,6 @@ foxden-core.workspace = true
 foxden-fan = { path = "../foxden-fan" }
 foxden-hid = { path = "../foxden-hid" }
 foxden-net = { path = "../foxden-net" }
-hidapi = "2"
+hidapi.workspace = true
 serialport = { version = "4", default-features = false }
 serde_json.workspace = true

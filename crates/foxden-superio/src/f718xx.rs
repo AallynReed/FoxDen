@@ -109,12 +109,10 @@ impl Monitor for F718xx {
         }
         for (i, out) in values.fans.iter_mut().enumerate() {
             let count = self.read_word(TACH[i]) as u32;
-            *out = (count > 0).then(|| {
-                if count < 0x0FFF {
-                    1.5e6 / count as f32
-                } else {
-                    0.0
-                }
+            *out = (count > 0).then_some(if count < 0x0FFF {
+                1.5e6 / count as f32
+            } else {
+                0.0
             });
         }
     }

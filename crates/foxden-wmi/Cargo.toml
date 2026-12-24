@@ -7,4 +7,6 @@ license.workspace = true
 [dependencies]
 foxden-core.workspace = true
 foxden-fan = { path = "../foxden-fan" }
+
+[target.'cfg(windows)'.dependencies]
 wmi = { version = "0.18", default-features = false }

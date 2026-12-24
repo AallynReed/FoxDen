@@ -149,7 +149,7 @@ pub fn temp(r: &[u8], at: usize) -> Option<f32> {
         return None;
     }
     let v = be16(r, at);
-    (v != DISCONNECTED).then(|| v as f32 / 100.0)
+    (v != DISCONNECTED).then_some(v as f32 / 100.0)
 }
 
 struct Hub {

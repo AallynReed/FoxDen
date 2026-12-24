@@ -184,12 +184,11 @@ fn poll_gamepad(c: &Coll, ctx: &Ctx) -> Option<Battery> {
             break v;
         }
     };
-    let bt = c.path.contains("00001124");
     if ultimate2(c.pid) && pct > 0 {
         LAST_ULTIMATE2.store(pct as i32, Ordering::Relaxed);
     }
     Some(Battery {
-        via: if bt { "Bluetooth" } else { "2.4 GHz receiver" }.into(),
+        via: if c.bluetooth { "Bluetooth" } else { "2.4 GHz receiver" }.into(),
         percent: Some(pct),
         charging: chg,
         grace_secs: 180,

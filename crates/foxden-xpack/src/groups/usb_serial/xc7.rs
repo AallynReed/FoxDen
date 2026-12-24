@@ -38,7 +38,7 @@ pub fn ring_report(colors: &[Color]) -> Vec<u8> {
 /// Liquid temperature in a 0x18 feature reply: little endian tenths of a degree, 0 when absent.
 pub fn liquid(reply: &[u8]) -> Option<f32> {
     let raw = u16::from_le_bytes([*reply.get(2)?, *reply.get(3)?]);
-    (raw != 0).then(|| raw as f32 / 10.0)
+    (raw != 0).then_some(raw as f32 / 10.0)
 }
 
 struct Ring;

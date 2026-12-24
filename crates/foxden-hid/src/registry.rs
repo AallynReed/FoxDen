@@ -50,7 +50,7 @@ impl Info {
     /// A device id that stays the same across runs and tells two identical devices apart.
     pub fn device_id(&self, family: &str) -> String {
         let tail = if self.serial.is_empty() {
-            format!("{:08x}", fnv(self.path.as_bytes()))
+            format!("{:08x}", fnv(crate::scan::place(&self.path).as_bytes()))
         } else {
             self.serial.clone()
         };

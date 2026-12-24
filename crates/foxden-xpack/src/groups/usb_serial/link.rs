@@ -75,6 +75,14 @@ pub struct Port {
     pub id: String,
 }
 
+#[cfg(target_os = "linux")]
+use foxden_core::tty::fixed_name;
+
+#[cfg(not(target_os = "linux"))]
+fn fixed_name(port: &str) -> String {
+    port.into()
+}
+
 /// Opens every serial port of a USB device with one of `pids`, at `baud` 8N1.
 pub fn open_serial(family: &str, vid: u16, pids: &[u16], baud: u32) -> Vec<Port> {
     let Ok(ports) = serialport::available_ports() else {
@@ -94,7 +102,7 @@ pub fn open_serial(family: &str, vid: u16, pids: &[u16], baud: u32) -> Vec<Port>
             .serial_number
             .clone()
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| p.port_name.clone());
+            .unwrap_or_else(|| fixed_name(&p.port_name));
         if seen.contains(&tail) {
             continue;
         }

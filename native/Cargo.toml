@@ -41,12 +41,14 @@ base64 = "0.23"
 serde.workspace = true
 serde_json.workspace = true
 tray-icon = "0.28"
-wmi = { version = "0.18", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
-windows-service = "0.8"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "renderer-femtovg-wgpu", "unstable-wgpu-30", "accessibility"] }
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+
+[target.'cfg(windows)'.dependencies]
+wmi = { version = "0.18", default-features = false }
+windows-service = "0.8"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Globalization",
