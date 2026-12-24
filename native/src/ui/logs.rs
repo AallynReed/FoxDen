@@ -6,7 +6,7 @@ use std::time::Duration;
 use slint::{ComponentHandle, Timer, TimerMode};
 use tauri::AppHandle;
 
-use super::{I18n, LogRow, LogsPage, LogsWindow, Theme, fill, light_theme, tr};
+use super::{I18n, LogRow, LogsPage, LogsWindow, Theme, fill, tr};
 use crate::log::{Entry, Level};
 
 struct Open {
@@ -37,6 +37,10 @@ fn short(level: Level) -> &'static str {
 }
 
 /// Minutes to add to UTC for local time, from the clock now.
+#[cfg(target_os = "linux")]
+use crate::linux::time::offset_ms;
+
+#[cfg(windows)]
 fn offset_ms() -> i64 {
     use windows_sys::Win32::Foundation::SYSTEMTIME;
     use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
@@ -114,31 +118,6 @@ fn plain(e: &Entry, offset: i64) -> String {
     format!("{} {} {}: {}", time(e.at, offset), short(e.level).to_lowercase(), e.source, e.text)
 }
 
-fn copy_text(text: &str) -> bool {
-    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
-    use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-    const CF_UNICODETEXT: u32 = 13;
-    let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
-    unsafe {
-        if OpenClipboard(std::ptr::null_mut()) == 0 {
-            return false;
-        }
-        EmptyClipboard();
-        let mem = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2);
-        let mut ok = false;
-        if !mem.is_null() {
-            let to = GlobalLock(mem) as *mut u16;
-            if !to.is_null() {
-                std::ptr::copy_nonoverlapping(wide.as_ptr(), to, wide.len());
-                GlobalUnlock(mem);
-                ok = !SetClipboardData(CF_UNICODETEXT, mem).is_null();
-            }
-        }
-        CloseClipboard();
-        ok
-    }
-}
-
 /// Follows a language change while the window is open.
 pub fn set_lang(app: &AppHandle, lang: &str) {
     LOGS.with_borrow(|slot| {
@@ -170,8 +149,7 @@ pub fn open(app: &AppHandle) {
         }
     };
     crate::gpu::watch(win.window());
-    win.global::<Theme>().set_light(light_theme());
-    win.global::<Theme>().set_motion(super::motion());
+    super::dress(&win.global::<Theme>());
     let lang = crate::i18n::language(&crate::state::lock(&super::shared(app)).config.settings.language);
     win.global::<I18n>().set_lang(lang.into());
     let a = app.clone();
@@ -192,7 +170,7 @@ pub fn open(app: &AppHandle) {
             let Some(o) = slot else { return };
             let offset = offset_ms();
             let text: Vec<String> = shown(o).into_iter().map(|e| plain(e, offset)).collect();
-            if copy_text(&text.join("\n")) {
+            if super::clipboard::copy(&text.join("\n")).is_ok() {
                 o.win.global::<LogsPage>().set_count(tr(&a, "Copied").into());
             }
         })

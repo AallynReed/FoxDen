@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apps;
+#[cfg_attr(target_os = "linux", path = "linux/autostart.rs")]
 mod autostart;
 mod battery;
 mod battery_history;
@@ -17,11 +18,15 @@ mod gpu;
 mod headset;
 mod i18n;
 mod key_maps;
+#[cfg(windows)]
 mod keys;
 mod links;
+#[cfg(target_os = "linux")]
+mod linux;
 mod mcp;
 mod mic_check;
 mod mixer;
+#[cfg_attr(target_os = "linux", path = "linux/modules.rs")]
 mod modules;
 mod priority;
 mod profiles;
@@ -29,6 +34,7 @@ mod report;
 mod service_lights;
 mod share;
 mod state;
+mod supports;
 mod volumes;
 mod canvas;
 mod changelog;
@@ -46,6 +52,9 @@ use tauri::{AppHandle, Manager};
 
 use state::{AppState, Shared, lock};
 
+#[cfg(target_os = "linux")]
+use linux::once::{already_running, watch_show};
+
 macro_rules! langs {
     ($($l:literal),*) => {
         fn lang_file(path: &str) -> Option<Vec<u8>> {
@@ -62,13 +71,16 @@ langs!(
     "zh-Hant"
 );
 
+#[cfg(windows)]
 const SHOW_EVENT: &str = "Local\\FoxDenNativeShow\0";
 
+#[cfg(windows)]
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 
 /// A second launch asks the first to show its window, then leaves. A restart waits for the first to go.
+#[cfg(windows)]
 fn already_running(restarted: bool) -> bool {
     use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
     use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, SetEvent};
@@ -93,6 +105,7 @@ fn already_running(restarted: bool) -> bool {
     }
 }
 
+#[cfg(windows)]
 fn watch_show(app: AppHandle) {
     use windows_sys::Win32::System::Threading::{CreateEventW, INFINITE, WaitForSingleObject};
     let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, wide(SHOW_EVENT).as_ptr()) } as usize;
@@ -172,7 +185,7 @@ fn main() {
     state::spawn_saver(shared);
     fans::start(&app, settings.fans_module, fan_backup);
     let after_update = updater::quiet_start();
-    if restarted || (!settings.start_minimized && !at_sign_in && !after_update) {
+    if restarted || (!(settings.start_minimized && tray::shows()) && !at_sign_in && !after_update) {
         ui::show(&app);
     }
     if gpu::run() {

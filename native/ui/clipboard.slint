@@ -1,0 +1,10 @@
+// Never shown: only a text field can put something on the clipboard.
+export component ClipboardField inherits Window {
+    public function put(text: string) {
+        field.text = text;
+        field.select-all();
+        field.copy();
+    }
+
+    field := TextInput { }
+}

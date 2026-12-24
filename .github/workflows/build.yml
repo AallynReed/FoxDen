@@ -65,9 +65,10 @@ jobs:
     timeout-minutes: 60
     env:
       CRATES: >-
-        -p hidapi -p foxden-8bitdo -p foxden-battery -p foxden-core -p foxden-fan -p foxden-goxlr
-        -p foxden-headset -p foxden-hid -p foxden-macropad -p foxden-macros -p foxden-net
-        -p foxden-openrgb -p foxden-release -p foxden-script -p foxden-xpack
+        -p hidapi -p foxden -p foxden-8bitdo -p foxden-battery -p foxden-client -p foxden-core
+        -p foxden-fan -p foxden-goxlr -p foxden-headset -p foxden-hid -p foxden-host
+        -p foxden-macropad -p foxden-macros -p foxden-mcp -p foxden-mixer -p foxden-net
+        -p foxden-openrgb -p foxden-release -p foxden-script -p foxden-vcable -p foxden-xpack
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -103,6 +104,21 @@ jobs:
         run: |
           sudo modprobe uhid || { sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)" && sudo modprobe uhid; }
           cargo test --locked -p foxden-hid --test uhid -- --ignored
+
+      - name: Start the app
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool wmctrl imagemagick dbus
+          cargo build --locked -p foxden
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash tools/linux_start.sh target/debug/foxden pictures
+
+      - name: Upload pictures
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-pictures
+          path: pictures
+          if-no-files-found: ignore
 
       - name: Save cache
         if: github.ref_type == 'branch' && steps.cache.outputs.cache-hit != 'true'

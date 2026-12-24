@@ -5,6 +5,8 @@ use std::sync::Mutex;
 
 use tauri::AppHandle;
 
+#[cfg(target_os = "linux")]
+use crate::linux::language as system_language;
 use crate::state::lock;
 
 /// Language of the loaded table, and the table itself.
@@ -16,12 +18,12 @@ pub fn set_choice(choice: &str) {
     *lock(&CHOICE) = choice.to_string();
 }
 
-/// The language FoxDen shows: the setting, or the Windows display language for "auto".
+/// The language FoxDen shows: the setting, or the system's own for "auto".
 pub fn language(choice: &str) -> String {
     if choice != "auto" && !choice.is_empty() {
         return choice.to_string();
     }
-    pick(&windows_language()).unwrap_or("en").to_string()
+    pick(&system_language()).unwrap_or("en").to_string()
 }
 
 pub fn current() -> String {
@@ -46,7 +48,8 @@ fn pick(tag: &str) -> Option<&'static str> {
     .find(|l| *l == base)
 }
 
-fn windows_language() -> String {
+#[cfg(windows)]
+fn system_language() -> String {
     use windows_sys::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
     let mut buf = [0u16; 85];
     let n = unsafe { LCIDToLocaleName(GetUserDefaultUILanguage() as u32, buf.as_mut_ptr(), 85, 0) };
