@@ -17,8 +17,18 @@ SUBSYSTEM==\"usb\", ENV{DEVTYPE}==\"usb_device\", GOTO=\"foxden_usb\"
 GOTO=\"foxden_end\"
 ";
 
+/// The rules after it are for the first interface alone.
+const FIRST_ONLY: &str = "\
+ATTRS{bInterfaceNumber}==\"00\", GOTO=\"foxden_first\"
+GOTO=\"foxden_typing\"
+
+LABEL=\"foxden_first\"
+# These devices are driven on the interface a keyboard types on, or may be.
+";
+
 /// Comes after the devices that need it.
-const TYPING: &str = "\
+const TYPING: &str = "
+LABEL=\"foxden_typing\"
 # No access to the interface a USB keyboard types on.
 ATTRS{bInterfaceClass}==\"03\", ATTRS{bInterfaceProtocol}==\"01\", GOTO=\"foxden_end\"
 ";
@@ -110,6 +120,7 @@ fn rules() -> String {
     let mut out = HEAD.to_string();
     let whole = vendors();
     out += "\nLABEL=\"foxden_hid\"\n";
+    out += FIRST_ONLY;
     hid_rules(&mut out, first());
     out += TYPING;
     for vid in &whole {

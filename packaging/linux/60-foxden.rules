@@ -7,6 +7,11 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", GOTO="foxden_usb"
 GOTO="foxden_end"
 
 LABEL="foxden_hid"
+ATTRS{bInterfaceNumber}=="00", GOTO="foxden_first"
+GOTO="foxden_typing"
+
+LABEL="foxden_first"
+# These devices are driven on the interface a keyboard types on, or may be.
 KERNELS=="*:03F0:028C.*|*:03F0:0294.*|*:03F0:048C.*|*:03F0:068C.*|*:03F0:098C.*|*:03F0:0D8B.*|*:03F0:0F8B.*|*:03F0:0F8F.*", TAG+="uaccess"
 KERNELS=="*:0414:7A5E.*", TAG+="uaccess"
 KERNELS=="*:0416:5020.*", TAG+="uaccess"
@@ -42,6 +47,8 @@ KERNELS=="*:264A:07D1.*|*:264A:1FA4.*|*:264A:219A.*|*:264A:219B.*|*:264A:219C.*|
 KERNELS=="*:26CE:01C4.*", TAG+="uaccess"
 KERNELS=="*:2E88:B30A.*", TAG+="uaccess"
 KERNELS=="*:3151:4002.*|*:3151:4003.*", TAG+="uaccess"
+
+LABEL="foxden_typing"
 # No access to the interface a USB keyboard types on.
 ATTRS{bInterfaceClass}=="03", ATTRS{bInterfaceProtocol}=="01", GOTO="foxden_end"
 KERNELS=="*:046D:*", TAG+="uaccess"
