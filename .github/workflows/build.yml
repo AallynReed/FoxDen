@@ -94,7 +94,7 @@ jobs:
       - name: Install a made-up screen and fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth openbox xdotool wmctrl imagemagick dbus fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends xvfb xauth openbox xdotool wmctrl imagemagick dbus fonts-dejavu-core libxkbcommon-x11-0
           fc-match system-ui
           fc-match sans-serif
 
