@@ -14,6 +14,7 @@
 
 <!-- Platforms -->
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)
+![Linux](https://img.shields.io/badge/Linux-early_version-FCC624?style=for-the-badge&logo=linux&logoColor=black)
 
 <!-- Tech stack -->
 ![Rust](https://img.shields.io/badge/Rust-000000?style=for-the-badge&logo=rust&logoColor=white)
@@ -147,6 +148,21 @@ Download the setup program from [releases](../../releases) and run it. It instal
 [PawnIO](https://pawnio.eu) driver and a small service for RAM and fans.
 
 Windows SmartScreen warns about it because it is not code signed.
+
+### Linux
+
+The Linux version is new. It controls network lights and lights from an OpenRGB server. USB devices,
+the lights of PC parts, fans, audio and macros do not work there yet.
+
+Download the package for your system from [releases](../../releases) and install it from that folder:
+
+| System | Command |
+| --- | --- |
+| Ubuntu 24.04, Mint 22, Debian 13 or newer | `sudo apt install ./foxden_*_amd64.deb` |
+| Fedora | `sudo dnf install ./foxden-*.x86_64.rpm` |
+| Arch, CachyOS | `sudo pacman -U ./foxden-*-x86_64.pkg.tar.zst` |
+
+When a new version is out, FoxDen opens its download page.
 
 ## Build
 

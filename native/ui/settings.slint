@@ -1,4 +1,4 @@
-import { Theme, I18n, Heading, Hint, Button, Slider, Toggle, Select, Scroll, Mark, RowFace, Frame, Card, Glyph, Segments, Ring, Scrim } from "widgets.slint";
+import { Theme, I18n, System, Heading, Hint, Button, Slider, Toggle, Select, Scroll, Mark, RowFace, Frame, Card, Glyph, Segments, Ring, Scrim } from "widgets.slint";
 import { ColourRow } from "devices.slint";
 
 export struct ChangeRow {
@@ -214,7 +214,7 @@ export global SettingsPage {
     in property <string> conflict-names;
     in-out property <int> find;
     pure callback hit(string, string) -> bool;
-    pure callback misses([string], [bool]) -> string;
+    pure callback misses([string], [bool], [bool]) -> string;
 
     in-out property <string> sheet;
     callback close-sheet();
@@ -418,9 +418,10 @@ component Row inherits Rectangle {
 
 component Group inherits Rectangle {
     in property <string> title;
+    in property <bool> cond: true;
     in property <int> hits;
     out property <bool> whole: Find.q != "" && SettingsPage.hit(Find.q, title);
-    out property <bool> shown: Find.q == "" || whole || hits > 0;
+    out property <bool> shown: cond && (Find.q == "" || whole || hits > 0);
     visible: shown;
     height: shown ? box.height + 12px : 0px;
     accessible-role: groupbox;
@@ -495,6 +496,7 @@ component FeaturesSec inherits Group {
     }
     d := Row {
         label: I18n.t("Fans");
+        cond: System.fans;
         hint: I18n.t("With Lighting and Fans off, FoxDen removes its service and PawnIO. Windows asks for administrator rights.");
         note: SettingsPage.modules-ok ? SettingsPage.modules-outcome : "";
         problem: SettingsPage.modules-ok ? "" : SettingsPage.modules-outcome;
@@ -503,7 +505,7 @@ component FeaturesSec inherits Group {
     }
     e := Row {
         label: I18n.t("Batteries");
-        hint: I18n.t("Shows wireless devices' battery levels in the tray.");
+        hint: System.tray ? I18n.t("Shows wireless devices' battery levels in the tray.") : "";
         whole: root.whole || f.hit || h.hit || k.hit;
         Toggle { label: I18n.t("Batteries"); on: SettingsPage.battery-tray; toggled(v) => { SettingsPage.set-flag("battery_tray", v); } }
     }
@@ -520,6 +522,7 @@ component FeaturesSec inherits Group {
     }
     k := Row {
         label: I18n.t("Battery icons");
+        cond: System.tray;
         hint: I18n.t("Sets how the battery icons in the tray look.");
         sub: true;
         whole: root.whole || e.hit;
@@ -527,7 +530,8 @@ component FeaturesSec inherits Group {
     }
     h := Row {
         label: I18n.t("Battery history");
-        hint: I18n.t("Shows each device's battery level over the last 30 days. Clicking a battery icon in the tray opens it too.");
+        hint: System.tray ? I18n.t("Shows each device's battery level over the last 30 days. Clicking a battery icon in the tray opens it too.")
+            : I18n.t("Shows each device's battery level over the last 30 days.");
         sub: true;
         whole: root.whole || e.hit;
         Button { text: I18n.t("Open"); clicked => { SettingsPage.open-battery(); } }
@@ -658,7 +662,7 @@ component SourcesSec inherits Group {
                 label: I18n.t("Port");
                 sub: true;
                 whole: true;
-                Entry { width: 200px; label: I18n.t("Port"); placeholder: "COM3"; mono: true; value: s.port; edited(t) => { SettingsPage.strip-edit(i, "port", t); } commit(t) => { SettingsPage.strip-commit(i, "port", t); } }
+                Entry { width: 200px; label: I18n.t("Port"); placeholder: System.serial-port; mono: true; value: s.port; edited(t) => { SettingsPage.strip-edit(i, "port", t); } commit(t) => { SettingsPage.strip-commit(i, "port", t); } }
             }
             Row {
                 label: I18n.t("Protocol");
@@ -739,6 +743,7 @@ component SourcesSec inherits Group {
 }
 
 component VmicSec inherits Group {
+    cond: System.sound;
     title: I18n.t("Virtual microphone");
     hits: (a.hit ? 1 : 0) + (d.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0);
     a := Row {
@@ -775,17 +780,19 @@ component WindowSec inherits Group {
     title: I18n.t("Window");
     hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (c.hit ? 1 : 0) + (d.hit ? 1 : 0) + (e.hit ? 1 : 0);
     a := Row {
-        label: I18n.t("Start with Windows");
+        label: System.linux ? I18n.t("Start at sign-in") : I18n.t("Start with Windows");
         whole: root.whole;
-        Toggle { label: I18n.t("Start with Windows"); on: SettingsPage.autostart; toggled(v) => { SettingsPage.set-flag("autostart", v); } }
+        Toggle { label: System.linux ? I18n.t("Start at sign-in") : I18n.t("Start with Windows"); on: SettingsPage.autostart; toggled(v) => { SettingsPage.set-flag("autostart", v); } }
     }
     b := Row {
         label: I18n.t("Start minimised");
+        cond: System.tray;
         whole: root.whole;
         Toggle { label: I18n.t("Start minimised"); on: SettingsPage.start-minimized; toggled(v) => { SettingsPage.set-start-minimized(v); } }
     }
     c := Row {
         label: I18n.t("Close to tray");
+        cond: System.tray;
         whole: root.whole;
         Toggle { label: I18n.t("Close to tray"); on: SettingsPage.close-to-tray; toggled(v) => { SettingsPage.set-close-to-tray(v); } }
     }
@@ -816,7 +823,7 @@ component LanguageSec inherits Group {
     hits: a.hit ? 1 : 0;
     a := Row {
         label: I18n.t("Language");
-        hint: I18n.t("Automatic follows the Windows display language.");
+        hint: System.linux ? I18n.t("Automatic follows the system language.") : I18n.t("Automatic follows the Windows display language.");
         whole: root.whole;
         Select { width: 200px; options: SettingsPage.languages; index: SettingsPage.language-index; label: I18n.t("Language"); selected(i) => { SettingsPage.set-language(i); } }
     }
@@ -832,6 +839,7 @@ component UpdatesSec inherits Group {
     }
     b := Row {
         label: I18n.t("Install updates automatically");
+        cond: !System.linux;
         whole: root.whole;
         Toggle { label: I18n.t("Install updates automatically"); on: SettingsPage.auto-update; toggled(v) => { SettingsPage.set-flag("auto_update", v); } }
     }
@@ -844,6 +852,7 @@ component UpdatesSec inherits Group {
 }
 
 component ConflictsSec inherits Group {
+    cond: !System.linux;
     title: I18n.t("Conflicting software");
     hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0) + (root.name-hit ? 1 : 0);
     property <int> shown-group: -1;
@@ -933,7 +942,8 @@ component AiSec inherits Group {
     hits: (a.hit ? 1 : 0) + (b.hit ? 1 : 0);
     a := Row {
         label: I18n.t("Let AI assistants control FoxDen");
-        hint: I18n.t("Apps like Claude Desktop can change lighting, profiles and audio, and read sensors. Fan curve changes need your approval on screen.");
+        hint: System.linux ? I18n.t("Apps like Claude Desktop can change lighting and profiles.")
+            : I18n.t("Apps like Claude Desktop can change lighting, profiles and audio, and read sensors. Fan curve changes need your approval on screen.");
         whole: root.whole;
         Toggle { label: I18n.t("Let AI assistants control FoxDen"); on: SettingsPage.ai-access; toggled(v) => { SettingsPage.set-flag("ai_access", v); } }
     }
@@ -946,13 +956,15 @@ component AiSec inherits Group {
 }
 
 component IndexItem inherits Rectangle {
+    in property <bool> cond: true;
     in property <string> text;
     in property <string> icon;
     in property <bool> selected;
     in property <bool> dim;
     in property <int> count;
     callback clicked;
-    height: 36px;
+    visible: cond;
+    height: cond ? 36px : 0px;
     accessible-role: list-item;
     accessible-label: text;
     accessible-item-selectable: true;
@@ -1005,6 +1017,7 @@ component IndexItem inherits Rectangle {
 export component SettingsPanel inherits Rectangle {
     private property <length> iw: root.width < 1000px ? 168px : 220px;
     private property <[string]> names: [s0.title, s1.title, s2.title, s3.title, s4.title, s5.title, s6.title, s7.title, s8.title];
+    private property <[bool]> offered: [s0.cond, s1.cond, s2.cond, s3.cond, s4.cond, s5.cond, s6.cond, s7.cond, s8.cond];
     private property <[string]> icons: [
         "M2.5 2.5h4v4h-4zM9.5 2.5h4v4h-4zM2.5 9.5h4v4h-4zM9.5 9.5h4v4h-4z",
         "M5 1.5v4M11 1.5v4M3 5.5h10v2a5 5 0 0 1-10 0zM8 12.5v2",
@@ -1025,7 +1038,7 @@ export component SettingsPanel inherits Rectangle {
     private property <int> picked: -1;
     private property <length> jump;
     private property <int> current: root.picked >= 0 && sc.goal == root.jump ? root.picked : root.passed;
-    private property <string> missed: SettingsPage.misses(root.names, root.shows);
+    private property <string> missed: SettingsPage.misses(root.names, root.offered, root.shows);
     private property <int> find: SettingsPage.find;
     changed find => { search.focus(); }
     init => { Find.q = ""; }
@@ -1094,6 +1107,7 @@ export component SettingsPanel inherits Rectangle {
                     }
                 }
                 for n[i] in root.names: IndexItem {
+                    cond: root.offered[i];
                     text: n;
                     icon: root.icons[i];
                     selected: root.current == i && (Find.q == "" || root.shows[i]);
@@ -1401,7 +1415,7 @@ export component SettingsSheets inherits Rectangle {
                     spacing: 8px;
                     alignment: start;
                     Button {
-                        text: I18n.t("Install now");
+                        text: System.linux ? I18n.t("Open the download page") : I18n.t("Install now");
                         primary: true;
                         enabled: !SettingsPage.update-busy;
                         init => { self.focus(); }

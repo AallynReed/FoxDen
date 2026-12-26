@@ -133,7 +133,7 @@ mod tests {
         fn call(&mut self, tool: &str, args: &Value, client: &str, waiting: &mut dyn FnMut()) -> Result<String, String> {
             match tool {
                 "pause" => Err("nope".into()),
-                "propose_fan_curves" => {
+                "detect_devices" => {
                     waiting();
                     waiting();
                     Ok(format!("from {client}"))
@@ -174,9 +174,11 @@ mod tests {
     fn tools_list_gives_every_tool_a_schema() {
         let mut s = Server::new(Echo);
         let r = ask(&mut s, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
-        let tools = r["result"]["tools"].as_array().unwrap();
-        assert!(tools.len() >= 15);
-        for t in tools {
+        let given = r["result"]["tools"].as_array().unwrap();
+        assert!(given.len() >= 15 && given.iter().any(|t| t["name"] == "set_effect"));
+        assert_eq!(given.iter().any(|t| t["name"] == "get_audio"), cfg!(windows));
+        let tools = crate::tools::all();
+        for t in &tools {
             assert!(t["name"].is_string() && t["description"].is_string(), "{t}");
             assert_eq!(t["inputSchema"]["type"], "object", "{t}");
             assert!(t["inputSchema"]["properties"].is_object(), "{t}");
@@ -207,7 +209,7 @@ mod tests {
     #[test]
     fn the_client_name_reaches_the_app_cleaned() {
         let mut s = Server::new(Echo);
-        let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "propose_fan_curves"}});
+        let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "detect_devices"}});
         assert_eq!(ask(&mut s, call.clone())["result"]["content"][0]["text"], "from ");
         let name = format!("Claude\u{202e}\n Desktop\u{200b}\x07 {}", "x".repeat(80));
         ask(&mut s, json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": name}}}));
@@ -224,14 +226,14 @@ mod tests {
         let mut s = Server::new(Echo);
         let mut sent = Vec::new();
         let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {"name": "propose_fan_curves", "_meta": {"progressToken": "t1"}}});
+            "params": {"name": "detect_devices", "_meta": {"progressToken": "t1"}}});
         s.handle(&call.to_string(), &mut |n| sent.push(n));
         assert_eq!(sent.len(), 2);
         assert_eq!(sent[1]["method"], "notifications/progress");
         assert_eq!(sent[1]["params"]["progressToken"], "t1");
         assert_eq!(sent[1]["params"]["progress"], 2);
         sent.clear();
-        let call = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "propose_fan_curves"}});
+        let call = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "detect_devices"}});
         s.handle(&call.to_string(), &mut |n| sent.push(n));
         assert!(sent.is_empty());
     }

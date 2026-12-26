@@ -63,6 +63,12 @@ jobs:
         with:
           name: FoxDen-setup
 
+      - name: Download Linux packages
+        uses: actions/download-artifact@v8
+        with:
+          name: FoxDen-linux
+          path: linux
+
       - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,14 +78,16 @@ jobs:
             echo "::error::Release $GITHUB_REF_NAME already exists"
             exit 1
           fi
-          sha256sum -- *-setup.exe > SHA256SUMS.txt
+          mv linux/* .
+          sha256sum -- *-setup.exe *.deb *.rpm *.pkg.tar.zst > SHA256SUMS.txt
           cat SHA256SUMS.txt
           file="$(echo *-setup.exe)"
           jq -n --arg v "${GITHUB_REF_NAME#v}" --arg sig "$(cat "$file.sig")" \
             --arg url "https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME/$file" \
+            --arg page "https://github.com/$GH_REPO/releases/tag/$GITHUB_REF_NAME" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            '{version: $v, pub_date: $date, platforms: {"windows-x86_64": {signature: $sig, url: $url}}}' > latest.json
+            '{version: $v, pub_date: $date, platforms: {"windows-x86_64": {signature: $sig, url: $url}, "linux-x86_64": {url: $page}}}' > latest.json
           cp repo/changelog.json changelog.json
           jq -r --arg v "${GITHUB_REF_NAME#v}" -f repo/packaging/notes.jq changelog.json > notes.md
-          gh release create "$GITHUB_REF_NAME" "$file" "$file.sig" latest.json SHA256SUMS.txt changelog.json \
+          gh release create "$GITHUB_REF_NAME" "$file" "$file.sig" *.deb *.rpm *.pkg.tar.zst latest.json SHA256SUMS.txt changelog.json \
             --draft --verify-tag --notes-file notes.md --title "FoxDen ${GITHUB_REF_NAME#v}"

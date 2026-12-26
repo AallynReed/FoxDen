@@ -342,12 +342,17 @@ fn heal(
 }
 
 /// The settings folder's name under `%APPDATA%`.
+#[cfg(windows)]
 const FOLDER: &str = "com.foxden.desktop";
 
-/// Where everything the app keeps goes: `FOXDEN_CONFIG_DIR` if set, otherwise `%APPDATA%\com.foxden.desktop`.
+/// Where everything the app keeps goes: `FOXDEN_CONFIG_DIR` if set, otherwise `%APPDATA%\com.foxden.desktop`,
+/// or `~/.config/foxden` on Linux.
 pub fn dir() -> PathBuf {
     match std::env::var_os("FOXDEN_CONFIG_DIR") {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        #[cfg(target_os = "linux")]
+        _ => crate::linux::config_home().join("foxden"),
+        #[cfg(windows)]
         _ => {
             let appdata = PathBuf::from(std::env::var_os("APPDATA").unwrap_or_default());
             let dir = appdata.join(FOLDER);
@@ -358,9 +363,11 @@ pub fn dir() -> PathBuf {
 }
 
 /// The folder the app used while it was called FoxRGB.
+#[cfg(windows)]
 const OLD_FOLDER: &str = "com.foxrgb.desktop";
 
 /// Copies an older install's folder over once, the first time the new one is missing.
+#[cfg(windows)]
 fn adopt(old: &Path, new: &Path) {
     if new.exists() || !old.is_dir() {
         return;
@@ -370,6 +377,7 @@ fn adopt(old: &Path, new: &Path) {
     }
 }
 
+#[cfg(windows)]
 fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {

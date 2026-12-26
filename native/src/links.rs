@@ -5,7 +5,8 @@ const KOFI: &str = "https://ko-fi.com/aallyn";
 const PAYPAL: &str = "https://paypal.me/waterin";
 
 pub fn open(url: &str) -> Result<(), String> {
-    std::process::Command::new("explorer")
+    let opener = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(opener)
         .arg(url)
         .spawn()
         .map(|_| ())

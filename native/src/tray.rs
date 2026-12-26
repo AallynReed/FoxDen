@@ -60,7 +60,7 @@ pub fn create(app: &AppHandle) {
             .with_tooltip("FoxDen")
             .with_menu(Box::new(menu(app, &first)))
             .with_menu_on_left_click(false);
-        if let Ok(icon) = Icon::from_resource(1, None) {
+        if let Some(icon) = picture() {
             b = b.with_icon(icon);
         }
         if let Some(g) = guid {
@@ -68,6 +68,7 @@ pub fn create(app: &AppHandle) {
         }
         b.build()
     };
+    #[cfg(windows)]
     forget_icon();
     match builder(Some(guid())).or_else(|_| builder(None)) {
         Ok(tray) => TRAY.with_borrow_mut(|t| *t = Some(tray)),
@@ -157,6 +158,27 @@ fn on_menu(app: &AppHandle, id: &str) {
     }
 }
 
+#[cfg(windows)]
+fn picture() -> Option<Icon> {
+    Icon::from_resource(1, None).ok()
+}
+
+#[cfg(target_os = "linux")]
+fn picture() -> Option<Icon> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(include_bytes!("../icons/icon.png"))).read_info().ok()?;
+    let mut rgba = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut rgba).ok()?;
+    Icon::from_rgba(rgba, info.width, info.height).ok()
+}
+
+/// Whether the desktop shows tray icons. A window hidden without one could not be brought back.
+pub fn shows() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::linux::desktop::has_tray();
+    #[cfg(windows)]
+    true
+}
+
 /// A fixed identity for the main icon, so a balloon can be shown on it. Tied to the exe path like Windows ties it.
 fn guid() -> u128 {
     let exe = std::env::current_exe().unwrap_or_default();
@@ -167,6 +189,7 @@ fn guid() -> u128 {
     h
 }
 
+#[cfg(windows)]
 fn notify_data() -> windows_sys::Win32::UI::Shell::NOTIFYICONDATAW {
     use windows_sys::Win32::UI::Shell::{NIF_GUID, NOTIFYICONDATAW};
     let mut nid: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
@@ -177,11 +200,13 @@ fn notify_data() -> windows_sys::Win32::UI::Shell::NOTIFYICONDATAW {
 }
 
 /// Removes an icon a force-closed FoxDen left behind under the same identity.
+#[cfg(windows)]
 fn forget_icon() {
     use windows_sys::Win32::UI::Shell::{NIM_DELETE, Shell_NotifyIconW};
     unsafe { Shell_NotifyIconW(NIM_DELETE, &notify_data()) };
 }
 
+#[cfg(windows)]
 fn copy_wide(into: &mut [u16], text: &str) {
     let n = into.len() - 1;
     for (slot, c) in into.iter_mut().zip(text.encode_utf16().take(n).chain(std::iter::repeat(0))) {
@@ -189,7 +214,11 @@ fn copy_wide(into: &mut [u16], text: &str) {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub use crate::linux::desktop::notify;
+
 /// A Windows notification from the tray icon.
+#[cfg(windows)]
 pub fn notify(title: &str, body: &str) {
     use windows_sys::Win32::UI::Shell::{
         NIF_INFO, NIIF_INFO, NIIF_RESPECT_QUIET_TIME, NIM_MODIFY, Shell_NotifyIconW,

@@ -3,7 +3,6 @@
 
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
 use windows::Win32::Media::Audio::Endpoints::{IAudioEndpointVolume, IAudioMeterInformation};
 use windows::Win32::Media::Audio::{
     AudioSessionStateActive, AudioSessionStateExpired, DEVICE_STATE_ACTIVE, IAudioSessionControl,
@@ -14,32 +13,11 @@ use windows::core::Interface;
 
 use crate::Result;
 use crate::park::lower;
+pub use crate::records::{AppVolume, DeviceVolume};
 use crate::system::{enumerator, err, id_of, name_of, processes};
 
 /// The session and device lists are read again after this; levels are read on every call.
 const STALE: Duration = Duration::from_secs(2);
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct AppVolume {
-    pub exe: String,
-    /// Id of the output it plays on.
-    pub endpoint: String,
-    pub volume: f32,
-    pub muted: bool,
-    pub peak: f32,
-    pub active: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct DeviceVolume {
-    pub id: String,
-    pub name: String,
-    pub capture: bool,
-    pub default: bool,
-    pub volume: f32,
-    pub muted: bool,
-    pub peak: f32,
-}
 
 struct Session {
     key: (String, String),

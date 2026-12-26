@@ -31,6 +31,12 @@ succeeds. Updates (`/UPDATE`) never install it; the app's Install button does it
 Uninstalling runs `vcable remove`, which removes VB-CABLE (`-h -u -H`) only when that value says
 FoxDen installed it.
 
+## Linux
+
+`linux/nfpm.yaml` describes the `.deb`, `.rpm` and Arch packages, which [nfpm](https://nfpm.goreleaser.com)
+builds. They hold the app, `foxden-mcp`, the menu entry and the icons. `tools/linux_package.sh` installs
+one in a container of a distro and starts FoxDen there on a made-up screen.
+
 ## Releases
 
 Releases are built on GitHub only. A setup program built on your own machine is for testing.

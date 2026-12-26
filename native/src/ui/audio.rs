@@ -772,7 +772,7 @@ fn act(app: &AppHandle, what: &str, x: &str, y: &str) {
             let note = match share_code(app) {
                 Ok(code) => {
                     with_win(|w| w.global::<AudioPage>().set_pf_code(code.clone().into()));
-                    tr(app, if copy_text(&code) { "Share code copied." } else { "Copy the code from the box." })
+                    tr(app, if super::clipboard::copy(&code).is_ok() { "Share code copied." } else { "Copy the code from the box." })
                 }
                 Err(e) => e,
             };
@@ -1428,36 +1428,12 @@ fn export(app: &AppHandle) -> Result<String, String> {
         .filter(|c| c.is_alphanumeric() || *c == '_' || *c == ' ' || *c == '-')
         .collect();
     let code = crate::profiles::sound_code(serde_json::from_value(p).map_err(|e| e.to_string())?);
+    #[cfg(target_os = "linux")]
+    let dir = crate::linux::downloads();
+    #[cfg(windows)]
     let dir = std::path::PathBuf::from(std::env::var_os("USERPROFILE").ok_or("no user folder")?).join("Downloads");
     let path = dir.join(format!("{}.foxsound", if name.is_empty() { "profile" } else { &name }));
     std::fs::write(&path, format!("{code}\n")).map_err(|e| e.to_string())?;
     Ok(path.display().to_string())
 }
 
-fn copy_text(text: &str) -> bool {
-    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
-    use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-    use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
-    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    unsafe {
-        if OpenClipboard(windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow()) == 0 {
-            return false;
-        }
-        EmptyClipboard();
-        let mem = GlobalAlloc(GMEM_MOVEABLE, wide.len() * 2);
-        let mut ok = false;
-        if !mem.is_null() {
-            let p = GlobalLock(mem) as *mut u16;
-            if !p.is_null() {
-                std::ptr::copy_nonoverlapping(wide.as_ptr(), p, wide.len());
-                GlobalUnlock(mem);
-                ok = !SetClipboardData(CF_UNICODETEXT as u32, mem).is_null();
-            }
-            if !ok {
-                windows_sys::Win32::Foundation::GlobalFree(mem);
-            }
-        }
-        CloseClipboard();
-        ok
-    }
-}

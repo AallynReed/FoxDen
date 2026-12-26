@@ -4,13 +4,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
 use foxden_audio::AudioCapture;
 use foxden_core::recover::{Backoff, unplugged};
 use foxden_core::{
     Backend, DeviceKind, Effect, EffectInfo, Engine, Frame, Hardware, HardwareSetting, Inputs,
-    KeyInfo, Layer, Post, PostInfo, ease_readings, key_layout, presses_on,
+    KeyInfo, Layer, PostInfo, ease_readings, key_layout, presses_on,
 };
 use foxden_openrgb::OpenRgbBackend;
+#[cfg(windows)]
 use foxden_screen::ScreenCapture;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -18,7 +20,12 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::config::{self, Config, Profile, Settings};
 use crate::detect::{self, Detected, Found, Live, Watch};
+#[cfg(windows)]
 use crate::keys::KeyCapture;
+#[cfg(target_os = "linux")]
+use crate::linux::inputs::{AudioCapture, KeyCapture, ScreenCapture};
+#[cfg(target_os = "linux")]
+pub use crate::linux::time::clock;
 use crate::tray;
 
 /// Every pass is a full one while the board's memory driver may still be coming up.
@@ -241,7 +248,7 @@ impl AppState {
 
     /// Built-in effects and the custom ones that compile.
     pub fn catalog(&self) -> Vec<EffectInfo> {
-        let mut list = Effect::catalog();
+        let mut list = crate::supports::effects();
         for def in &self.config.custom_effects {
             if let Some(p) = def["name"].as_str().and_then(|n| self.engine.scripts.get(n)) {
                 list.push(crate::custom::info(p));
@@ -293,7 +300,7 @@ impl AppState {
             effect: self.engine.effect.clone(),
             layers: self.engine.layers.clone(),
             overrides: self.engine.overrides.clone().into_iter().collect(),
-            post_catalog: Post::catalog(),
+            post_catalog: crate::supports::layer_effects(),
             key_layout: key_layout(),
             key_maps: self.config.key_maps.clone(),
             brightness: self.engine.brightness,
@@ -849,6 +856,20 @@ fn timed(
     out
 }
 
+/// Graphics cards, and memory and board lighting when this process may reach them.
+/// Memory needs PawnIO and administrator rights, or the installed service that has them.
+#[cfg(windows)]
+fn own_board() -> (Vec<Box<dyn Backend>>, bool) {
+    let mut backends = foxden_gpu::probe();
+    let Ok(memory) = foxden_smbus::probe() else {
+        return (backends, false);
+    };
+    backends.extend(memory.into_iter().map(Steady::wrap));
+    backends.extend(foxden_superio::lights());
+    backends.extend(foxden_wmi::lights());
+    (backends, true)
+}
+
 /// The backends of one group and the reason there are none, if it failed.
 fn connect(label: &str, settings: &Settings) -> (Vec<Box<dyn Backend>>, Option<String>) {
     match label {
@@ -862,19 +883,13 @@ fn connect(label: &str, settings: &Settings) -> (Vec<Box<dyn Backend>>, Option<S
             (backends, None)
         }
         "board" => {
-            let mut backends = foxden_gpu::probe();
-            // Memory needs PawnIO and administrator rights, or the installed service that has them.
-            match foxden_smbus::probe() {
-                Ok(more) => {
-                    backends.extend(more.into_iter().map(Steady::wrap));
-                    backends.extend(foxden_superio::lights());
-                    backends.extend(foxden_wmi::lights());
-                }
-                Err(_) => {
-                    if let Some(service) = crate::service_lights::probe() {
-                        backends.push(Steady::wrap(Box::new(service)));
-                    }
-                }
+            #[cfg(windows)]
+            let (mut backends, reached) = own_board();
+            // On Linux only the service reaches these.
+            #[cfg(target_os = "linux")]
+            let (mut backends, reached): (Vec<Box<dyn Backend>>, bool) = (Vec::new(), false);
+            if !reached && let Some(service) = crate::service_lights::probe() {
+                backends.push(Steady::wrap(Box::new(service)));
             }
             (backends, None)
         }
@@ -1205,12 +1220,19 @@ fn save(config: &Config) {
 
 /// The local time of day in hours.
 fn local_hour() -> f32 {
+    let (hour, minute, second) = clock();
+    f32::from(hour) + f32::from(minute) / 60.0 + f32::from(second) / 3600.0
+}
+
+/// The local time of day: hours, minutes and seconds.
+#[cfg(windows)]
+pub fn clock() -> (u16, u16, u16) {
     use windows_sys::Win32::Foundation::SYSTEMTIME;
     use windows_sys::Win32::System::SystemInformation::GetLocalTime;
     let mut now: SYSTEMTIME = unsafe { std::mem::zeroed() };
     // SAFETY: GetLocalTime only writes the struct it is given.
     unsafe { GetLocalTime(&mut now) };
-    f32::from(now.wHour) + f32::from(now.wMinute) / 60.0 + f32::from(now.wSecond) / 3600.0
+    (now.wHour, now.wMinute, now.wSecond)
 }
 
 #[cfg(test)]

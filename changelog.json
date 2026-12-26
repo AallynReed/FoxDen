@@ -1,5 +1,138 @@
 [
  {
+  "version": "0.27.0",
+  "date": "2026-12-26",
+  "added": [
+   "First Linux version, for Ubuntu, Debian, Fedora and Arch. It controls network lights and lights from an OpenRGB server; USB devices, the lights of PC parts, fans, audio and macros do not work there yet"
+  ],
+  "fixed": [
+   "Opening a device that does not answer no longer takes several seconds"
+  ],
+  "i18n": {
+   "cs": {
+    "added": [
+     "První verze pro Linux, pro Ubuntu, Debian, Fedoru a Arch. Ovládá síťová světla a světla ze serveru OpenRGB; zařízení USB, podsvícení součástí počítače, ventilátory, zvuk a makra tam zatím nefungují"
+    ],
+    "fixed": [
+     "Otevření zařízení, které neodpovídá, už netrvá několik sekund"
+    ]
+   },
+   "de": {
+    "added": [
+     "Erste Linux-Version für Ubuntu, Debian, Fedora und Arch. Sie steuert Netzwerklichter und Lichter eines OpenRGB-Servers; USB-Geräte, die Beleuchtung von PC-Komponenten, Lüfter, Audio und Makros funktionieren dort noch nicht"
+    ],
+    "fixed": [
+     "Das Öffnen eines Geräts, das nicht antwortet, dauert nicht mehr mehrere Sekunden"
+    ]
+   },
+   "es": {
+    "added": [
+     "Primera versión para Linux, para Ubuntu, Debian, Fedora y Arch. Controla las luces de red y las luces de un servidor OpenRGB; los dispositivos USB, las luces de los componentes del PC, los ventiladores, el audio y las macros todavía no funcionan ahí"
+    ],
+    "fixed": [
+     "Abrir un dispositivo que no responde ya no tarda varios segundos"
+    ]
+   },
+   "fr": {
+    "added": [
+     "Première version pour Linux, pour Ubuntu, Debian, Fedora et Arch. Elle contrôle les lumières réseau et celles d'un serveur OpenRGB ; les appareils USB, l'éclairage des composants du PC, les ventilateurs, l'audio et les macros n'y fonctionnent pas encore"
+    ],
+    "fixed": [
+     "L'ouverture d'un appareil qui ne répond pas ne prend plus plusieurs secondes"
+    ]
+   },
+   "it": {
+    "added": [
+     "Prima versione per Linux, per Ubuntu, Debian, Fedora e Arch. Controlla le luci di rete e quelle di un server OpenRGB; dispositivi USB, luci dei componenti del PC, ventole, audio e macro lì non funzionano ancora"
+    ],
+    "fixed": [
+     "L'apertura di un dispositivo che non risponde non richiede più diversi secondi"
+    ]
+   },
+   "ja": {
+    "added": [
+     "Ubuntu、Debian、Fedora、Arch 向けの最初の Linux 版です。ネットワークライトと OpenRGB サーバーのライトを制御できます。USB 機器、PC パーツのライティング、ファン、オーディオ、マクロはまだ動作しません"
+    ],
+    "fixed": [
+     "応答しないデバイスを開くのに数秒かかることがなくなりました"
+    ]
+   },
+   "ko": {
+    "added": [
+     "Ubuntu, Debian, Fedora, Arch용 첫 Linux 버전입니다. 네트워크 조명과 OpenRGB 서버의 조명을 제어합니다. USB 장치, PC 부품 조명, 팬, 오디오, 매크로는 아직 작동하지 않습니다"
+    ],
+    "fixed": [
+     "응답하지 않는 장치를 여는 데 더 이상 몇 초씩 걸리지 않습니다"
+    ]
+   },
+   "nl": {
+    "added": [
+     "Eerste Linux-versie, voor Ubuntu, Debian, Fedora en Arch. Die regelt netwerklampen en lampen van een OpenRGB-server; usb-apparaten, de verlichting van pc-onderdelen, ventilatoren, audio en macro's werken daar nog niet"
+    ],
+    "fixed": [
+     "Het openen van een apparaat dat niet antwoordt duurt niet langer enkele seconden"
+    ]
+   },
+   "pl": {
+    "added": [
+     "Pierwsza wersja na Linuksa, dla systemów Ubuntu, Debian, Fedora i Arch. Steruje lampami sieciowymi i światłami z serwera OpenRGB; urządzenia USB, podświetlenie podzespołów komputera, wentylatory, dźwięk i makra jeszcze tam nie działają"
+    ],
+    "fixed": [
+     "Otwieranie urządzenia, które nie odpowiada, nie trwa już kilku sekund"
+    ]
+   },
+   "pt-PT": {
+    "added": [
+     "Primeira versão para Linux, para Ubuntu, Debian, Fedora e Arch. Controla as luzes de rede e as luzes de um servidor OpenRGB; os dispositivos USB, as luzes dos componentes do PC, as ventoinhas, o áudio e as macros ainda não funcionam aí"
+    ],
+    "fixed": [
+     "Abrir um dispositivo que não responde já não demora vários segundos"
+    ]
+   },
+   "ru": {
+    "added": [
+     "Первая версия для Linux: Ubuntu, Debian, Fedora и Arch. Она управляет сетевыми светильниками и подсветкой с сервера OpenRGB; USB-устройства, подсветка комплектующих, вентиляторы, звук и макросы там пока не работают"
+    ],
+    "fixed": [
+     "Открытие устройства, которое не отвечает, больше не занимает несколько секунд"
+    ]
+   },
+   "tr": {
+    "added": [
+     "Ubuntu, Debian, Fedora ve Arch için ilk Linux sürümü. Ağ ışıklarını ve bir OpenRGB sunucusundaki ışıkları kontrol eder; USB cihazları, bilgisayar parçalarının ışıkları, fanlar, ses ve makrolar orada henüz çalışmıyor"
+    ],
+    "fixed": [
+     "Yanıt vermeyen bir cihazı açmak artık birkaç saniye sürmüyor"
+    ]
+   },
+   "uk": {
+    "added": [
+     "Перша версія для Linux: Ubuntu, Debian, Fedora та Arch. Вона керує мережевими світильниками та підсвічуванням із сервера OpenRGB; USB-пристрої, підсвічування комплектуючих, вентилятори, звук і макроси там поки не працюють"
+    ],
+    "fixed": [
+     "Відкриття пристрою, який не відповідає, більше не триває кілька секунд"
+    ]
+   },
+   "zh-Hans": {
+    "added": [
+     "首个 Linux 版本，适用于 Ubuntu、Debian、Fedora 和 Arch。它可以控制网络灯和 OpenRGB 服务器上的灯；USB 设备、电脑部件的灯光、风扇、音频和宏在 Linux 上还不能使用"
+    ],
+    "fixed": [
+     "打开没有响应的设备不再需要好几秒"
+    ]
+   },
+   "zh-Hant": {
+    "added": [
+     "首個 Linux 版本，適用於 Ubuntu、Debian、Fedora 和 Arch。它可以控制網路燈和 OpenRGB 伺服器上的燈；USB 裝置、電腦零件的燈光、風扇、音訊和巨集在 Linux 上還不能使用"
+    ],
+    "fixed": [
+     "開啟沒有回應的裝置不再需要好幾秒"
+    ]
+   }
+  }
+ },
+
+ {
   "version": "0.26.0",
   "date": "2026-12-23",
   "added": [

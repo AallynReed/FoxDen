@@ -82,15 +82,16 @@ pub fn open(app: &AppHandle, ask: Ask) -> Result<(), String> {
     SHOWING.set(Some(ask.id));
     super::show(app);
     let mut shown = false;
+    let who = if ask.client.is_empty() { tr(app, "An AI assistant") } else { ask.client.clone() };
+    let title = match &ask.other {
+        Some((title, _)) => title,
+        None if ask.settings.is_empty() => "{0} wants to change your fan curves",
+        None => "{0} wants to change FoxDen's settings",
+    };
+    let title = tr(app, title).replace("{0}", &who);
     with_win(|w| {
         let g = w.global::<FanApproval>();
-        let who = if ask.client.is_empty() { tr(app, "An AI assistant") } else { ask.client.clone() };
-        let title = match &ask.other {
-            Some((title, _)) => title,
-            None if ask.settings.is_empty() => "{0} wants to change your fan curves",
-            None => "{0} wants to change FoxDen's settings",
-        };
-        g.set_title(tr(app, title).replace("{0}", &who).into());
+        g.set_title(title.as_str().into());
         let mut lines: Vec<slint::SharedString> = ask
             .settings
             .iter()
@@ -135,7 +136,11 @@ pub fn open(app: &AppHandle, ask: Ask) -> Result<(), String> {
         }
     });
     // The window may only exist once the event loop has run.
+    #[cfg(windows)]
     Timer::single_shot(Duration::from_millis(50), || bring_to_front(20));
+    // Linux desktops do not let a window take the focus, so it says that it waits.
+    #[cfg(target_os = "linux")]
+    crate::tray::notify(&title, &ask.reason);
     Ok(())
 }
 
@@ -178,6 +183,7 @@ fn path(drive: Option<&Drive>) -> String {
 
 /// Raises and focuses the window, trying again while a window just opened is not up yet.
 /// Windows may still refuse focus, so it flashes then.
+#[cfg(windows)]
 fn bring_to_front(tries: u32) {
     use std::ptr::null_mut;
     use windows_sys::Win32::Foundation::{HWND, LPARAM};

@@ -3,36 +3,33 @@
 //! The installed service runs the installer when it can, so Windows asks for no administrator rights.
 //! Otherwise Windows asks, and the installer shows its progress.
 //! An app that was out of sight comes back in the tray.
+//! On Linux it only says that a release is out, and opens the page to get it from.
 //! It reads the same latest.json as the Tauri build, so releases must publish a native installer there.
 
-use std::fs::{File, OpenOptions};
-use std::io::{ErrorKind, Read, Write};
-use std::os::windows::fs::OpenOptionsExt;
-use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
-use foxden_client::Installed;
-use foxden_release::{MAX_INSTALLER, setup_name};
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::state::{Shared, lock};
 
+#[cfg(windows)]
+mod installer;
+
 const ENDPOINT: &str = "https://github.com/AallynReed/FoxDen/releases/latest/download/latest.json";
+#[cfg(windows)]
 const DOWNLOADS: &str = "https://github.com/AallynReed/FoxDen/releases/download/";
 const CHANGELOG: &str = "https://github.com/AallynReed/FoxDen/releases/latest/download/changelog.json";
+#[cfg(windows)]
 const TARGETS: [&str; 2] = ["windows-x86_64-nsis", "windows-x86_64"];
 const FIRST: Duration = Duration::from_secs(5);
 const EVERY: Duration = Duration::from_secs(60 * 60);
 const GRACE: Duration = Duration::from_secs(60);
 const DEV: &str = "development builds do not install updates";
 const MAX_CHANGELOG: u64 = 1 << 20;
-const FILE_SHARE_READ: u32 = 1;
-/// Copying and checking the installer as the service does takes a few seconds.
-const SERVICE_TIMEOUT: Duration = Duration::from_secs(120);
 /// How long after an update the next start still counts as its relaunch.
 const QUIET_FOR: Duration = Duration::from_secs(10 * 60);
 
@@ -46,16 +43,11 @@ pub struct Info {
     pub changes: Vec<Value>,
 }
 
-#[derive(Clone, Serialize)]
-struct Progress {
-    done: u64,
-    total: Option<u64>,
-}
-
 #[derive(Clone)]
 struct Release {
     version: String,
     url: String,
+    #[cfg(windows)]
     signature: String,
 }
 
@@ -115,11 +107,6 @@ fn hidden(app: &AppHandle) -> bool {
         .is_none_or(|w| !w.is_visible().unwrap_or(false))
 }
 
-fn out_of_sight(app: &AppHandle) -> bool {
-    app.get_webview_window("main")
-        .is_none_or(|w| !w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false))
-}
-
 fn quiet_marker() -> PathBuf {
     crate::config::dir().join("quiet-start")
 }
@@ -164,6 +151,19 @@ fn client(timeout: Duration) -> Result<reqwest::Client, String> {
 
 pub use foxden_release::newer;
 
+#[cfg(target_os = "linux")]
+fn read_release(json: &Value) -> Result<Release, String> {
+    let version = json["version"].as_str().ok_or("the release has no version")?.trim_start_matches('v');
+    if json["platforms"]["linux-x86_64"].is_null() {
+        return Err("the release has no Linux download".into());
+    }
+    Ok(Release {
+        version: version.to_string(),
+        url: format!("https://github.com/AallynReed/FoxDen/releases/tag/v{version}"),
+    })
+}
+
+#[cfg(windows)]
 fn read_release(json: &Value) -> Result<Release, String> {
     let version = json["version"].as_str().ok_or("the release has no version")?;
     let platforms = &json["platforms"];
@@ -210,7 +210,7 @@ async fn check(app: &AppHandle, shared: &Shared) -> Result<Option<Info>, String>
         notes: json["notes"].as_str().unwrap_or_default().to_string(),
         auto: {
             let settings = &lock(shared).config.settings;
-            settings.auto_update && settings.update_ignored != release.version
+            cfg!(windows) && settings.auto_update && settings.update_ignored != release.version
         },
     };
     let known = lock(&FOUND)
@@ -258,44 +258,14 @@ async fn read_capped(
     Ok(data)
 }
 
-/// A new folder per attempt, so nothing left from an earlier one is reused.
-fn fresh_dir() -> Result<PathBuf, String> {
-    let base = std::env::temp_dir();
-    for n in 0..100u32 {
-        let t = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        let dir = base.join(format!("FoxDen-update-{}-{t:x}-{n}", std::process::id()));
-        match std::fs::create_dir(&dir) {
-            Ok(()) => return Ok(dir),
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e.to_string()),
-        }
-    }
-    Err("no folder for the update could be made".into())
+/// Opens the page with the new release.
+#[cfg(target_os = "linux")]
+async fn install(_app: &AppHandle) -> Result<(), String> {
+    let url = lock(&FOUND).as_ref().map(|(r, _)| r.url.clone()).ok_or("no update to install")?;
+    crate::links::open(&url)
 }
 
-/// Writes the file and returns a read-only handle that keeps it from being changed or deleted.
-fn write_locked(file: &Path, data: &[u8]) -> Result<File, String> {
-    let mut out = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .share_mode(0)
-        .open(file)
-        .map_err(|e| e.to_string())?;
-    out.write_all(data).map_err(|e| e.to_string())?;
-    drop(out);
-    let mut held = OpenOptions::new()
-        .read(true)
-        .share_mode(FILE_SHARE_READ)
-        .open(file)
-        .map_err(|e| e.to_string())?;
-    let mut back = Vec::with_capacity(data.len());
-    held.read_to_end(&mut back).map_err(|e| e.to_string())?;
-    if back != data {
-        return Err("the update changed after it was written".into());
-    }
-    Ok(held)
-}
-
+#[cfg(windows)]
 async fn install(app: &AppHandle) -> Result<(), String> {
     if cfg!(debug_assertions) {
         return Err(DEV.into());
@@ -311,83 +281,11 @@ async fn install(app: &AppHandle) -> Result<(), String> {
         }
         *busy = true;
     }
-    let result = download_and_run(app, &release).await;
+    let result = installer::download_and_run(app, &release).await;
     *lock(&INSTALLING) = false;
     result?;
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || crate::quit(&handle));
-    Ok(())
-}
-
-async fn download_and_run(app: &AppHandle, release: &Release) -> Result<(), String> {
-    let reply = client(Duration::from_secs(600))?
-        .get(&release.url)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !reply.status().is_success() {
-        return Err(format!("the download answered {}", reply.status().as_u16()));
-    }
-    let data = read_capped(reply, MAX_INSTALLER, |done, total| {
-        let _ = app.emit("update-progress", Progress { done, total });
-    })
-    .await?;
-    foxden_release::verify(&data, &release.signature, &release.version)?;
-    let file = fresh_dir()?.join(setup_name(&release.version));
-    let held = write_locked(&file, &data)?;
-    let quiet = out_of_sight(app);
-    if quiet {
-        let _ = std::fs::write(quiet_marker(), b"");
-    }
-    // The service reads the installer through this handle, which stays open until it answers.
-    let handle = held.as_raw_handle() as u64;
-    let (version, signature) = (release.version.clone(), release.signature.clone());
-    let by_service = tauri::async_runtime::spawn_blocking(move || {
-        foxden_client::install_update(foxden_client::PIPE, SERVICE_TIMEOUT, handle, &version, &signature)
-    })
-    .await
-    .unwrap_or_else(|e| Installed::Unknown(e.to_string()));
-    let started = match by_service {
-        Installed::Started => Ok(()),
-        Installed::Refused(e) => {
-            crate::log::info(
-                "updates",
-                format!("the service did not install {} ({e}), so Windows asks for administrator rights", release.version),
-            );
-            run_installer(&file)
-        }
-        // A second installer must not start beside one the service may have started.
-        Installed::Unknown(e) => Err(format!("the service did not answer ({e}); the update may be installing")),
-    };
-    drop(held);
-    if started.is_err() && quiet {
-        let _ = std::fs::remove_file(quiet_marker());
-    }
-    started
-}
-
-/// Starts the installer in passive mode, which shows only its progress.
-fn run_installer(file: &Path) -> Result<(), String> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows_sys::Win32::UI::Shell::ShellExecuteW;
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOW;
-    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
-    let file = wide(file.as_os_str());
-    let args = wide("/P /UPDATE".as_ref());
-    let verb = wide("open".as_ref());
-    let out = unsafe {
-        ShellExecuteW(
-            std::ptr::null_mut(),
-            verb.as_ptr(),
-            file.as_ptr(),
-            args.as_ptr(),
-            std::ptr::null(),
-            SW_SHOW,
-        )
-    };
-    if out as isize <= 32 {
-        return Err(format!("the installer could not start (error {})", out as isize));
-    }
     Ok(())
 }
 
@@ -432,7 +330,8 @@ mod tests {
 
     #[test]
     fn only_a_recent_marker_starts_the_app_in_the_tray() {
-        let dir = fresh_dir().unwrap();
+        let dir = std::env::temp_dir().join(format!("foxden-quiet-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("quiet-start");
         assert!(!take_recent(&file, QUIET_FOR));
         std::fs::write(&file, b"").unwrap();
@@ -441,23 +340,6 @@ mod tests {
         std::fs::write(&file, b"").unwrap();
         assert!(!take_recent(&file, Duration::ZERO));
         assert!(!file.exists());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_written_installer_runs_but_cannot_be_changed() {
-        let system = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        let data = std::fs::read(Path::new(&system).join(r"System32\whoami.exe")).unwrap();
-        let dir = fresh_dir().unwrap();
-        let other = fresh_dir().unwrap();
-        assert_ne!(dir, other);
-        let _ = std::fs::remove_dir(&other);
-        let file = dir.join("whoami.exe");
-        let held = write_locked(&file, &data).unwrap();
-        assert!(OpenOptions::new().write(true).open(&file).is_err());
-        assert!(std::fs::remove_file(&file).is_err());
-        assert!(std::process::Command::new(&file).output().unwrap().status.success());
-        drop(held);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

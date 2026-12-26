@@ -17,7 +17,66 @@ fn none() -> Value {
     json!({})
 }
 
+/// Fans, audio, macros and conflicting software are not on Linux yet.
+const NOT_ON_LINUX: [&str; 46] = [
+    "list_macros",
+    "save_macro",
+    "delete_macro",
+    "play_macro",
+    "stop_macros",
+    "list_macro_presets",
+    "add_macro_preset",
+    "list_mouse_macros",
+    "store_macro_on_mouse",
+    "reset_mouse_button",
+    "set_macros_enabled",
+    "get_sensors",
+    "set_fan_curve",
+    "remove_fan_curve",
+    "set_fan_rule",
+    "set_fan_service",
+    "get_fan_config",
+    "propose_fan_curves",
+    "get_audio",
+    "set_channel_volume",
+    "set_channel_mute",
+    "assign_app",
+    "set_audio",
+    "route_channel",
+    "unassign_app",
+    "set_eq",
+    "set_processing",
+    "apply_sound_profile",
+    "save_sound_profile",
+    "rename_sound_profile",
+    "delete_sound_profile",
+    "sound_profile_code",
+    "import_sound_profile",
+    "get_audio_priority",
+    "set_audio_priority",
+    "get_app_volumes",
+    "set_app_volume",
+    "set_device_volume",
+    "set_default_device",
+    "analyze_mic",
+    "auto_tune_mic",
+    "undo_auto_tune",
+    "get_conflicts",
+    "close_conflicts",
+    "install_virtual_mic",
+    "remove_virtual_mic",
+];
+
+/// The tools for this system.
 pub fn list() -> Vec<Value> {
+    let mut tools = all();
+    if cfg!(target_os = "linux") {
+        tools.retain(|t| !NOT_ON_LINUX.contains(&t["name"].as_str().unwrap_or_default()));
+    }
+    tools
+}
+
+pub fn all() -> Vec<Value> {
     let channel = |all: &[&str]| json!({"type": "string", "enum": all, "description": "Mixer channel"});
     vec![
         tool(

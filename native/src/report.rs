@@ -52,7 +52,7 @@ fn send(kind: &str, source: &str, text: &str) {
     let body = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "kind": kind,
-        "os": "windows",
+        "os": std::env::consts::OS,
         "source": source,
         "error": text,
         "devices": lock(&DEVICES).clone(),
@@ -231,7 +231,13 @@ pub fn send_last_crash() {
 /// Takes out user and machine names, paths, addresses and device instance ids.
 pub fn scrub(text: &str) -> String {
     let mut out = text.to_string();
-    for var in ["USERPROFILE", "USERNAME", "COMPUTERNAME", "USERDOMAIN"] {
+    #[cfg(target_os = "linux")]
+    if let Ok(name) = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        && name.trim().len() > 2
+    {
+        out = replace_ci(&out, name.trim(), "<computername>");
+    }
+    for var in ["USERPROFILE", "USERNAME", "COMPUTERNAME", "USERDOMAIN", "HOME", "USER"] {
         if let Ok(value) = std::env::var(var)
             && value.len() > 2
         {
@@ -255,6 +261,7 @@ pub fn scrub(text: &str) -> String {
                 "<ip>".into()
             } else if bare.contains('#')
                 || bare.starts_with("\\\\")
+                || (cfg!(target_os = "linux") && bare.len() > 2 && bare.starts_with('/'))
                 || (bare.len() > 2 && bare.as_bytes()[1] == b':' && bare.contains('\\'))
             {
                 "<path>".into()

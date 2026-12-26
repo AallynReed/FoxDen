@@ -15,6 +15,8 @@ use slint::{BackendSelector, GraphicsAPI, PlatformError, RenderingState, Timer};
 
 use crate::state::lock;
 
+/// What the window is drawn with.
+const API: wgpu::Backends = if cfg!(windows) { wgpu::Backends::DX12 } else { wgpu::Backends::VULKAN };
 /// Tells a new copy to wait for the one that started it to leave.
 pub const RESTARTED: &str = "--restarted";
 const AFTER_FAILURE: &str = "--gpu-failed";
@@ -71,9 +73,13 @@ pub fn start(on: bool, card: &str) -> Result<(), PlatformError> {
 }
 
 fn try_card(card: &str) -> Result<(), PlatformError> {
+    // Many Linux machines, virtual ones above all, have no card that can draw the window.
+    if cfg!(target_os = "linux") && adapters().iter().all(|c| c.device_type == wgpu::DeviceType::Cpu) {
+        return Err("no graphics card with Vulkan was found".into());
+    }
     set_mark();
     let mut settings = WGPUSettings::default();
-    settings.backends = wgpu::Backends::DX12;
+    settings.backends = API;
     settings.power_preference = preference(card);
     // The one in Windows, so a copy that other software put on PATH is never loaded.
     settings.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
@@ -170,16 +176,20 @@ pub fn cards() -> &'static [(&'static str, String)] {
     })
 }
 
-/// The setting picks a kind of card, so each kind is listed once.
-fn find_cards() -> Vec<(&'static str, String)> {
+fn adapters() -> Vec<wgpu::AdapterInfo> {
     let mut wanted = wgpu::InstanceDescriptor::new_without_display_handle();
-    wanted.backends = wgpu::Backends::DX12;
+    wanted.backends = API;
     let instance = wgpu::Instance::new(wanted);
-    let found = pin!(instance.enumerate_adapters(wgpu::Backends::DX12));
+    let found = pin!(instance.enumerate_adapters(API));
     let Poll::Ready(found) = found.poll(&mut Context::from_waker(Waker::noop())) else {
         return Vec::new();
     };
-    let found: Vec<_> = found.iter().map(|a| a.get_info()).collect();
+    found.iter().map(|a| a.get_info()).collect()
+}
+
+/// The setting picks a kind of card, so each kind is listed once.
+fn find_cards() -> Vec<(&'static str, String)> {
+    let found = adapters();
     [
         ("integrated", wgpu::DeviceType::IntegratedGpu),
         ("dedicated", wgpu::DeviceType::DiscreteGpu),
@@ -226,7 +236,11 @@ pub fn restart_after_failure() {
 }
 
 fn launch(args: &[&str]) -> std::io::Result<()> {
-    Command::new(std::env::current_exe()?)
+    #[cfg(target_os = "linux")]
+    let program = crate::linux::program()?;
+    #[cfg(windows)]
+    let program = std::env::current_exe()?;
+    Command::new(program)
         .args(args)
         .spawn()
         .map(drop)

@@ -384,6 +384,7 @@ fn sync(app: &AppHandle, shown: &mut HashMap<String, Shown>, wanted: HashMap<Str
                     let _ = tray.set_tooltip(Some(&s.tip));
                     continue;
                 }
+                #[cfg(windows)]
                 forget_icon(guid(&k));
                 let built = TrayIconBuilder::new()
                     .with_id(format!("{PREFIX}{k}"))
@@ -403,6 +404,7 @@ fn sync(app: &AppHandle, shown: &mut HashMap<String, Shown>, wanted: HashMap<Str
 }
 
 /// Removes an icon a force-closed FoxDen left behind under the same identity, so it is not shown twice.
+#[cfg(windows)]
 fn forget_icon(guid: u128) {
     use windows_sys::Win32::UI::Shell::{NIF_GUID, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW};
     let mut nid: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };

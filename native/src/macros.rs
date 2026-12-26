@@ -4,8 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use foxden_macros::win::Host;
-use foxden_macros::{Entry, Hotkey, Library, Step};
+use foxden_macros::{Entry, Host, Hotkey, Library, Step};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::log;

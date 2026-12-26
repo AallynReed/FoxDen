@@ -1,4 +1,4 @@
-import { Theme, I18n, Ring, Heading, Hint, Button, Slider, Toggle, Scroll, Drop, RowFace, Frame, Card, CheckBox, Glyph, Segments } from "widgets.slint";
+import { Theme, System, I18n, Ring, Heading, Hint, Button, Slider, Toggle, Scroll, Drop, RowFace, Frame, Card, CheckBox, Glyph, Segments } from "widgets.slint";
 import { DevicesPage, HwFields, Exact as DevExact } from "devices.slint";
 
 export struct LayerRow {
@@ -169,6 +169,7 @@ export global EffectsPage {
     callback mask-hit(float, int);
     callback mask-board-key(string, bool) -> bool;
     callback clear-mask-keys();
+    in property <[GroupOption]> mod-options;
     in property <int> mod-index;
     in property <[EParam]> mod-params;
     in property <string> mod-problem;
@@ -183,7 +184,9 @@ export global EffectsPage {
     in property <string> opacity-text;
     in property <int> scope-index;
     in property <[CheckRow]> checks;
+    in property <[GroupOption]> when-options;
     in property <int> when-index;
+    in property <string> when-kind: "always";
     in property <[GroupOption]> battery-options;
     in property <int> battery-index;
     in property <float> low;
@@ -1720,12 +1723,12 @@ component LayerEditor inherits VerticalLayout {
             label: I18n.t("Active");
             Choice {
                 label: I18n.t("Active");
-                options: [{ label: I18n.t("Always") }, { label: I18n.t("App is open") }, { label: I18n.t("App is in front") }, { label: I18n.t("Battery is low") }];
+                options: EffectsPage.when-options;
                 index: EffectsPage.when-index;
                 selected(i) => { EffectsPage.set-when(i); }
             }
         }
-        if EffectsPage.when-index == 3: VerticalLayout {
+        if EffectsPage.when-kind == "battery_low": VerticalLayout {
             spacing: 8px;
             FieldRow {
                 label: I18n.t("Device");
@@ -1761,7 +1764,7 @@ component LayerEditor inherits VerticalLayout {
             }
             Hint { text: EffectsPage.battery-hint; accessible-role: text; }
         }
-        if EffectsPage.when-index == 1 || EffectsPage.when-index == 2: VerticalLayout {
+        if EffectsPage.when-kind == "running" || EffectsPage.when-kind == "front": VerticalLayout {
             spacing: 8px;
             if EffectsPage.apps.length > 0: VerticalLayout {
                 for a[n] in EffectsPage.apps: Rectangle {
@@ -1796,7 +1799,7 @@ component LayerEditor inherits VerticalLayout {
                     horizontal-stretch: 1;
                     value: "";
                     mono: true;
-                    placeholder: "game.exe";
+                    placeholder: System.linux ? "game" : "game.exe";
                     label: I18n.t("App to add");
                     changed focused => { if self.focused { EffectsPage.app-typed(self.typed); } }
                     edited(t) => { EffectsPage.app-typed(t); }
@@ -1846,11 +1849,7 @@ component LayerEditor inherits VerticalLayout {
             label: I18n.t("Driven by");
             Choice {
                 label: I18n.t("Driven by");
-                options: [
-                    { label: I18n.t("Nothing") }, { label: I18n.t("Sound level") }, { label: I18n.t("Sound band") },
-                    { label: I18n.t("Beat") }, { label: I18n.t("Temperature") }, { label: I18n.t("Another layer") },
-                    { label: I18n.t("Battery") }
-                ];
+                options: EffectsPage.mod-options;
                 index: EffectsPage.mod-index;
                 selected(i) => { EffectsPage.set-mod(i); }
             }
