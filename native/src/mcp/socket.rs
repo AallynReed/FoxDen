@@ -69,7 +69,11 @@ fn accept(listener: &UnixListener, stop: &Arc<AtomicBool>, handler: &Handler) {
         let (stop, handler) = (stop.clone(), handler.clone());
         let spawned = thread::Builder::new()
             .name("foxden-ai-client".into())
-            .spawn(move || serve_client(&stream, &Mutex::new(None::<Instant>), &stop, &handler));
+            .spawn(move || {
+                serve_client(&stream, &Mutex::new(None::<Instant>), &stop, &handler);
+                // The kept copy would hold the connection open.
+                let _ = stream.shutdown(Shutdown::Both);
+            });
         if let Ok(thread) = spawned {
             list.push(Conn { thread, stream: kept });
         }
