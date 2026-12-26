@@ -7,6 +7,7 @@ use std::time::Duration;
 use foxden_core::{Device, DeviceKind};
 use foxden_hid::HidInfo;
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use wmi::WMIConnection;
 
 use crate::config::Settings;
@@ -570,24 +571,57 @@ fn card(v: &VideoController) -> Option<Found> {
         name: brand.map_or_else(|| name.to_string(), |brand| titled(brand, model)),
         kind: "gpu",
         bus: Bus::Gpu,
-        native: foxden_gpu::known(ids).then_some(GPU),
+        native: driven(ids).then_some(GPU),
         brand,
         wireless: false,
     })
 }
 
-/// Board, memory modules and graphics cards as WMI describes them. They do not change while we run.
-pub fn system() -> Vec<Found> {
-    let wmi = match WMIConnection::new() {
-        Ok(wmi) => wmi,
+#[cfg(windows)]
+fn driven(ids: [u16; 4]) -> bool {
+    foxden_gpu::known(ids)
+}
+
+/// Graphics cards have no driver on Linux yet.
+#[cfg(target_os = "linux")]
+fn driven(_ids: [u16; 4]) -> bool {
+    false
+}
+
+type Rows = (Vec<BaseBoard>, Vec<PhysicalMemory>, Vec<VideoController>);
+
+#[cfg(windows)]
+fn rows() -> Rows {
+    match WMIConnection::new() {
+        Ok(wmi) => (
+            wmi.query().unwrap_or_default(),
+            wmi.query().unwrap_or_default(),
+            wmi.query().unwrap_or_default(),
+        ),
         Err(e) => {
             crate::log::warn("devices", format!("Windows hardware list unavailable: {e}"));
-            return Vec::new();
+            Rows::default()
         }
-    };
-    let boards: Vec<BaseBoard> = wmi.query().unwrap_or_default();
-    let modules: Vec<PhysicalMemory> = wmi.query().unwrap_or_default();
-    let cards: Vec<VideoController> = wmi.query().unwrap_or_default();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn rows() -> Rows {
+    use crate::linux::parts;
+    let boards = parts::board().map(|(maker, model)| BaseBoard {
+        manufacturer: Some(maker),
+        product: Some(model),
+    });
+    let cards = parts::cards().into_iter().map(|(name, path)| VideoController {
+        name: Some(name),
+        path: Some(path),
+    });
+    (boards.into_iter().collect(), Vec::new(), cards.collect())
+}
+
+/// Board, memory modules and graphics cards as the system describes them. They do not change while we run.
+pub fn system() -> Vec<Found> {
+    let (boards, modules, cards) = rows();
     let parts = boards.iter().filter_map(board);
     let parts = parts
         .chain(modules.iter().filter_map(module))
@@ -848,7 +882,9 @@ fn status(found: &Found, live: &Live) -> (Route, State, String) {
         let note = "Its lighting is set on the device itself, with Fn key combinations. It has no way for software to control it.";
         return (Route::None, State::Unsupported, note.into());
     }
-    let note = if found.bus == Bus::Gpu {
+    let note = if cfg!(target_os = "linux") && found.bus != Bus::Usb {
+        "FoxDen does not control this on Linux yet."
+    } else if found.bus == Bus::Gpu {
         "FoxDen does not control lighting on this card. Many cards have none."
     } else if found.bus != Bus::Usb {
         "FoxDen found no lighting chip it can control on it. If it has lighting, send its device info."

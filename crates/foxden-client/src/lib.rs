@@ -1,13 +1,20 @@
 //! Client for the background service's named pipe.
 
+#[cfg(windows)]
 mod owner;
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests;
 
 use std::collections::BTreeMap;
-use std::fs::{File, OpenOptions};
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::fs::File;
+#[cfg(windows)]
+use std::fs::OpenOptions;
+#[cfg(windows)]
+use std::io::ErrorKind;
+use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
+#[cfg(windows)]
 use std::os::windows::io::{AsRawHandle, RawHandle};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
@@ -28,10 +35,13 @@ const SILENT: &str = "the service is not answering";
 const MAX_REPLY: u64 = 1024 * 1024;
 /// Below the service's 64 KiB line limit, with room for the request around the frames.
 const MAX_REQUEST: usize = 60 * 1024;
+#[cfg(windows)]
 const ERROR_PIPE_BUSY: i32 = 231;
 /// Lets the server see who is calling without being able to act as the caller.
+#[cfg(windows)]
 const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
 
+#[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetNamedPipeServerProcessId(pipe: RawHandle, pid: *mut u32) -> i32;
@@ -429,11 +439,17 @@ pub fn install_update(pipe: &str, timeout: Duration, handle: u64, version: &str,
 }
 
 /// The id of the process that serves `pipe`, if one does.
+#[cfg(windows)]
 pub fn server_pid(pipe: &str) -> Option<u32> {
     let conn = connect(pipe).ok()?;
     let mut pid = 0;
     let found = unsafe { GetNamedPipeServerProcessId(conn.get_ref().as_raw_handle(), &mut pid) };
     (found != 0).then_some(pid)
+}
+
+#[cfg(target_os = "linux")]
+pub fn server_pid(_pipe: &str) -> Option<u32> {
+    None
 }
 
 type Conn = BufReader<File>;
@@ -453,6 +469,13 @@ fn talk(pipe: &str, conn: &mut Option<Conn>, line: &str) -> Reply {
     reply
 }
 
+/// There is no FoxDen service for Linux yet.
+#[cfg(target_os = "linux")]
+fn connect(_pipe: &str) -> Result<Conn, String> {
+    Err(NOT_RUNNING.into())
+}
+
+#[cfg(windows)]
 fn connect(pipe: &str) -> Result<Conn, String> {
     // Busy means the server is between two instances of its pipe, which passes in a moment.
     for _ in 0..50 {

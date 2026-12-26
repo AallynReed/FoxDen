@@ -25,6 +25,7 @@ use windows::Win32::System::WinRT::RoGetActivationFactory;
 use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, PCWSTR, h, implement};
 
 use crate::Result;
+pub use crate::records::{Device, Endpoint, Process, Session};
 
 pub(crate) fn err(e: windows::core::Error) -> String {
     e.message().to_string()
@@ -57,14 +58,6 @@ pub(crate) fn id_of(dev: &IMMDevice) -> Result<String> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Endpoint {
-    pub id: String,
-    /// The same name cpal gives the device.
-    pub name: String,
-    pub default: bool,
-}
-
 /// Active outputs.
 pub fn endpoints() -> Result<Vec<Endpoint>> {
     let en = enumerator()?;
@@ -92,16 +85,6 @@ const PARENT_ID: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0xb3f8fa53_0004_438e_9003_51a46e139bfc),
     pid: 2,
 };
-
-/// An endpoint of either flow, in any state but not present.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Device {
-    pub id: String,
-    pub name: String,
-    pub active: bool,
-    /// USB vendor and product id of the device it belongs to.
-    pub usb: Option<(u16, u16)>,
-}
 
 /// `VID_xxxx&PID_xxxx` out of a device instance id.
 pub fn usb_ids(instance: &str) -> Option<(u16, u16)> {
@@ -239,14 +222,6 @@ fn register_plug() -> bool {
     (unsafe { CM_Register_Notification(&filter, None, Some(on), &mut handle) }) == CR_SUCCESS
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Session {
-    pub pid: u32,
-    /// Id of the output it plays on.
-    pub endpoint: String,
-    pub active: bool,
-}
-
 /// Every app's audio session on every active output, system sounds left out.
 pub fn sessions() -> Result<Vec<Session>> {
     let en = enumerator()?;
@@ -308,13 +283,6 @@ pub fn recorded(id: &str) -> Result<bool> {
         }
     }
     Ok(false)
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Process {
-    pub pid: u32,
-    pub parent: u32,
-    pub exe: String,
 }
 
 pub fn processes() -> Vec<Process> {

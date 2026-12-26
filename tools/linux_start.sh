@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Starts FoxDen on a desktop without a tray: the window opens, a second copy gives way to the first,
+# and closing the window ends FoxDen. Usage: linux_start.sh <foxden> <folder for pictures>
+set -euo pipefail
+
+app=$1
+pictures=$2
+mkdir -p "$pictures"
+FOXDEN_CONFIG_DIR=$(mktemp -d)
+XDG_RUNTIME_DIR=$(mktemp -d)
+export FOXDEN_CONFIG_DIR XDG_RUNTIME_DIR
+
+openbox &
+"$app" &
+first=$!
+timeout 60 xdotool search --sync --onlyvisible --name '^FoxDen$' > /dev/null
+sleep 5
+import -window root "$pictures/lighting.png"
+xdotool key ctrl+3
+sleep 2
+import -window root "$pictures/settings.png"
+
+timeout 20 "$app"
+kill -0 "$first"
+
+wmctrl -c FoxDen
+for _ in {1..40}; do
+    kill -0 "$first" 2> /dev/null || break
+    sleep 0.5
+done
+if kill -0 "$first" 2> /dev/null; then
+    echo "FoxDen is still running after its window closed"
+    exit 1
+fi
+wait "$first"

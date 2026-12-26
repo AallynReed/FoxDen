@@ -8,20 +8,13 @@ use foxden_client::{Client, PIPE};
 use foxden_core::conflicts::{self, APPS, Area, Closed, Process, Scope};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
-use windows_service::service::{ServiceAccess, ServiceState};
-use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
-use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE, SYSTEMTIME};
-use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-};
-use windows_sys::Win32::System::SystemInformation::GetLocalTime;
-use windows_sys::Win32::System::Threading::{
-    OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-    QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
-};
 
 use crate::config::Settings;
 use crate::state::{Shared, lock};
+#[cfg(windows)]
+use windows::{image_path, kill, processes, running_services};
+#[cfg(target_os = "linux")]
+use elsewhere::{image_path, kill, processes, running_services};
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Found {
@@ -302,81 +295,117 @@ pub fn report(out: Closed) -> Report {
 }
 
 fn now() -> String {
-    let mut time: SYSTEMTIME = unsafe { std::mem::zeroed() };
-    unsafe { GetLocalTime(&mut time) };
-    format!("{:02}:{:02}", time.wHour, time.wMinute)
+    let (hour, minute, _) = crate::state::clock();
+    format!("{hour:02}:{minute:02}")
 }
 
-fn running_services(scope: Scope) -> Vec<&'static str> {
-    let Ok(manager) = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
-    else {
-        return Vec::new();
+#[cfg(windows)]
+pub mod windows {
+    use foxden_core::conflicts::{self, Process, Scope};
+    use windows_service::service::{ServiceAccess, ServiceState};
+    use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
     };
-    conflicts::services(scope)
-        .map(|(name, _)| name)
-        .filter(|name| {
-            manager
-                .open_service(name, ServiceAccess::QUERY_STATUS)
-                .and_then(|s| s.query_status())
-                .is_ok_and(|s| s.current_state != ServiceState::Stopped)
-        })
-        .collect()
-}
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+        QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    };
 
-pub fn processes() -> Vec<Process> {
-    let mut found = Vec::new();
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
-            return found;
-        }
-        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(snap, &mut entry) != 0;
-        while more {
-            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
-            found.push(Process {
-                pid: entry.th32ProcessID,
-                name: String::from_utf16_lossy(&entry.szExeFile[..len]),
-            });
-            more = Process32NextW(snap, &mut entry) != 0;
-        }
-        CloseHandle(snap);
+    pub fn running_services(scope: Scope) -> Vec<&'static str> {
+        let Ok(manager) = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
+        else {
+            return Vec::new();
+        };
+        conflicts::services(scope)
+            .map(|(name, _)| name)
+            .filter(|name| {
+                manager
+                    .open_service(name, ServiceAccess::QUERY_STATUS)
+                    .and_then(|s| s.query_status())
+                    .is_ok_and(|s| s.current_state != ServiceState::Stopped)
+            })
+            .collect()
     }
-    found
-}
 
-fn image_path(pid: u32) -> Option<String> {
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if handle.is_null() {
-            return None;
+    pub fn processes() -> Vec<Process> {
+        let mut found = Vec::new();
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snap == INVALID_HANDLE_VALUE {
+                return found;
+            }
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+            let mut more = Process32FirstW(snap, &mut entry) != 0;
+            while more {
+                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(0);
+                found.push(Process {
+                    pid: entry.th32ProcessID,
+                    name: String::from_utf16_lossy(&entry.szExeFile[..len]),
+                });
+                more = Process32NextW(snap, &mut entry) != 0;
+            }
+            CloseHandle(snap);
         }
-        let mut buf = [0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len) != 0;
-        CloseHandle(handle);
-        (ok && len > 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
+        found
     }
-}
 
-/// Never ends anything under `cargo test`.
-fn kill(pid: u32) -> bool {
-    if cfg!(test) {
-        return false;
+    pub fn image_path(pid: u32) -> Option<String> {
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if handle.is_null() {
+                return None;
+            }
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut len) != 0;
+            CloseHandle(handle);
+            (ok && len > 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
+        }
     }
-    unsafe {
-        let handle = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, pid);
-        if handle.is_null() {
+
+    /// Never ends anything under `cargo test`.
+    pub fn kill(pid: u32) -> bool {
+        if cfg!(test) {
             return false;
         }
-        let ok = TerminateProcess(handle, 1) != 0;
-        // Until it has exited, the process may still hold its devices.
-        if ok {
-            WaitForSingleObject(handle, 2000);
+        unsafe {
+            let handle = OpenProcess(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, pid);
+            if handle.is_null() {
+                return false;
+            }
+            let ok = TerminateProcess(handle, 1) != 0;
+            // Until it has exited, the process may still hold its devices.
+            if ok {
+                WaitForSingleObject(handle, 2000);
+            }
+            CloseHandle(handle);
+            ok
         }
-        CloseHandle(handle);
-        ok
+    }
+}
+
+/// The list names Windows software, so nothing on it is found on Linux.
+#[cfg(target_os = "linux")]
+mod elsewhere {
+    use foxden_core::conflicts::{Process, Scope};
+
+    pub fn running_services(_scope: Scope) -> Vec<&'static str> {
+        Vec::new()
+    }
+
+    pub fn processes() -> Vec<Process> {
+        Vec::new()
+    }
+
+    pub fn image_path(_pid: u32) -> Option<String> {
+        None
+    }
+
+    pub fn kill(_pid: u32) -> bool {
+        false
     }
 }
 

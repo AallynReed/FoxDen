@@ -327,6 +327,20 @@ fn whole(app: &AppHandle, text: &str, min: i64, max: i64) -> Result<Value, Strin
     }
 }
 
+/// A serial port as this system names them.
+pub const SERIAL_PORT: &str = if cfg!(windows) { "COM3" } else { "/dev/ttyUSB0" };
+
+fn serial_port(text: &str) -> Option<String> {
+    if cfg!(windows) {
+        let number = text.get(..3).filter(|t| t.eq_ignore_ascii_case("com")).map(|_| &text[3..])?;
+        let ok = (1..=3).contains(&number.len()) && number.chars().all(|c| c.is_ascii_digit());
+        ok.then(|| text.to_uppercase())
+    } else {
+        let name = text.strip_prefix("/dev/")?;
+        (!name.is_empty() && !name.contains(char::is_whitespace) && !name.contains("..")).then(|| text.to_string())
+    }
+}
+
 fn net_check(app: &AppHandle, ty: Ty, text: &str) -> Result<Value, String> {
     let text = text.trim();
     match ty {
@@ -335,15 +349,7 @@ fn net_check(app: &AppHandle, ty: Ty, text: &str) -> Result<Value, String> {
         Ty::Ip | Ty::OptIp if local_ip(text) => Ok(json!(text)),
         Ty::Ip | Ty::OptIp => Err(tr(app, "Enter an address on this network, such as 192.168.1.20.")),
         Ty::Serial => {
-            let ok = text.len() > 3
-                && text[..3].eq_ignore_ascii_case("com")
-                && text.len() <= 6
-                && text[3..].chars().all(|c| c.is_ascii_digit());
-            if ok {
-                Ok(json!(text.to_uppercase()))
-            } else {
-                Err(tr(app, "Enter a serial port, such as COM3."))
-            }
+            serial_port(text).map(|port| json!(port)).ok_or_else(|| tf(app, "Enter a serial port, such as {0}.", &[SERIAL_PORT]))
         }
         Ty::Num(min, max) => whole(app, text, min, max),
     }
@@ -352,14 +358,14 @@ fn net_check(app: &AppHandle, ty: Ty, text: &str) -> Result<Value, String> {
 fn strip_check(app: &AppHandle, key: &str, text: &str, protocol: &str, port: &str) -> Result<Value, String> {
     let text = text.trim();
     let kv = protocol == "keyboard_visualizer";
-    let com = |t: &str| t.len() > 3 && t.len() <= 6 && t[..3].eq_ignore_ascii_case("com") && t[3..].chars().all(|c| c.is_ascii_digit());
     let udp = |t: &str| t.len() > 4 && t[..4].eq_ignore_ascii_case("udp:") && !t[4..].contains(char::is_whitespace);
     match key {
         "name" => Ok(json!(text)),
-        "port" if com(text) => Ok(json!(text.to_uppercase())),
         "port" if kv && udp(text) => Ok(json!(format!("udp:{}", &text[4..]))),
-        "port" if kv => Err(tr(app, "Enter a serial port such as COM3, or udp:address.")),
-        "port" => Err(tr(app, "Enter a serial port, such as COM3.")),
+        "port" => serial_port(text).map(|port| json!(port)).ok_or_else(|| {
+            let ask = if kv { "Enter a serial port such as {0}, or udp:address." } else { "Enter a serial port, such as {0}." };
+            tf(app, ask, &[SERIAL_PORT])
+        }),
         "leds" => whole(app, text, 1, 8192),
         _ => whole(app, text, 1, if kv && udp(port.trim()) { 65535 } else { 4_000_000 }),
     }
@@ -373,10 +379,10 @@ fn value_text(v: &Value) -> String {
     }
 }
 
-/// The MCP client config that starts foxden-mcp.exe from beside this app.
+/// The MCP client config that starts foxden-mcp from beside this app.
 fn ai_setup() -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let command = exe.with_file_name("foxden-mcp.exe");
+    let command = exe.with_file_name(format!("foxden-mcp{}", std::env::consts::EXE_SUFFIX));
     let config = json!({"mcpServers": {"foxden": {"command": command.to_string_lossy()}}});
     serde_json::to_string_pretty(&config).map_err(|e| e.to_string())
 }
@@ -480,7 +486,7 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
 
     g.on_hit(|q, text| hit(&q, &text));
     let a = app.clone();
-    g.on_misses(move |names, shows| misses(&a, &names, &shows).into());
+    g.on_misses(move |names, offered, shows| misses(&a, &names, &offered, &shows).into());
 
     let a = app.clone();
     g.on_open_logs(move || super::logs::open(&a));
@@ -518,11 +524,11 @@ fn hit(query: &str, text: &str) -> bool {
 }
 
 /// "A, B and 3 more · no match" for the sections a search hides.
-fn misses(app: &AppHandle, names: &ModelRc<SharedString>, shows: &ModelRc<bool>) -> String {
+fn misses(app: &AppHandle, names: &ModelRc<SharedString>, offered: &ModelRc<bool>, shows: &ModelRc<bool>) -> String {
     let missed: Vec<SharedString> = names
         .iter()
-        .zip(shows.iter())
-        .filter(|(_, shown)| !shown)
+        .zip(offered.iter().zip(shows.iter()))
+        .filter(|(_, (offered, shown))| *offered && !shown)
         .map(|(n, _)| n)
         .collect();
     let fill = |template: &str, args: &[&str]| {
@@ -1367,6 +1373,17 @@ fn bind_updates(w: &AppWindow, app: &AppHandle) {
     });
     let a = app.clone();
     g.on_install_update(move || {
+        // The release is downloaded from its page there.
+        if cfg!(target_os = "linux") {
+            let app = a.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = crate::updater::install_update(app).await {
+                    crate::log::warn("updates", e);
+                }
+            });
+            with_win(|w| w.global::<SettingsPage>().set_sheet("".into()));
+            return;
+        }
         if local(|l| std::mem::replace(&mut l.update_busy, true)) {
             return;
         }
@@ -1422,6 +1439,10 @@ fn feedback_ready(w: &AppWindow) {
     g.set_feedback_can_send(!waiting && !g.get_feedback_message().trim().is_empty());
 }
 
+#[cfg(target_os = "linux")]
+use crate::linux::desktop::pick_file;
+
+#[cfg(windows)]
 fn pick_file() -> Option<std::path::PathBuf> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Controls::Dialogs::{

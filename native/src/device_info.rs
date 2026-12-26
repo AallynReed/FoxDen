@@ -22,7 +22,7 @@ fn build(vendor: u16, product: u16, shown: &str, collections: &[foxden_hid::Coll
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "kind": "device-info",
-        "os": "windows",
+        "os": std::env::consts::OS,
         "vid": format!("{vendor:04x}"),
         "pid": format!("{product:04x}"),
         "product": first.map_or(shown, |c| c.name.as_str()),
@@ -160,6 +160,17 @@ pub async fn device_info(id: String, name: String) -> Result<String, String> {
     serde_json::to_string_pretty(&report).map_err(|e| e.to_string())
 }
 
+#[cfg(windows)]
+fn card_report() -> Vec<String> {
+    foxden_gpu::report()
+}
+
+/// Graphics cards have no driver on Linux yet.
+#[cfg(target_os = "linux")]
+fn card_report() -> Vec<String> {
+    Vec::new()
+}
+
 /// Motherboards, memory and cards: what the SMBus answers, read by the service.
 async fn board_info(id: String, name: String) -> Result<String, String> {
     let gpu = id.starts_with("gpu:");
@@ -169,7 +180,7 @@ async fn board_info(id: String, name: String) -> Result<String, String> {
                 .smbus_report()
                 .unwrap_or_else(|e| vec![format!("service: {e}")]);
         if gpu {
-            lines.extend(foxden_gpu::report());
+            lines.extend(card_report());
         }
         lines
     })
@@ -178,7 +189,7 @@ async fn board_info(id: String, name: String) -> Result<String, String> {
     let report = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "kind": "device-info",
-        "os": "windows",
+        "os": std::env::consts::OS,
         "device": id,
         "product": name,
         "smbus": smbus,

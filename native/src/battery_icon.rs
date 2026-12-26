@@ -4,16 +4,15 @@ use std::collections::BTreeMap;
 
 use foxden_battery::Kind;
 use serde::{Deserialize, Serialize};
-use windows_sys::Win32::Graphics::Gdi::{
-    ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS,
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH,
-    DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetTextMetricsW, OUT_DEFAULT_PRECIS,
-    SelectObject, SetBkMode, SetTextCharacterExtra, SetTextColor, TEXTMETRICW, TRANSPARENT,
-    TextOutW,
-};
-use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
-use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
-use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SM_CXSMICON};
+
+#[cfg(target_os = "linux")]
+use crate::linux::text::glyphs;
+#[cfg(target_os = "linux")]
+pub use crate::linux::desktop::light_panel as light_taskbar;
+#[cfg(windows)]
+use windows::glyphs;
+#[cfg(windows)]
+pub use windows::{icon_size, light_taskbar};
 
 pub type Rgb = [u8; 3];
 
@@ -309,112 +308,6 @@ impl BatteryIcon {
     }
 }
 
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(Some(0)).collect()
-}
-
-pub fn light_taskbar() -> bool {
-    let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-    let name = wide("SystemUsesLightTheme");
-    let mut v = 0u32;
-    let mut size = 4u32;
-    let ok = unsafe {
-        RegGetValueW(
-            HKEY_CURRENT_USER,
-            key.as_ptr(),
-            name.as_ptr(),
-            RRF_RT_REG_DWORD,
-            std::ptr::null_mut(),
-            &mut v as *mut u32 as _,
-            &mut size,
-        )
-    };
-    ok == 0 && v == 1
-}
-
-pub fn icon_size() -> u32 {
-    unsafe {
-        let tray = FindWindowW(wide("Shell_TrayWnd").as_ptr(), std::ptr::null());
-        let dpi = if tray.is_null() {
-            0
-        } else {
-            GetDpiForWindow(tray)
-        };
-        let dpi = if dpi == 0 { GetDpiForSystem() } else { dpi };
-        GetSystemMetricsForDpi(SM_CXSMICON, dpi).clamp(16, 64) as u32
-    }
-}
-
-/// White-on-black glyph coverage of `text` at `px`, in a `w`×`h` buffer, and the average letter width used.
-/// `narrow` sets that width; 0 is the font's own.
-fn glyphs(text: &str, weight: Weight, px: i32, narrow: i32, w: i32, h: i32) -> (Vec<u8>, i32) {
-    let mut average = 0;
-    let mut out = vec![0u8; (w * h) as usize];
-    unsafe {
-        let dc = CreateCompatibleDC(std::ptr::null_mut());
-        let mut bi: BITMAPINFO = std::mem::zeroed();
-        bi.bmiHeader = BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: w,
-            biHeight: -h,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB,
-            ..std::mem::zeroed()
-        };
-        let mut bits = std::ptr::null_mut();
-        let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
-        if bmp.is_null() || bits.is_null() {
-            DeleteDC(dc);
-            return (out, 0);
-        }
-        let old = SelectObject(dc, bmp);
-        let (face, heavy) = match weight {
-            Weight::Regular => ("Segoe UI", 400),
-            Weight::Bold => ("Segoe UI", 700),
-            Weight::ExtraBold => ("Segoe UI Black", 900),
-        };
-        let face = wide(face);
-        let font = CreateFontW(
-            -px,
-            narrow,
-            0,
-            0,
-            heavy,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET as u32,
-            OUT_DEFAULT_PRECIS as u32,
-            CLIP_DEFAULT_PRECIS as u32,
-            ANTIALIASED_QUALITY as u32,
-            DEFAULT_PITCH as u32,
-            face.as_ptr(),
-        );
-        let old_font = SelectObject(dc, font);
-        SetBkMode(dc, TRANSPARENT as i32);
-        SetTextColor(dc, 0x00FF_FFFF);
-        SetTextCharacterExtra(dc, if text.chars().count() >= 3 { -1 } else { 0 });
-        let t: Vec<u16> = text.encode_utf16().collect();
-        let mut metrics: TEXTMETRICW = std::mem::zeroed();
-        if GetTextMetricsW(dc, &mut metrics) != 0 {
-            average = metrics.tmAveCharWidth;
-        }
-        TextOutW(dc, 2, 0, t.as_ptr(), t.len() as i32);
-        GdiFlush();
-        let px = std::slice::from_raw_parts(bits as *const u32, (w * h) as usize);
-        for (o, p) in out.iter_mut().zip(px) {
-            *o = (*p & 0xFF) as u8;
-        }
-        SelectObject(dc, old_font);
-        DeleteObject(font);
-        SelectObject(dc, old);
-        DeleteObject(bmp);
-        DeleteDC(dc);
-    }
-    (out, average)
-}
-
 fn bounds(mask: &[u8], w: i32) -> Option<(i32, i32, i32, i32)> {
     let mut b: Option<(i32, i32, i32, i32)> = None;
     for (i, &a) in mask.iter().enumerate() {
@@ -681,6 +574,134 @@ impl Face {
             let m = s / 2;
             self.draw_mark(c, [m - half, m + half], [m - half_h, m + half_h], self.mark_ink);
         }
+    }
+}
+
+/// Panels scale the icon to their own size and do not say which that is.
+#[cfg(target_os = "linux")]
+pub fn icon_size() -> u32 {
+    48
+}
+
+#[cfg(windows)]
+mod windows {
+    use windows_sys::Win32::Graphics::Gdi::{
+        ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS,
+        CreateCompatibleDC, CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DEFAULT_PITCH,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GdiFlush, GetTextMetricsW, OUT_DEFAULT_PRECIS,
+        SelectObject, SetBkMode, SetTextCharacterExtra, SetTextColor, TEXTMETRICW, TRANSPARENT,
+        TextOutW,
+    };
+    use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows_sys::Win32::UI::HiDpi::{GetDpiForSystem, GetDpiForWindow, GetSystemMetricsForDpi};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SM_CXSMICON};
+
+    use super::Weight;
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(Some(0)).collect()
+    }
+
+    pub fn light_taskbar() -> bool {
+        let key = wide(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        let name = wide("SystemUsesLightTheme");
+        let mut v = 0u32;
+        let mut size = 4u32;
+        let ok = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                key.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                &mut v as *mut u32 as _,
+                &mut size,
+            )
+        };
+        ok == 0 && v == 1
+    }
+
+    pub fn icon_size() -> u32 {
+        unsafe {
+            let tray = FindWindowW(wide("Shell_TrayWnd").as_ptr(), std::ptr::null());
+            let dpi = if tray.is_null() {
+                0
+            } else {
+                GetDpiForWindow(tray)
+            };
+            let dpi = if dpi == 0 { GetDpiForSystem() } else { dpi };
+            GetSystemMetricsForDpi(SM_CXSMICON, dpi).clamp(16, 64) as u32
+        }
+    }
+
+    /// White-on-black glyph coverage of `text` at `px`, in a `w`×`h` buffer, and the average letter width used.
+    /// `narrow` sets that width; 0 is the font's own.
+    pub fn glyphs(text: &str, weight: Weight, px: i32, narrow: i32, w: i32, h: i32) -> (Vec<u8>, i32) {
+        let mut average = 0;
+        let mut out = vec![0u8; (w * h) as usize];
+        unsafe {
+            let dc = CreateCompatibleDC(std::ptr::null_mut());
+            let mut bi: BITMAPINFO = std::mem::zeroed();
+            bi.bmiHeader = BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..std::mem::zeroed()
+            };
+            let mut bits = std::ptr::null_mut();
+            let bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+            if bmp.is_null() || bits.is_null() {
+                DeleteDC(dc);
+                return (out, 0);
+            }
+            let old = SelectObject(dc, bmp);
+            let (face, heavy) = match weight {
+                Weight::Regular => ("Segoe UI", 400),
+                Weight::Bold => ("Segoe UI", 700),
+                Weight::ExtraBold => ("Segoe UI Black", 900),
+            };
+            let face = wide(face);
+            let font = CreateFontW(
+                -px,
+                narrow,
+                0,
+                0,
+                heavy,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET as u32,
+                OUT_DEFAULT_PRECIS as u32,
+                CLIP_DEFAULT_PRECIS as u32,
+                ANTIALIASED_QUALITY as u32,
+                DEFAULT_PITCH as u32,
+                face.as_ptr(),
+            );
+            let old_font = SelectObject(dc, font);
+            SetBkMode(dc, TRANSPARENT as i32);
+            SetTextColor(dc, 0x00FF_FFFF);
+            SetTextCharacterExtra(dc, if text.chars().count() >= 3 { -1 } else { 0 });
+            let t: Vec<u16> = text.encode_utf16().collect();
+            let mut metrics: TEXTMETRICW = std::mem::zeroed();
+            if GetTextMetricsW(dc, &mut metrics) != 0 {
+                average = metrics.tmAveCharWidth;
+            }
+            TextOutW(dc, 2, 0, t.as_ptr(), t.len() as i32);
+            GdiFlush();
+            let px = std::slice::from_raw_parts(bits as *const u32, (w * h) as usize);
+            for (o, p) in out.iter_mut().zip(px) {
+                *o = (*p & 0xFF) as u8;
+            }
+            SelectObject(dc, old_font);
+            DeleteObject(font);
+            SelectObject(dc, old);
+            DeleteObject(bmp);
+            DeleteDC(dc);
+        }
+        (out, average)
     }
 }
 

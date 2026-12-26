@@ -41,9 +41,24 @@ export struct Line {
     ok: bool,
 }
 
+// What this system has. The window leaves the rest out.
+export global System {
+    in property <bool> linux;
+    in property <bool> fans: true;
+    in property <bool> sound: true;
+    in property <bool> keys: true;
+    // Something on the desktop shows tray icons.
+    in property <bool> tray: true;
+    // A serial port as this system names them.
+    in property <string> serial-port: "COM3";
+    // The tab some places after another, and the one with this number or -1.
+    pure callback tab-beside(int, int) -> int;
+    pure callback tab-numbered(int) -> int;
+}
+
 export global Theme {
     in-out property <bool> light;
-    // Follows the Windows "Animation effects" setting.
+    // Follows the system's setting for animations.
     in-out property <bool> motion: true;
     out property <duration> quick: motion ? 140ms : 0ms;
     out property <duration> med: motion ? 167ms : 0ms;
@@ -70,7 +85,7 @@ export global Theme {
     out property <color> fan: light ? #0a7ea8 : #46cff4;
     out property <color> battery: light ? #5c7a00 : #b6dc4b;
     out property <color> heat: light ? #f0a01e : #f4aa3c;
-    out property <string> mono: "Cascadia Mono";
+    in-out property <string> mono: "Cascadia Mono";
 }
 
 export global I18n {
@@ -1099,10 +1114,13 @@ export component Tab inherits Rectangle {
     in property <string> icon3;
     in property <bool> selected;
     in property <bool> compact;
+    in property <bool> cond: true;
     callback activate;
     callback step(int);
+    visible: cond;
     min-height: 44px;
-    min-width: row.preferred-width + 28px;
+    min-width: cond ? row.preferred-width + 28px : 0px;
+    max-width: cond ? 10000px : 0px;
     horizontal-stretch: 0;
     accessible-role: tab;
     accessible-label: name;

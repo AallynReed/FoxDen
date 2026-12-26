@@ -174,9 +174,11 @@ mod tests {
     fn tools_list_gives_every_tool_a_schema() {
         let mut s = Server::new(Echo);
         let r = ask(&mut s, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
-        let tools = r["result"]["tools"].as_array().unwrap();
-        assert!(tools.len() >= 15);
-        for t in tools {
+        let given = r["result"]["tools"].as_array().unwrap();
+        assert!(given.len() >= 15 && given.iter().any(|t| t["name"] == "set_effect"));
+        assert_eq!(given.iter().any(|t| t["name"] == "get_audio"), cfg!(windows));
+        let tools = crate::tools::all();
+        for t in &tools {
             assert!(t["name"].is_string() && t["description"].is_string(), "{t}");
             assert_eq!(t["inputSchema"]["type"], "object", "{t}");
             assert!(t["inputSchema"]["properties"].is_object(), "{t}");

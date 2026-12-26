@@ -194,8 +194,16 @@ pub fn show(app: &AppHandle) {
 
 fn build(app: &AppHandle) -> Result<AppWindow, slint::PlatformError> {
     let w = AppWindow::new()?;
-    w.global::<Theme>().set_light(light_theme());
-    w.global::<Theme>().set_motion(motion());
+    dress(&w.global::<Theme>());
+    let has = w.global::<System>();
+    has.set_linux(cfg!(target_os = "linux"));
+    has.set_fans(crate::supports::FANS);
+    has.set_sound(crate::supports::SOUND);
+    has.set_keys(crate::supports::KEYS);
+    has.set_tray(crate::tray::shows());
+    has.set_serial_port(settings::SERIAL_PORT.into());
+    has.on_tab_beside(crate::supports::tab_beside);
+    has.on_tab_numbered(|number| crate::supports::tab_numbered(number).unwrap_or(-1));
     let a = app.clone();
     w.global::<I18n>()
         .on_tr(move |_, text| crate::i18n::tr(&a, &text).into());
@@ -214,7 +222,7 @@ fn build(app: &AppHandle) -> Result<AppWindow, slint::PlatformError> {
     let a = app.clone();
     w.window().on_close_requested(move || {
         approval::window_closing();
-        let to_tray = VIEW.with_borrow(|v| v.snap["settings"]["close_to_tray"].as_bool().unwrap_or(true));
+        let to_tray = VIEW.with_borrow(|v| v.snap["settings"]["close_to_tray"].as_bool().unwrap_or(true)) && crate::tray::shows();
         a.set_shown(false, false);
         if to_tray {
             Timer::single_shot(Duration::ZERO, || {
@@ -231,12 +239,26 @@ fn build(app: &AppHandle) -> Result<AppWindow, slint::PlatformError> {
     Ok(w)
 }
 
+/// Gives a new window the desktop's look.
+fn dress(theme: &Theme) {
+    theme.set_light(light_theme());
+    theme.set_motion(motion());
+    #[cfg(target_os = "linux")]
+    if let Some(font) = crate::linux::text::mono() {
+        theme.set_mono(font.into());
+    }
+}
+
 /// Opens the battery history on one device, from its tray icon.
 pub fn open_battery(app: &AppHandle, key: &str) {
     battery::open(app, key);
 }
 
+#[cfg(target_os = "linux")]
+pub use crate::linux::desktop::{light_theme, motion};
+
 /// Whether Windows' "Animation effects" setting is on.
+#[cfg(windows)]
 pub fn motion() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW};
     let mut on = 1i32;
@@ -244,6 +266,7 @@ pub fn motion() -> bool {
     ok == 0 || on != 0
 }
 
+#[cfg(windows)]
 pub fn light_theme() -> bool {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
     let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"

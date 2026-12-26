@@ -1,7 +1,6 @@
 //! The app's link to the background service: fan state, curves, and a service of the app's own.
 
 use std::fs;
-use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +18,6 @@ use crate::state::{Job, Jobs, Kinds, Shared, lock};
 
 pub use foxden_client::FanState;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Listing the hardware can keep the service busy for a few seconds.
 const TIMEOUT: Duration = Duration::from_secs(5);
 const STARTUP: Duration = Duration::from_secs(15);
@@ -97,6 +95,7 @@ pub fn start(app: &AppHandle, on: bool, backup: Option<FanConfig>) {
 
 /// Switches the Fans module. Off keeps the config and blanks the service; on puts `backup` back.
 pub fn set_module(on: bool, backup: Option<FanConfig>) {
+    let on = on && crate::supports::FANS;
     ON.store(on, Ordering::Relaxed);
     *lock(&PENDING) = match (on, backup) {
         (false, _) => Pending::Blank,
@@ -284,15 +283,21 @@ fn start_child() -> Result<(), String> {
 
     let exe = std::env::current_exe()
         .map_err(|e| e.to_string())?
-        .with_file_name("foxden-service.exe");
+        .with_file_name(format!("foxden-service{}", std::env::consts::EXE_SUFFIX));
     // Told who started it, the service hands the fans back and exits even when the app is killed.
-    let mut service = Command::new(&exe)
+    let mut service = Command::new(&exe);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        service.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut service = service
         .args(["run", "--parent", &std::process::id().to_string()])
         .env("FOXDEN_DATA_DIR", config::dir().join("service"))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|e| format!("cannot start {}: {e}", exe.display()))?;
 
@@ -369,6 +374,7 @@ fn finish(child: &mut Child) {
 }
 
 /// Applies the service's duty for the graphics card fan, or gives the card back to its driver.
+#[cfg(windows)]
 fn gpu_fan(duty: Option<f32>) {
     static CARD: Mutex<Option<Box<dyn foxden_fan::Fan>>> = Mutex::new(None);
     let mut card = lock(&CARD);
@@ -388,6 +394,10 @@ fn gpu_fan(duty: Option<f32>) {
         }
     }
 }
+
+/// Graphics cards have no driver on Linux yet.
+#[cfg(target_os = "linux")]
+fn gpu_fan(_duty: Option<f32>) {}
 
 #[cfg(test)]
 mod tests {

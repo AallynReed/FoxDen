@@ -10,6 +10,8 @@ path = "src/main.rs"
 
 [build-dependencies]
 slint-build = "1.19"
+
+[target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
 
 [dependencies]
@@ -19,13 +21,6 @@ foxden-core.workspace = true
 foxden-script = { path = "../crates/foxden-script" }
 foxden-openrgb = { path = "../crates/foxden-openrgb" }
 foxden-hid = { path = "../crates/foxden-hid" }
-foxden-smbus = { path = "../crates/foxden-smbus" }
-foxden-superio = { path = "../crates/foxden-superio" }
-foxden-wmi = { path = "../crates/foxden-wmi" }
-foxden-adlx = { path = "../crates/foxden-adlx" }
-foxden-gpu = { path = "../crates/foxden-gpu" }
-foxden-audio = { path = "../crates/foxden-audio" }
-foxden-screen = { path = "../crates/foxden-screen" }
 foxden-fan = { path = "../crates/foxden-fan" }
 foxden-client = { path = "../crates/foxden-client" }
 foxden-release = { path = "../crates/foxden-release" }
@@ -40,13 +35,27 @@ foxden-macropad = { path = "../crates/foxden-macropad" }
 base64 = "0.23"
 serde.workspace = true
 serde_json.workspace = true
-tray-icon = "0.28"
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "renderer-femtovg-wgpu", "unstable-wgpu-30", "accessibility"] }
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+ab_glyph = { version = "0.2", features = ["variable-fonts"] }
+fontique = { version = "0.12", features = ["fontconfig-dlopen"] }
+libc = "0.2"
+png = "0.18"
+zbus = "5"
+
 [target.'cfg(windows)'.dependencies]
+foxden-smbus = { path = "../crates/foxden-smbus" }
+foxden-superio = { path = "../crates/foxden-superio" }
+foxden-wmi = { path = "../crates/foxden-wmi" }
+foxden-adlx = { path = "../crates/foxden-adlx" }
+foxden-gpu = { path = "../crates/foxden-gpu" }
+foxden-audio = { path = "../crates/foxden-audio" }
+foxden-screen = { path = "../crates/foxden-screen" }
 wmi = { version = "0.18", default-features = false }
 windows-service = "0.8"
 windows-sys = { version = "0.61", features = [

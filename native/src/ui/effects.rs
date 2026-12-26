@@ -28,9 +28,22 @@ const PRESETS: [(&str, &str); 10] = [
 const BLENDS: [&str; 10] =
     ["normal", "add", "screen", "multiply", "tint", "overlay", "lighten", "darken", "difference", "soft_light"];
 const MASKS: [&str; 5] = ["none", "region", "gradient", "keys", "devices"];
-const SOURCES: [&str; 7] = ["", "audio", "band", "beat", "sensor", "layer", "battery"];
+const SOURCES: [(&str, &str); 7] = [
+    ("", "Nothing"),
+    ("audio", "Sound level"),
+    ("band", "Sound band"),
+    ("beat", "Beat"),
+    ("sensor", "Temperature"),
+    ("layer", "Another layer"),
+    ("battery", "Battery"),
+];
 const SCOPES: [&str; 3] = ["all", "keyboards", "chosen"];
-const WHENS: [&str; 4] = ["always", "running", "front", "battery_low"];
+const WHENS: [(&str, &str); 4] = [
+    ("always", "Always"),
+    ("running", "App is open"),
+    ("front", "App is in front"),
+    ("battery_low", "Battery is low"),
+];
 const MAX_STAGES: usize = 8;
 
 #[derive(Default)]
@@ -415,7 +428,12 @@ pub fn bind(w: &AppWindow, app: &AppHandle) {
         })
     });
     let a = app.clone();
-    g.on_set_when(move |i| edit_layer(&a, |l| l["when"] = json!(WHENS[i as usize % 4])));
+    g.on_set_when(move |i| {
+        edit_layer(&a, |l| {
+            let kinds = offered(&WHENS, l["when"].as_str().unwrap_or("always"));
+            l["when"] = json!(kinds[i as usize % kinds.len()].0);
+        })
+    });
     let a = app.clone();
     g.on_set_battery(move |i| {
         if let Some(key) = ed(|e| e.layer_battery_keys.get(i as usize).cloned()) {
@@ -1276,9 +1294,22 @@ fn set_mod_field(l: &mut Value, name: &str, value: Value) {
     }
 }
 
+/// The choices this system has, and the one in use.
+fn offered(all: &[(&'static str, &'static str)], now: &str) -> Vec<(&'static str, &'static str)> {
+    all.iter().copied().filter(|(kind, _)| *kind == now || crate::supports::input(kind)).collect()
+}
+
+/// Options and index of a choice from `offered`.
+fn choice(app: &AppHandle, kinds: &[(&str, &str)], now: &str) -> (Vec<GroupOption>, i32) {
+    let options = kinds.iter().map(|(_, label)| GroupOption { label: tr(app, label).into(), header: false }).collect();
+    (options, kinds.iter().position(|(kind, _)| *kind == now).unwrap_or(0) as i32)
+}
+
 fn set_mod_source(app: &AppHandle, i: usize) {
-    let kind = SOURCES[i % SOURCES.len()];
     let (sel, len) = (ed(|e| e.sel), with_view(|v| layers_len(v)));
+    let now = with_view(|v| v.snap["layers"][sel.max(0) as usize]["modulation"]["source"]["kind"].as_str().map(str::to_string));
+    let kinds = offered(&SOURCES, now.as_deref().unwrap_or_default());
+    let kind = kinds[i % kinds.len()].0;
     let sensor = with_view(|v| sensors(v).first().and_then(|s| s["id"].as_str()).unwrap_or_default().to_string());
     edit_layer(app, |l| {
         if kind.is_empty() {
@@ -1904,7 +1935,10 @@ fn render_layer(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
         .collect();
     fill(g.get_checks(), checks, |m| g.set_checks(m));
     let when = layer["when"].as_str().unwrap_or("always");
-    g.set_when_index(WHENS.iter().position(|x| *x == when).unwrap_or(0) as i32);
+    let (options, index) = choice(app, &offered(&WHENS, when), when);
+    fill(g.get_when_options(), options, |m| g.set_when_options(m));
+    g.set_when_index(index);
+    g.set_when_kind(when.into());
     let key = layer["battery"].as_str().unwrap_or_default();
     let low = layer["low"].as_f64().unwrap_or(20.0);
     let (options, keys, index) = battery_options(v, &tr(app, "Any device"), key);
@@ -1934,7 +1968,11 @@ fn render_layer(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed) {
         .collect();
     fill(g.get_app_choices(), choices, |m| g.set_app_choices(m));
     let hint = if !apps.is_empty() {
-        tr(app, "Pick an app with a window open, or type its .exe name.")
+        if cfg!(windows) {
+            tr(app, "Pick an app with a window open, or type its .exe name.")
+        } else {
+            tr(app, "Pick an open app, or type its name.")
+        }
     } else {
         let until = if when == "front" { "in front." } else { "open." };
         tr(app, "Add an app. The layer stays hidden until one is {0}").replace("{0}", &tr(app, until))
@@ -1996,7 +2034,9 @@ fn render_mod(g: &EffectsPage, app: &AppHandle, v: &View, e: &mut Ed, layer: &Va
     let m = &layer["modulation"];
     let src = &m["source"];
     let kind = if m.is_object() { src["kind"].as_str().unwrap_or_default() } else { "" };
-    g.set_mod_index(SOURCES.iter().position(|k| *k == kind).unwrap_or(0) as i32);
+    let (options, index) = choice(app, &offered(&SOURCES, kind), kind);
+    fill(g.get_mod_options(), options, |m| g.set_mod_options(m));
+    g.set_mod_index(index);
     let mut rows = Vec::new();
     if m.is_object() {
         let specs = mod_specs(app, v, layer);

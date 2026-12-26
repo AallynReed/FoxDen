@@ -8,7 +8,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use tauri::AppHandle;
 
 use super::stage::fmt;
-use super::{BatteryPage, BatteryWindow, I18n, Theme, light_theme, tr};
+use super::{BatteryPage, BatteryWindow, I18n, Theme, tr};
 use crate::battery_history::{self as history, GAP, Left, Sample};
 
 const RANGES: [u64; 3] = [86_400, 7 * 86_400, 30 * 86_400];
@@ -178,8 +178,7 @@ pub fn open(app: &AppHandle, key: &str) {
         }
     };
     crate::gpu::watch(win.window());
-    win.global::<Theme>().set_light(light_theme());
-    win.global::<Theme>().set_motion(super::motion());
+    super::dress(&win.global::<Theme>());
     let lang = crate::i18n::language(&crate::state::lock(&super::shared(app)).config.settings.language);
     win.global::<I18n>().set_lang(lang.into());
     let a = app.clone();
