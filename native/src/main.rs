@@ -140,6 +140,9 @@ fn main() {
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     let config = config::load(&config::dir());
     gpu::start(config.settings.hardware_acceleration, &config.settings.graphics_card).expect("no window backend");
+    // Matches the window with the icon in foxden.desktop.
+    #[cfg(target_os = "linux")]
+    let _ = slint::set_xdg_app_id("foxden");
 
     let shared: Shared = Arc::new(Mutex::new(AppState::new(config)));
     let app = AppHandle::new();
