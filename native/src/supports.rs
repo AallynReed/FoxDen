@@ -11,6 +11,8 @@ pub const SCREEN: bool = ALL;
 /// Reading key presses, and sending them.
 pub const KEYS: bool = ALL;
 pub const FRONT_APP: bool = ALL;
+/// Lights of memory, boards and graphics cards.
+pub const PARTS: bool = ALL;
 
 /// The built-in effects.
 pub fn effects() -> Vec<EffectInfo> {

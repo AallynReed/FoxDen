@@ -624,7 +624,7 @@ mod tests {
             known("razer", "RzSynapse.exe", None),
             known("gone", "Old.exe", None),
         ];
-        assert!(prune(&mut list, |p| !p.starts_with("C:\\Gone")));
+        assert!(prune(&mut list, |p| !p.to_string_lossy().starts_with("C:\\Gone")));
         assert_eq!(
             list,
             [

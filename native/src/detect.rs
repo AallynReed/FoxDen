@@ -882,7 +882,7 @@ fn status(found: &Found, live: &Live) -> (Route, State, String) {
         let note = "Its lighting is set on the device itself, with Fn key combinations. It has no way for software to control it.";
         return (Route::None, State::Unsupported, note.into());
     }
-    let note = if cfg!(target_os = "linux") && found.bus != Bus::Usb {
+    let note = if !crate::supports::PARTS && found.bus != Bus::Usb {
         "FoxDen does not control this on Linux yet."
     } else if found.bus == Bus::Gpu {
         "FoxDen does not control lighting on this card. Many cards have none."
@@ -1312,7 +1312,7 @@ mod tests {
         let founders = card(&founders).unwrap();
         assert_eq!(founders.name, "NVIDIA GeForce RTX 4080");
         // NVIDIA Illumination lists the 4080 Founders Edition, nothing lists this ASUS card
-        assert_eq!((founders.native, gpu.native), (Some(GPU), None));
+        assert_eq!((founders.native, gpu.native), (cfg!(windows).then_some(GPU), None));
         let unbranded = VideoController {
             name: Some("NVIDIA GeForce RTX 4080".into()),
             path: Some(r"PCI\VEN_10DE&DEV_2704&SUBSYS_00000000&REV_A1\4&1A2B3C4D&0&0008".into()),

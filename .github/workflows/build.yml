@@ -91,8 +91,15 @@ jobs:
           key: linux-${{ steps.rustc.outputs.version }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: linux-${{ steps.rustc.outputs.version }}-
 
+      - name: Install a made-up screen and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth openbox xdotool wmctrl imagemagick dbus fonts-dejavu-core
+          fc-match system-ui
+          fc-match sans-serif
+
       - name: Test
-        run: cargo test --locked $CRATES
+        run: cargo test --locked --no-fail-fast $CRATES
 
       - name: Lint
         run: cargo clippy --all-targets --locked $CRATES -- -D warnings
@@ -106,9 +113,8 @@ jobs:
           cargo test --locked -p foxden-hid --test uhid -- --ignored
 
       - name: Start the app
+        if: ${{ !cancelled() }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb xauth openbox xdotool wmctrl imagemagick dbus
           cargo build --locked -p foxden
           dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash tools/linux_start.sh target/debug/foxden pictures
 
