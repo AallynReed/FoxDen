@@ -11,6 +11,8 @@ XDG_RUNTIME_DIR=$(mktemp -d)
 export FOXDEN_CONFIG_DIR XDG_RUNTIME_DIR
 
 openbox &
+# A window that opens while the window manager is still starting can stay hidden.
+timeout 20 bash -c 'until wmctrl -m > /dev/null 2>&1; do sleep 0.1; done'
 "$app" &
 first=$!
 timeout 60 xdotool search --sync --onlyvisible --name '^FoxDen$' > /dev/null
