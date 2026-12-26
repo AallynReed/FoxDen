@@ -59,6 +59,9 @@ fn load(weight: f32) -> Option<FontVec> {
     Some(font)
 }
 
+/// The digit width the icons are laid out for. Wider fonts count as this wide, so they are narrowed further.
+const USUAL_WIDTH: f32 = 0.54;
+
 /// Glyph coverage of `text` at `px`, in a `w`×`h` buffer, and the average letter width used.
 /// `narrow` sets that width; 0 is the font's own.
 pub fn glyphs(text: &str, weight: Weight, px: i32, narrow: i32, w: i32, h: i32) -> (Vec<u8>, i32) {
@@ -70,10 +73,11 @@ pub fn glyphs(text: &str, weight: Weight, px: i32, narrow: i32, w: i32, h: i32) 
     let tall = px as f32 * font.height_unscaled() / em;
     let natural = font.as_scaled(PxScale::from(tall));
     let digits: f32 = ('0'..='9').map(|c| natural.h_advance(natural.glyph_id(c))).sum();
-    let average = (digits / 10.0).round() as i32;
-    let squeeze = if narrow > 0 && average > 0 { narrow as f32 / average as f32 } else { 1.0 };
+    let average = digits / 10.0;
+    let squeeze = if narrow > 0 && average > 0.0 { narrow as f32 / average } else { 1.0 };
     let scale = PxScale { x: tall * squeeze, y: tall };
     let font = font.as_scaled(scale);
+    let between = if text.chars().count() >= 3 { -1.0 } else { 0.0 };
     let mut x = 2.0;
     for c in text.chars() {
         let id = font.glyph_id(c);
@@ -87,7 +91,7 @@ pub fn glyphs(text: &str, weight: Weight, px: i32, narrow: i32, w: i32, h: i32) 
                 }
             });
         }
-        x += font.h_advance(id);
+        x += font.h_advance(id) + between;
     }
-    (out, average)
+    (out, average.min(px as f32 * USUAL_WIDTH).round() as i32)
 }

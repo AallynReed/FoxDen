@@ -831,7 +831,7 @@ mod tests {
     #[test]
     fn the_outline_contrasts_with_the_number() {
         let look = BatteryIcon { outline: true, size: 60, ..Default::default() };
-        let dark = |px: &[u8]| px.chunks(4).any(|p| p == [0, 0, 0, 255]);
+        let dark = |px: &[u8]| px.chunks(4).any(|p| p[..3] == [0; 3] && p[3] > 100);
         assert!(dark(&at(&look, 64, false).render(16).0));
         assert!(!dark(&at(&BatteryIcon { outline: false, ..look }, 64, false).render(16).0));
     }
