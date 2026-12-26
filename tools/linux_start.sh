@@ -15,6 +15,9 @@ openbox &
 first=$!
 timeout 60 xdotool search --sync --onlyvisible --name '^FoxDen$' > /dev/null
 sleep 5
+import -window root "$pictures/start.png"
+xdotool key Escape
+sleep 1
 import -window root "$pictures/lighting.png"
 xdotool key ctrl+3
 sleep 2
