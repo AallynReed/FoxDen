@@ -15,13 +15,13 @@ openbox &
 timeout 20 bash -c 'until wmctrl -m > /dev/null 2>&1; do sleep 0.1; done'
 "$app" &
 first=$!
-timeout 60 xdotool search --sync --onlyvisible --name '^FoxDen$' > /dev/null
+window=$(timeout 60 xdotool search --sync --onlyvisible --name '^FoxDen$' | head -1)
 sleep 5
 import -window root "$pictures/start.png"
 xdotool key Escape
 sleep 1
 import -window root "$pictures/lighting.png"
-xdotool key ctrl+3
+xdotool mousemove --window "$window" 280 24 click 1
 sleep 2
 import -window root "$pictures/settings.png"
 
