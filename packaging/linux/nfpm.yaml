@@ -1,0 +1,78 @@
+# The Linux packages. The app loads the desktop's libraries as it starts, so they are listed by hand.
+name: foxden
+arch: amd64
+version: ${VERSION}
+release: "1"
+maintainer: AallynReed <AallynReed@users.noreply.github.com>
+description: Controls your lights and shows battery levels
+homepage: https://github.com/AallynReed/FoxDen
+license: GPL-3.0-or-later
+section: utils
+contents:
+  - src: target/release/foxden
+    dst: /usr/bin/foxden
+    file_info: { mode: 0755 }
+  - src: target/release/foxden-mcp
+    dst: /usr/bin/foxden-mcp
+    file_info: { mode: 0755 }
+  - src: packaging/linux/foxden.desktop
+    dst: /usr/share/applications/foxden.desktop
+    file_info: { mode: 0644 }
+  - src: native/icons/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/foxden.svg
+    file_info: { mode: 0644 }
+  - src: native/icons/icon.png
+    dst: /usr/share/icons/hicolor/512x512/apps/foxden.png
+    file_info: { mode: 0644 }
+  - src: LICENSE
+    dst: /usr/share/licenses/foxden/LICENSE
+    file_info: { mode: 0644 }
+  - src: NOTICE
+    dst: /usr/share/licenses/foxden/NOTICE
+    file_info: { mode: 0644 }
+  - src: THIRD_PARTY_NOTICES.txt
+    dst: /usr/share/licenses/foxden/THIRD_PARTY_NOTICES.txt
+    file_info: { mode: 0644 }
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.39)
+      - libgcc-s1
+      - libfontconfig1
+      - libwayland-client0
+      - libx11-6
+      - libx11-xcb1
+      - libxcursor1
+      - libxi6
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+    recommends:
+      - libvulkan1
+      - xdg-desktop-portal
+  rpm:
+    depends:
+      - libc.so.6(GLIBC_2.39)(64bit)
+      - libgcc_s.so.1()(64bit)
+      - libfontconfig.so.1()(64bit)
+      - libwayland-client.so.0()(64bit)
+      - libX11.so.6()(64bit)
+      - libX11-xcb.so.1()(64bit)
+      - libXcursor.so.1()(64bit)
+      - libXi.so.6()(64bit)
+      - libxkbcommon.so.0()(64bit)
+      - libxkbcommon-x11.so.0()(64bit)
+    recommends:
+      - libvulkan.so.1()(64bit)
+      - xdg-desktop-portal
+  archlinux:
+    depends:
+      - glibc
+      - gcc-libs
+      - fontconfig
+      - wayland
+      - libx11
+      - libxcursor
+      - libxi
+      - libxkbcommon
+      - libxkbcommon-x11
+      - vulkan-icd-loader

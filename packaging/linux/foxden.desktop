@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FoxDen
+Comment=Controls your lights and shows battery levels
+Exec=foxden
+Icon=foxden
+Terminal=false
+Categories=Settings;HardwareSettings;
+StartupWMClass=foxden
